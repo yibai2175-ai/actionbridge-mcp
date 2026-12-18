@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "actionbridge": {
+      "type": "http",
+      "url": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp"
+    }
+  }
+}

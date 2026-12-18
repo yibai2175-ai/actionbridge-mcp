@@ -93,7 +93,18 @@ All 9 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcas
 | **Pack 03 — Visual Algorithms & Quantum Wave Suite** | 5 pure-Python scripts: 64-wave 2D DCT, RANDU vs. Xoshiro256** FFT, 180° shutter, Bloch phasors, 2.5D parallax — **$14 w/ `ALGO14`** (reg. `$19`) | **[Get Pack 03 ($14)](https://yibai4.gumroad.com/l/nvhfdx)** |
 | **Pack 04 — AP/IB/Olympiad Math & Physics Kit** | 4 editable `.tex` workbooks, compiled study PDFs, teacher grading rubrics & Python visualizers — **$14 w/ `CALC14`** (reg. `$19`) | **[Get Pack 04 ($14)](https://yibai4.gumroad.com/l/evgdqu)** |
 | **Pack 05 — 72-Animation Dual-Theme PPTX Pack** | Ivory Editorial + Obsidian Neon Cinema 8-slide motion decks (90 F5 animations/deck) — **$9 w/ `DECK9`** (reg. `$15`) | **[Get Pack 05 ($9)](https://yibai4.gumroad.com/l/gngmvv)** |
+| **Free Python STEM & MCP Starter Pack** | Verified Google Colab sampler (8×8 DCT + Photonic Time-Reflection + LaTeX linter), 2 MIT Python teasers, remote `/mcp` quickstart & launch promo codes — **$0+ (Pay what you want)** | **[Get Free Pack ($0+)](https://yibai4.gumroad.com/l/adsbb)** |
 | **48h Custom Equation-Driven STEM Animation** | Bespoke SymPy-verified 1080p reel (`16:9` and/or `9:16`): **$79 Starter** (15s) / **$149 Lecture Cut** (30–45s) | **[Commission Reel ($79/$149)](https://yibai4.gumroad.com/l/kodakm)** |
+
+### Live Public Streamable HTTP MCP Server (`v1.3.1`)
+
+Registered under **`io.github.yibai2175-ai/actionbridge-mcp`** (zero API key required):
+
+```bash
+claude mcp add --transport http actionbridge https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
+```
+
+Exposes 3 deterministic read-only tools: `diagnose_openapi_mcp_migration`, `audit_physics_latex`, and `autofix_physics_latex`. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
 
 ### Companion Open-Source Repositories
 

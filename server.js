@@ -28,7 +28,8 @@ const DOWNLOADABLE_PRODUCT_KEYS = new Set([
   'pack03',
   'pack04',
   'pack05',
-  'bundle_all'
+  'bundle_all',
+  'starter_free'
 ]);
 
 const GUMROAD_PRODUCTS = {
@@ -104,6 +105,14 @@ const GUMROAD_PRODUCTS = {
     kind: 'custom_anim',
     checkoutUrl: 'https://yibai4.gumroad.com/l/kodakm',
     label: '48h Custom Equation-Driven STEM Animation ($79 Starter / $149 Lecture Cut)'
+  },
+  starter_free: {
+    key: 'starter_free',
+    id: process.env.GUMROAD_STARTER_FREE_PRODUCT_ID || 'JKEyaLsIdcRa68m-zQzfdQ==',
+    kind: 'download',
+    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v1.1.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/adsbb',
+    label: 'Free Python STEM & OpenAPI-to-MCP Starter Pack ($0+)'
   }
 };
 
@@ -1061,6 +1070,251 @@ app.post('/api/portal/:slug/tool', async (req, res) => {
 });
 
 // Streamable HTTP Remote MCP Server endpoint
+const PUBLIC_MCP_SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2026-06-18']);
+const PUBLIC_MCP_TOOLS = [
+  {
+    name: 'diagnose_openapi_mcp_migration',
+    description: 'Audit a retired OpenAI Custom GPT, Gemini Gem, or OpenAPI 3.x spec against 2026 Streamable HTTP MCP & OAuth 2.1 requirements (recursive $ref/allOf/oneOf/anyOf resolution, zero LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short name for the assistant or API.' },
+        sourceType: {
+          type: 'string',
+          enum: ['custom_gpt', 'gemini_gem', 'openapi_spec'],
+          description: 'Origin platform type.'
+        },
+        legacyLink: { type: 'string', description: 'Optional legacy chatgpt.com/g/ or gemini.google.com/gem URL.' },
+        systemPrompt: { type: 'string', description: 'Optional assistant system instructions (max 20000 chars).' },
+        openapiSpec: { type: 'string', description: 'OpenAPI 3.x specification in JSON or YAML format (max 60000 chars).' }
+      },
+      required: ['openapiSpec'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Diagnose OpenAPI to MCP Migration',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'audit_physics_latex',
+    description: 'Deterministically lint a physics/math LaTeX manuscript across 8 checks: delimiters, symbol drift, vector notation mixing, italic differentials, brackets/commutators, missing equation labels, column overflow, and physical units.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Optional manuscript title.' },
+        latexText: { type: 'string', description: 'LaTeX physics or math source text to audit (max 60000 chars).' }
+      },
+      required: ['latexText'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit Physics LaTeX Manuscript',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'autofix_physics_latex',
+    description: 'Deterministically auto-repair common physics LaTeX issues (vector notation, Greek variants, upright differentials, equation labels, wide fractions, and missing \\end{document}) and return the repaired text plus before/after audit scores.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Optional manuscript title.' },
+        latexText: { type: 'string', description: 'LaTeX physics or math source text to repair (max 60000 chars).' }
+      },
+      required: ['latexText'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Auto-Fix Physics LaTeX Manuscript',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  }
+];
+
+function handlePublicMcpRpc(rpc, baseUrl) {
+  if (!rpc || typeof rpc !== 'object' || rpc.jsonrpc !== '2.0') {
+    return {
+      isNotification: false,
+      payload: { jsonrpc: '2.0', id: rpc?.id ?? null, error: { code: -32600, message: 'Invalid JSON-RPC 2.0 Request' } }
+    };
+  }
+  const hasId = Object.prototype.hasOwnProperty.call(rpc, 'id') && rpc.id !== undefined;
+  const method = String(rpc.method || '');
+  if (!hasId || method.startsWith('notifications/')) {
+    return { isNotification: true, payload: null };
+  }
+  const rpcId = rpc.id;
+  const params = rpc.params && typeof rpc.params === 'object' ? rpc.params : {};
+
+  if (method === 'initialize') {
+    const reqVer = String(params.protocolVersion || '');
+    const negotiated = PUBLIC_MCP_SUPPORTED_VERSIONS.has(reqVer) ? reqVer : '2025-06-18';
+    return {
+      isNotification: false,
+      payload: {
+        jsonrpc: '2.0',
+        id: rpcId,
+        result: {
+          protocolVersion: negotiated,
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: {
+            name: 'io.github.yibai2175-ai/actionbridge-mcp',
+            title: 'ActionBridge & SymReferee MCP',
+            version: '1.3.1'
+          },
+          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+        }
+      }
+    };
+  }
+
+  if (method === 'ping') {
+    return { isNotification: false, payload: { jsonrpc: '2.0', id: rpcId, result: {} } };
+  }
+
+  if (method === 'tools/list') {
+    return {
+      isNotification: false,
+      payload: { jsonrpc: '2.0', id: rpcId, result: { tools: PUBLIC_MCP_TOOLS } }
+    };
+  }
+
+  if (method === 'tools/call') {
+    const name = String(params.name || '');
+    const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    try {
+      let out;
+      if (name === 'diagnose_openapi_mcp_migration') {
+        const openapiRaw = String(args.openapiSpec || '');
+        if (!openapiRaw.trim()) {
+          throw new Error('openapiSpec is required.');
+        }
+        if (openapiRaw.length > 60000) {
+          throw new Error('openapiSpec exceeds maximum length of 60000 characters.');
+        }
+        const diag = diagnoseMigration({
+          title: String(args.title || 'Migrated Assistant').slice(0, 120),
+          sourceType: ALLOWED_SOURCE_TYPES.has(String(args.sourceType || '')) ? String(args.sourceType) : 'openapi_spec',
+          legacyLink: String(args.legacyLink || '').slice(0, 500),
+          systemPrompt: String(args.systemPrompt || '').slice(0, 20000),
+          openapiRaw
+        });
+        out = { ...diag, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_physics_latex') {
+        const latexText = String(args.latexText || '');
+        if (!latexText.trim()) throw new Error('latexText is required.');
+        if (latexText.length > 60000) throw new Error('latexText exceeds maximum length of 60000 characters.');
+        const res = auditPhysicsLatex({
+          title: String(args.title || 'Physics Manuscript').slice(0, 120),
+          latexText
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/lab`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'autofix_physics_latex') {
+        const latexText = String(args.latexText || '');
+        if (!latexText.trim()) throw new Error('latexText is required.');
+        if (latexText.length > 60000) throw new Error('latexText exceeds maximum length of 60000 characters.');
+        const res = autoFixPhysicsLatex({
+          title: String(args.title || 'Physics Manuscript').slice(0, 120),
+          latexText
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/lab`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else {
+        return {
+          isNotification: false,
+          payload: {
+            jsonrpc: '2.0',
+            id: rpcId,
+            error: { code: -32602, message: `Unknown tool: ${name}` }
+          }
+        };
+      }
+      return {
+        isNotification: false,
+        payload: {
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(out, null, 2) }],
+            isError: false
+          }
+        }
+      };
+    } catch (err) {
+      return {
+        isNotification: false,
+        payload: {
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            content: [{ type: 'text', text: err?.message || 'Tool execution error' }],
+            isError: true
+          }
+        }
+      };
+    }
+  }
+
+  return {
+    isNotification: false,
+    payload: { jsonrpc: '2.0', id: rpcId, error: { code: -32601, message: `Method not found: ${method}` } }
+  };
+}
+
+app.all('/mcp', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, Mcp-Session-Id');
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+
+  if (req.method === 'OPTIONS' || req.method === 'DELETE') {
+    return res.status(204).end();
+  }
+  if (req.method === 'GET') {
+    if (String(req.headers.accept || '').includes('text/event-stream')) {
+      return res.status(405).json({ error: 'Standalone GET SSE stream not offered; use POST JSON-RPC.' });
+    }
+    return res.json({
+      name: 'io.github.yibai2175-ai/actionbridge-mcp',
+      title: 'ActionBridge & SymReferee MCP',
+      version: '1.3.1',
+      transport: 'streamable-http',
+      endpoint: `${getBaseUrl(req)}/mcp`,
+      tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
+      workbench: getBaseUrl(req),
+      lab: `${getBaseUrl(req)}/lab`,
+      store: 'https://yibai4.gumroad.com'
+    });
+  }
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  const baseUrl = getBaseUrl(req);
+  if (Array.isArray(req.body)) {
+    const replies = [];
+    for (const item of req.body.slice(0, 20)) {
+      const r = handlePublicMcpRpc(item, baseUrl);
+      if (!r.isNotification && r.payload) replies.push(r.payload);
+    }
+    if (replies.length === 0) return res.status(202).end();
+    return res.json(replies);
+  }
+
+  const result = handlePublicMcpRpc(req.body, baseUrl);
+  if (result.isNotification) return res.status(202).end();
+  return res.json(result.payload);
+});
+
 app.all('/mcp/:slug', async (req, res) => {
   if (req.method === 'GET') {
     return res.json({
