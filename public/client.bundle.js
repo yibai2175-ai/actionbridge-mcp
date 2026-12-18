@@ -17230,6 +17230,257 @@ var PRESET_GEM = {
   systemPrompt: "Review engineering release checklists against production readiness rules. Output concise severity-ranked risks, rollback criteria, and customer changelog notes.",
   openapiRaw: ""
 };
+var PRESET_REF = {
+  title: "Commerce Orders & Refunds Assistant",
+  sourceType: "custom_gpt",
+  legacyLink: "https://chatgpt.com/g/g-commerce-ops",
+  systemPrompt: "You are an e-commerce support operations agent. Always fetch order status via getOrderDetails before issuing refunds. Require explicit human approval before calling issueOrderRefund.",
+  openapiRaw: JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Commerce Orders & Refunds Assistant", version: "2.0.0" },
+    servers: [{ url: "https://api.example-shop.com/v2" }],
+    components: {
+      securitySchemes: {
+        ShopifyToken: { type: "apiKey", in: "header", name: "X-Shopify-Access-Token" }
+      },
+      parameters: {
+        OrderIdParam: {
+          name: "orderId",
+          in: "path",
+          required: true,
+          description: "Unique commerce order ID",
+          schema: { type: "string" }
+        }
+      },
+      schemas: {
+        OrderItem: {
+          type: "object",
+          required: ["sku", "qty"],
+          properties: {
+            sku: { type: "string", description: "Line-item SKU identifier" },
+            qty: { type: "integer", description: "Quantity affected" }
+          }
+        },
+        BaseAudit: {
+          type: "object",
+          required: ["reason"],
+          properties: {
+            reason: { type: "string", enum: ["damaged", "late", "duplicate"], description: "Refund justification code" }
+          }
+        },
+        RefundPayload: {
+          allOf: [
+            { $ref: "#/components/schemas/BaseAudit" },
+            {
+              type: "object",
+              required: ["amountUsd"],
+              properties: {
+                amountUsd: { type: "number", description: "Refund amount in USD" },
+                items: { type: "array", items: { $ref: "#/components/schemas/OrderItem" }, description: "Affected order items" }
+              }
+            }
+          ]
+        }
+      },
+      requestBodies: {
+        RefundBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/RefundPayload" }
+            }
+          }
+        }
+      }
+    },
+    paths: {
+      "/orders/{orderId}": {
+        get: {
+          operationId: "getOrderDetails",
+          summary: "Look up order fulfillment status and line items",
+          parameters: [{ $ref: "#/components/parameters/OrderIdParam" }]
+        }
+      },
+      "/orders/{orderId}/refund": {
+        post: {
+          operationId: "issueOrderRefund",
+          summary: "Issue a partial or full refund for an order",
+          parameters: [{ $ref: "#/components/parameters/OrderIdParam" }],
+          requestBody: { $ref: "#/components/requestBodies/RefundBody" }
+        }
+      }
+    }
+  }, null, 2)
+};
+var CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0;i < 256; i += 1) {
+    let c = i;
+    for (let j2 = 0;j2 < 8; j2 += 1) {
+      c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(bytes) {
+  let c = 4294967295;
+  for (let i = 0;i < bytes.length; i += 1) {
+    c = CRC32_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+  }
+  return (c ^ 4294967295) >>> 0;
+}
+function buildZipBlob(filesMap) {
+  const enc = new TextEncoder;
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  const entries = Object.entries(filesMap || {});
+  for (const [name4, content] of entries) {
+    const nameBytes = enc.encode(name4);
+    const dataBytes = enc.encode(typeof content === "string" ? content : String(content ?? ""));
+    const crc = crc32(dataBytes);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 67324752, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 2048, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 23954, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, dataBytes.length, true);
+    lv.setUint32(22, dataBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    localParts.push(local, dataBytes);
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 33639248, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 2048, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 23954, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, dataBytes.length, true);
+    cv.setUint32(24, dataBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+    offset += local.length + dataBytes.length;
+  }
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 101010256, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+  return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+}
+function synthesizeSampleArgs(inputSchema) {
+  const args = {};
+  const props = inputSchema?.properties || {};
+  for (const [k2, def] of Object.entries(props)) {
+    if (Array.isArray(def?.enum) && def.enum.length)
+      args[k2] = def.enum[0];
+    else if (def?.type === "integer")
+      args[k2] = 1;
+    else if (def?.type === "number")
+      args[k2] = 49.5;
+    else if (def?.type === "boolean")
+      args[k2] = true;
+    else if (def?.type === "array")
+      args[k2] = [];
+    else if (def?.type === "object")
+      args[k2] = {};
+    else
+      args[k2] = k2.toLowerCase().includes("id") ? "demo-1042" : `sample_${k2}`;
+  }
+  return args;
+}
+var activeRpcTab = "init";
+function buildMcpRpcPayload(diag, tab = "init") {
+  if (!diag)
+    return "";
+  const serverName = diag.slug || "migrated-mcp";
+  const auth2 = diag.upstreamAuth || { mode: "bearer", name: "Authorization" };
+  const authHeaderPreview = auth2.mode === "header" ? `{ "${auth2.name}": "<env.UPSTREAM_API_KEY>" }` : auth2.mode === "query" ? `query ?${auth2.name}=<env.UPSTREAM_API_KEY>` : '{ "Authorization": "Bearer <env.UPSTREAM_API_KEY>" }';
+  if (tab === "list") {
+    return JSON.stringify({
+      request: { method: "POST", url: `/mcp/${serverName}`, body: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} } },
+      response: {
+        jsonrpc: "2.0",
+        id: 2,
+        result: {
+          tools: (diag.tools || []).map((t) => ({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.inputSchema,
+            annotations: t.annotations
+          }))
+        }
+      }
+    }, null, 2);
+  }
+  if (tab === "call") {
+    const first = (diag.tools || [])[0];
+    if (!first) {
+      return JSON.stringify({
+        note: "Prompt-only assistant (no OpenAPI tools extracted). Add an OpenAPI schema to simulate tools/call.",
+        upstreamAuthMapping: authHeaderPreview
+      }, null, 2);
+    }
+    const sampleArgs = synthesizeSampleArgs(first.inputSchema);
+    return JSON.stringify({
+      request: {
+        method: "POST",
+        url: `/mcp/${serverName}`,
+        body: { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: first.name, arguments: sampleArgs } }
+      },
+      dryRunUpstreamProxy: {
+        method: first.method,
+        url: `${diag.upstreamBaseUrl || "https://api.example.com"}${first.path}`,
+        injectedAuth: authHeaderPreview,
+        safetyGate: first.annotations?.destructiveHint ? "REQUIRES_HUMAN_CONFIRMATION" : "SAFE_TO_EXECUTE"
+      }
+    }, null, 2);
+  }
+  return JSON.stringify({
+    request: {
+      method: "POST",
+      url: `/mcp/${serverName}`,
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2026-06-18", capabilities: {}, clientInfo: { name: "inspector", version: "1.3.0" } }
+      }
+    },
+    response: {
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        protocolVersion: "2026-06-18",
+        capabilities: { tools: {}, prompts: {} },
+        serverInfo: { name: serverName, version: "1.3.0" }
+      }
+    }
+  }, null, 2);
+}
 var standaloneUrl = new URL(window.location.href);
 if (standaloneUrl.hostname === "127.0.0.1") {
   standaloneUrl.hostname = "localhost";
@@ -17337,7 +17588,8 @@ function renderDiagnostic(data) {
   document.getElementById("diag-empty").classList.add("hidden");
   document.getElementById("diag-results").classList.remove("hidden");
   document.getElementById("diag-score").textContent = `${data.score} / 100`;
-  document.getElementById("diag-summary-meta").textContent = `${data.toolCount} MCP tool(s) extracted · slug: ${data.slug}`;
+  const refMeta = data.resolvedRefs > 0 ? ` · ${data.resolvedRefs} $ref resolved` : "";
+  document.getElementById("diag-summary-meta").textContent = `${data.toolCount} MCP tool(s) extracted${refMeta} · slug: ${data.slug}`;
   const toolsStrip = document.getElementById("tools-strip");
   toolsStrip.innerHTML = "";
   for (const t of data.tools) {
@@ -17370,9 +17622,13 @@ function renderDiagnostic(data) {
     card.append(top, detail, fix);
     list.appendChild(card);
   }
+  const rpcEl = document.getElementById("mcp-rpc-preview");
+  if (rpcEl) {
+    rpcEl.textContent = buildMcpRpcPayload(data, activeRpcTab);
+  }
   document.getElementById("skill-preview").textContent = data.skillPreviewLines + `
 
-# ... Unlock full SKILL.md & OAuth 2.1 Worker bundle with Pass or Pro ...`;
+# ... Unlock full 9-file bundle (SKILL.md, .mcp.json, Worker & Node 22 OAuth 2.1 server) with Pass or Pro ...`;
   document.getElementById("btn-save-bridge").disabled = false;
 }
 async function runDiagnostic() {
@@ -17480,9 +17736,12 @@ async function openExportModal(bridgeId) {
   latestBundle = data;
   document.getElementById("bundle-urls").textContent = `BYOK Portal: ${data.portalUrl}
 Hosted MCP: ${data.mcpEndpoint}`;
-  document.getElementById("bundle-skill").textContent = data.files["SKILL.md"];
-  document.getElementById("bundle-mcpjson").textContent = data.files[".mcp.json"];
-  document.getElementById("bundle-worker").textContent = data.files["cloudflare-worker/src/index.ts"];
+  document.getElementById("bundle-skill").textContent = data.files["SKILL.md"] || "";
+  document.getElementById("bundle-mcpjson").textContent = data.files[".mcp.json"] || "";
+  document.getElementById("bundle-worker").textContent = data.files["cloudflare-worker/src/index.ts"] || "";
+  const nodeEl = document.getElementById("bundle-node-server");
+  if (nodeEl)
+    nodeEl.textContent = data.files["node-server/server.mjs"] || "";
   document.getElementById("bundle-modal").classList.remove("hidden");
 }
 async function toggleBridgePublish(id, data, btn) {
@@ -18109,6 +18368,34 @@ async function boot() {
     document.getElementById("input-openapi").value = PRESET_GEM.openapiRaw;
     runDiagnostic();
   });
+  document.getElementById("preset-ref")?.addEventListener("click", () => {
+    document.getElementById("input-title").value = PRESET_REF.title;
+    document.getElementById("input-source").value = PRESET_REF.sourceType;
+    document.getElementById("input-legacy-link").value = PRESET_REF.legacyLink;
+    document.getElementById("input-prompt").value = PRESET_REF.systemPrompt;
+    document.getElementById("input-openapi").value = PRESET_REF.openapiRaw;
+    runDiagnostic();
+  });
+  const setRpcTab = (tab) => {
+    activeRpcTab = tab;
+    const el = document.getElementById("mcp-rpc-preview");
+    if (el && latestDiag)
+      el.textContent = buildMcpRpcPayload(latestDiag, tab);
+  };
+  document.getElementById("rpc-btn-init")?.addEventListener("click", () => setRpcTab("init"));
+  document.getElementById("rpc-btn-list")?.addEventListener("click", () => setRpcTab("list"));
+  document.getElementById("rpc-btn-call")?.addEventListener("click", () => setRpcTab("call"));
+  document.getElementById("btn-copy-rpc")?.addEventListener("click", async () => {
+    const text = document.getElementById("mcp-rpc-preview")?.textContent || "";
+    if (!text)
+      return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showGlobalAlert("Copied MCP JSON-RPC 2.0 payload to clipboard.", "success");
+    } catch {
+      showGlobalAlert("Select and copy the JSON snippet from the preview box.", "info");
+    }
+  });
   document.getElementById("btn-diagnose").addEventListener("click", runDiagnostic);
   document.getElementById("btn-save-bridge").addEventListener("click", saveCurrentBridge);
   document.getElementById("btn-export-bundle").addEventListener("click", (e) => {
@@ -18123,6 +18410,17 @@ async function boot() {
   document.getElementById("license-form").addEventListener("submit", activateLicense);
   document.getElementById("btn-close-bundle").addEventListener("click", () => {
     document.getElementById("bundle-modal").classList.add("hidden");
+  });
+  document.getElementById("btn-download-zip-bundle")?.addEventListener("click", () => {
+    if (!latestBundle?.files)
+      return;
+    const blob = buildZipBlob(latestBundle.files);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${latestDiag?.slug || "actionbridge"}-mcp-bundle.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   });
   document.getElementById("btn-download-json-bundle").addEventListener("click", () => {
     if (!latestBundle)

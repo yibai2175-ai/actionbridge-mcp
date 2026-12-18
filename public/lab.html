@@ -564,15 +564,15 @@
         <div class="hero-metrics">
           <div class="metric-item">
             <span class="metric-val">60fps Live Canvas</span>
-            <span class="metric-lbl">4 interactive mathematical &amp; physics models</span>
+            <span class="metric-lbl">6 interactive physics, quantum &amp; algorithm models</span>
           </div>
           <div class="metric-item">
-            <span class="metric-val">Dark ↔ Paper Toggle</span>
-            <span class="metric-lbl">1-click 1920×1080 PNG export included</span>
+            <span class="metric-val">PNG + 5s WebM Export</span>
+            <span class="metric-lbl">Dark ↔ Paper toggle + 1080p clip capture</span>
           </div>
           <div class="metric-item">
-            <span class="metric-val">8-Check LaTeX Audit</span>
-            <span class="metric-lbl">Delimiters, vectors, units &amp; PRB column width</span>
+            <span class="metric-val">8-Check LaTeX Auto-Fix</span>
+            <span class="metric-lbl">Deterministic audit + 1-click notation repair</span>
           </div>
         </div>
       </div>
@@ -604,6 +604,8 @@
                 <button class="model-pill" type="button" data-model="joukowsky">2. Joukowsky Airfoil Lift</button>
                 <button class="model-pill" type="button" data-model="calculus">3. Shifted Extrema &amp; Conic</button>
                 <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
+                <button class="model-pill" type="button" data-model="bloch">5. Quantum Bloch Lindblad</button>
+                <button class="model-pill" type="button" data-model="ssh">6. Topological SSH Winding</button>
               </div>
               <div class="studio-actions">
                 <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">
@@ -611,6 +613,9 @@
                 </button>
                 <button id="btn-download-png" class="btn btn-accent btn-sm" type="button">
                   Download Free 1080p Preview PNG
+                </button>
+                <button id="btn-record-webm" class="btn btn-primary btn-sm" type="button">
+                  Record 5s 1080p Clip (.webm)
                 </button>
               </div>
             </div>
@@ -683,9 +688,12 @@
                 <textarea id="latex-input" class="mono" rows="15" placeholder="Paste your LaTeX equations or click 'Load Topological Hamiltonian Sample'..."></textarea>
               </div>
 
-              <div class="action-row">
+              <div class="action-row" style="flex-wrap:wrap;">
                 <button id="btn-run-latex-audit" class="btn btn-primary" type="button">Run 8-Check Equation Audit</button>
-                <button id="btn-clear-latex" class="btn btn-secondary" type="button">Clear</button>
+                <button id="btn-autofix-latex" class="btn btn-accent" type="button">Auto-Fix LaTeX Issues ✨</button>
+                <button id="btn-copy-latex" class="btn btn-secondary btn-sm" type="button">Copy .tex</button>
+                <button id="btn-download-latex" class="btn btn-secondary btn-sm" type="button">Download .tex</button>
+                <button id="btn-clear-latex" class="btn btn-ghost btn-sm" type="button">Clear</button>
               </div>
             </div>
 
@@ -697,17 +705,18 @@
 
               <div id="latex-empty">
                 <p class="dark-muted" style="margin-bottom:14px;">
-                  Click <strong>Load Topological Hamiltonian Sample</strong> or paste your own paper draft on the left, then click <strong>Run 8-Check Equation Audit</strong>.
+                  Click <strong>Load Topological Hamiltonian Sample</strong> or paste your own paper draft on the left, then click <strong>Run 8-Check Equation Audit</strong> or <strong>Auto-Fix LaTeX Issues ✨</strong>.
                 </p>
                 <div class="check-list">
                   <div class="check-item">
-                    <div class="check-top"><span class="badge badge-info">8 Checks</span><span class="check-title">What this deterministic referee linter catches</span></div>
+                    <div class="check-top"><span class="badge badge-info">8 Checks</span><span class="check-title">What this deterministic referee linter catches &amp; repairs</span></div>
                     <p class="check-detail">1. Balanced math delimiters &amp; environments · 2. Drifting symbols &amp; subscripts · 3. Vector notation mixing (\vec vs \mathbf) · 4. Italic dx/dt vs \mathrm{d}x · 5. Unclosed \left/\right &amp; [A, B] commutators · 6. Missing \label{eq:...} · 7. Two-column PRB overflow risk (&gt;75 tokens) · 8. Dropped \hbar, k_B, c &amp; unit mismatches.</p>
                   </div>
                 </div>
               </div>
 
               <div id="latex-results" class="hidden">
+                <div id="autofix-summary" class="hidden" style="background:#0b2538;border:1px solid #38bdf8;border-radius:8px;padding:12px;margin-bottom:12px;color:#e0f2fe;font-size:13px;"></div>
                 <div class="score-banner">
                   <div>
                     <div class="telemetry-lbl">Manuscript Notation Readiness</div>

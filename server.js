@@ -7,7 +7,7 @@ import { initializeApp as initializeAdminApp, getApps as getAdminApps } from 'fi
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { diagnoseMigration, generateExportBundle, isSafePublicHttpsUrl } from './lib/diagnose.mjs';
-import { auditPhysicsLatex } from './lib/latex-audit.mjs';
+import { auditPhysicsLatex, autoFixPhysicsLatex } from './lib/latex-audit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const configPath = path.join(__dirname, 'firebase-applet-config.json');
@@ -577,6 +577,21 @@ app.post('/api/latex-audit', (req, res) => {
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ error: err.message || 'LaTeX audit failed' });
+  }
+});
+
+// Free deterministic 1-click Physics LaTeX Auto-Fix endpoint (no login required, zero LLM)
+app.post('/api/latex-autofix', (req, res) => {
+  try {
+    const rawLatex = String(req.body?.latexText || '');
+    if (rawLatex.length > 60000) {
+      return res.status(400).json({ error: 'LaTeX input exceeds maximum allowed length of 60000 characters.' });
+    }
+    const title = String(req.body?.title || 'Physics Manuscript').slice(0, 120);
+    const result = autoFixPhysicsLatex({ latexText: rawLatex, title });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'LaTeX auto-fix failed' });
   }
 });
 

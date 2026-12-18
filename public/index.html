@@ -112,6 +112,7 @@
               <div class="preset-row">
                 <button id="preset-gpt" class="btn btn-secondary btn-sm" type="button">Sample: Custom GPT + CRM</button>
                 <button id="preset-gem" class="btn btn-secondary btn-sm" type="button">Sample: Gemini Gem SOP</button>
+                <button id="preset-ref" class="btn btn-secondary btn-sm" type="button">Sample: OpenAPI $ref Commerce</button>
               </div>
             </div>
 
@@ -185,13 +186,26 @@
               <div id="tools-strip" class="tools-strip"></div>
               <div id="check-list" class="check-list"></div>
 
+              <div class="field" style="margin-top:14px;">
+                <div class="panel-head" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                  <label style="font-size:13px;font-weight:600;color:var(--text-secondary);margin:0;">Interactive MCP JSON-RPC 2.0 Protocol Inspector (2026-06-18)</label>
+                  <div class="preset-row" style="gap:6px;">
+                    <button id="rpc-btn-init" class="btn btn-secondary btn-sm" type="button">initialize</button>
+                    <button id="rpc-btn-list" class="btn btn-secondary btn-sm" type="button">tools/list</button>
+                    <button id="rpc-btn-call" class="btn btn-secondary btn-sm" type="button">tools/call Dry-Run</button>
+                    <button id="btn-copy-rpc" class="btn btn-ghost btn-sm" type="button">Copy JSON</button>
+                  </div>
+                </div>
+                <pre id="mcp-rpc-preview" class="code-box" style="max-height:220px;"></pre>
+              </div>
+
               <div>
                 <label class="field" style="font-size:13px;font-weight:600;color:var(--text-secondary);">Portable SKILL.md Preview (First 14 Lines Free)</label>
                 <pre id="skill-preview" class="code-box"></pre>
               </div>
 
               <div id="unlock-gate" class="preview-gate">
-                <p><strong>Ready to deploy?</strong> Unlock full <code>SKILL.md</code>, <code>.mcp.json</code>, Cloudflare Worker OAuth 2.1 source code, and your live BYOK client portal with a one-time <strong>$29 Migration Pass</strong>.</p>
+                <p><strong>Ready to deploy?</strong> Unlock full 9-file bundle (<code>SKILL.md</code>, <code>.mcp.json</code>, Cloudflare Worker OAuth 2.1, standalone Node 22 server &amp; client configs) plus your live BYOK client portal with a one-time <strong>$29 Migration Pass</strong>.</p>
                 <div class="action-row">
                   <a id="gate-buy-pass" class="btn btn-primary btn-sm" href="https://yibai4.gumroad.com/l/axmezq" target="_blank" rel="noopener noreferrer">Get $29 Migration Pass</a>
                   <button id="btn-open-license" class="btn btn-secondary btn-sm" type="button">Already have a License Key?</button>
@@ -356,10 +370,15 @@
       </div>
       <div class="field">
         <label>cloudflare-worker/src/index.ts (OAuth 2.1 + PKCE)</label>
-        <pre id="bundle-worker" class="code-box" style="max-height:220px;"></pre>
+        <pre id="bundle-worker" class="code-box" style="max-height:190px;"></pre>
+      </div>
+      <div class="field">
+        <label>node-server/server.mjs (Zero-Dependency Node.js 22 OAuth 2.1 MCP Server)</label>
+        <pre id="bundle-node-server" class="code-box" style="max-height:180px;"></pre>
       </div>
       <div class="action-row">
-        <button id="btn-download-json-bundle" class="btn btn-primary" type="button">Download Full Bundle (.json)</button>
+        <button id="btn-download-zip-bundle" class="btn btn-primary" type="button">Download Complete .ZIP (9 Files: Worker + Node + SKILL.md)</button>
+        <button id="btn-download-json-bundle" class="btn btn-secondary" type="button">Download .JSON</button>
       </div>
     </div>
   </div>

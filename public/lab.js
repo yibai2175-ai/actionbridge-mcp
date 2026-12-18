@@ -134,6 +134,20 @@ const MODEL_META = {
     desc: 'Zig-zag accumulation of K = 1..64 orthonormal 2D cosine basis waves reconstructing target signals with live spectral energy and PSNR telemetry.',
     actionLabel: 'Replay K = 1 → 64 Sweep',
     offerKey: 'pack03'
+  },
+  bloch: {
+    title: 'Quantum Bloch Sphere & Lindblad Decoherence',
+    tag: '05 · OPEN QUANTUM SYSTEMS',
+    desc: 'Real-time Bloch vector r(t) under Rabi precession Ω, energy relaxation γ₁ (1/T₁), and pure dephasing γ_φ (1/T₂*), paired with live purity Tr(ρ²) and coherence |ρ₀₁| decay.',
+    actionLabel: 'Restart Pulse Evolution',
+    offerKey: 'pack03'
+  },
+  ssh: {
+    title: '1D Topological SSH Winding & Edge Zero-Modes',
+    tag: '06 · TOPOLOGICAL CONDENSED MATTER',
+    desc: 'Momentum-space Bloch loop (d_x(k), d_y(k)) coupled to an exact N=16 open-chain real-space Jacobi eigensolver revealing protected mid-gap edge modes when w > v.',
+    actionLabel: 'Toggle Trivial ↔ Topological',
+    offerKey: 'pack02'
   }
 };
 
@@ -144,6 +158,7 @@ const state = {
   playing: true,
   lastTs: 0,
   elapsed: 0,
+  recording: false,
   photonic: {
     n2Ratio: 2.0,
     k0: 4.6,
@@ -173,6 +188,21 @@ const state = {
     cache: null,
     tileCanvasesDark: null,
     tileCanvasesPaper: null
+  },
+  bloch: {
+    omega: 3.4,
+    gamma1: 0.22,
+    gammaPhi: 0.35,
+    simTime: 2.2,
+    tMax: 10.0
+  },
+  ssh: {
+    v: 0.65,
+    w: 1.45,
+    mz: 0.0,
+    kCursor: 0.8,
+    cacheKey: '',
+    cache: null
   }
 };
 
@@ -1999,6 +2029,454 @@ function renderDct(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 5: Quantum Bloch Sphere & Lindblad Master Equation Decoherence
+// ---------------------------------------------------------------------------
+function computeBlochStateAt(t, omega, gamma1, gammaPhi) {
+  // Exact analytical solution for initial |+> = (1, 0, 0) under H = (Ω/2)σ_z, T1=1/γ1, T2=1/(γ1/2+γφ)
+  const gamma2 = 0.5 * gamma1 + gammaPhi;
+  const envXY = Math.exp(-gamma2 * t);
+  const rx = envXY * Math.cos(omega * t);
+  const ry = envXY * Math.sin(omega * t);
+  const rz = 1.0 - Math.exp(-gamma1 * t);
+  const purity = 0.5 * (1.0 + rx * rx + ry * ry + rz * rz);
+  const coherence = 0.5 * Math.hypot(rx, ry);
+  const pExcited = 0.5 * (1.0 - rz);
+  return { rx, ry, rz, purity, coherence, pExcited, t2Eff: gamma2 > 1e-6 ? 1.0 / gamma2 : Infinity, t1Eff: gamma1 > 1e-6 ? 1.0 / gamma1 : Infinity };
+}
+
+function renderBloch(c, theme) {
+  const { omega, gamma1, gammaPhi, simTime, tMax } = state.bloch;
+  const cur = computeBlochStateAt(simTime, omega, gamma1, gammaPhi);
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.bloch.tag,
+    `Tr(ρ²) = ${cur.purity.toFixed(3)}`,
+    'dr/dt = Ω×r − (γ₁/2 + γ_φ)(r_x, r_y) − γ₁(r_z − 1)ẑ   |   T₂* ≤ 2T₁'
+  );
+
+  // Left card: 3D Isometric Bloch Sphere
+  drawRoundRectPath(c, 52, 108, 860, 888, 18);
+  c.fillStyle = theme.card;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.stroke();
+
+  c.font = '700 22px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('3D Bloch Vector Trajectory  r(t)', 86, 152);
+  c.font = '500 16px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.fillText(`t = ${simTime.toFixed(2)} / ${tMax.toFixed(1)}   |   Ω = ${omega.toFixed(2)}   γ₁ = ${gamma1.toFixed(2)}   γ_φ = ${gammaPhi.toFixed(2)}`, 86, 184);
+
+  const cx = 482;
+  const cy = 560;
+  const R = 290;
+  const yaw = 0.62 + 0.16 * Math.sin(state.elapsed * 0.25);
+  const pitch = 0.34;
+  const proj = (x, y, z) => {
+    const x1 = x * Math.cos(yaw) - y * Math.sin(yaw);
+    const y1 = x * Math.sin(yaw) + y * Math.cos(yaw);
+    const z2 = z * Math.cos(pitch) - y1 * Math.sin(pitch);
+    return [cx + x1 * R, cy - z2 * R];
+  };
+
+  // Outer sphere silhouette
+  c.save();
+  const sGrad = c.createRadialGradient(cx - 80, cy - 90, 20, cx, cy, R);
+  sGrad.addColorStop(0, theme.isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(15, 76, 129, 0.08)');
+  sGrad.addColorStop(1, theme.isDark ? 'rgba(15, 23, 42, 0.28)' : 'rgba(148, 163, 184, 0.08)');
+  c.fillStyle = sGrad;
+  c.beginPath();
+  c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = theme.isDark ? 'rgba(125, 211, 252, 0.32)' : 'rgba(15, 76, 129, 0.28)';
+  c.lineWidth = 2;
+  c.stroke();
+
+  // Equatorial & meridian wireframes
+  const drawRing = (pts, alpha = 0.35, dashed = false) => {
+    c.save();
+    c.globalAlpha = alpha;
+    if (dashed) c.setLineDash([6, 6]);
+    c.strokeStyle = theme.axis;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])));
+    c.stroke();
+    c.restore();
+  };
+  const eqPts = [];
+  const mxzPts = [];
+  const myzPts = [];
+  for (let i = 0; i <= 96; i += 1) {
+    const a = (i / 96) * Math.PI * 2;
+    eqPts.push(proj(Math.cos(a), Math.sin(a), 0));
+    mxzPts.push(proj(Math.cos(a), 0, Math.sin(a)));
+    myzPts.push(proj(0, Math.cos(a), Math.sin(a)));
+  }
+  drawRing(eqPts, 0.65, false);
+  drawRing(mxzPts, 0.28, true);
+  drawRing(myzPts, 0.28, true);
+
+  // Basis axes
+  const drawAxis = (p1, p2, label, lx, ly) => {
+    const a = proj(p1[0], p1[1], p1[2]);
+    const b = proj(p2[0], p2[1], p2[2]);
+    c.strokeStyle = theme.muted;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(a[0], a[1]);
+    c.lineTo(b[0], b[1]);
+    c.stroke();
+    const lp = proj(lx, ly, p2[2] * 1.12);
+    c.font = '700 18px "JetBrains Mono", monospace';
+    c.fillStyle = theme.text;
+    c.textAlign = 'center';
+    c.fillText(label, lp[0], lp[1]);
+    c.textAlign = 'left';
+  };
+  drawAxis([0, 0, -1], [0, 0, 1], '|0⟩', 0, 0);
+  drawAxis([-1, 0, 0], [1, 0, 0], '|+⟩', 1.13, 0);
+  drawAxis([0, -1, 0], [0, 1, 0], '|+i⟩', 0, 1.13);
+  const p1Lbl = proj(0, 0, -1.14);
+  c.font = '700 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.fillText('|1⟩', p1Lbl[0], p1Lbl[1]);
+  c.textAlign = 'left';
+
+  // Decoherence spiral trail
+  const trailPts = [];
+  const steps = 220;
+  for (let i = 0; i <= steps; i += 1) {
+    const ti = (i / steps) * simTime;
+    const s = computeBlochStateAt(ti, omega, gamma1, gammaPhi);
+    trailPts.push(proj(s.rx, s.ry, s.rz));
+  }
+  drawGlowPath(c, trailPts, theme.cyan, 3.2, theme.isDark);
+
+  // Drop shadow onto equatorial plane & live Bloch vector arrow
+  const origin = proj(0, 0, 0);
+  const tip = proj(cur.rx, cur.ry, cur.rz);
+  const eqShadow = proj(cur.rx, cur.ry, 0);
+  drawGlowPath(c, [tip, eqShadow], theme.amber, 1.8, false, true);
+  drawGlowPath(c, [origin, eqShadow], theme.amber, 1.4, false, true);
+  drawGlowPath(c, [origin, tip], theme.amber, 5.0, theme.isDark);
+  drawGlowDot(c, tip[0], tip[1], 11, theme.amber, theme.isDark);
+  drawGlowDot(c, eqShadow[0], eqShadow[1], 5, theme.cyan, false);
+  c.restore();
+
+  // Right card: Time-Domain Decoherence & Purity Curves
+  drawRoundRectPath(c, 944, 108, 924, 888, 18);
+  c.fillStyle = theme.card;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.stroke();
+
+  c.font = '700 22px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('Lindblad Purity, Coherence & Population', 980, 152);
+  c.font = '500 16px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.fillText(`T₁ = ${Number.isFinite(cur.t1Eff) ? cur.t1Eff.toFixed(2) : '∞'}   |   T₂* = ${Number.isFinite(cur.t2Eff) ? cur.t2Eff.toFixed(2) : '∞'}   |   |r| = ${Math.hypot(cur.rx, cur.ry, cur.rz).toFixed(3)}`, 980, 184);
+
+  const px = 1020;
+  const py = 240;
+  const pw = 804;
+  const ph = 540;
+  drawRoundRectPath(c, px, py, pw, ph, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.stroke();
+
+  // Horizontal grid
+  for (let g = 0; g <= 4; g += 1) {
+    const yy = py + (g / 4) * ph;
+    c.strokeStyle = theme.grid;
+    c.beginPath();
+    c.moveTo(px, yy);
+    c.lineTo(px + pw, yy);
+    c.stroke();
+    c.font = '500 14px "JetBrains Mono", monospace';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'right';
+    c.fillText((1.0 - g * 0.25).toFixed(2), px - 12, yy + 4);
+  }
+  c.textAlign = 'left';
+
+  const purityPts = [];
+  const cohPts = [];
+  const popPts = [];
+  for (let i = 0; i <= 200; i += 1) {
+    const ti = (i / 200) * tMax;
+    const s = computeBlochStateAt(ti, omega, gamma1, gammaPhi);
+    const xx = px + (ti / tMax) * pw;
+    purityPts.push([xx, py + (1.0 - s.purity) * ph]);
+    cohPts.push([xx, py + (1.0 - s.coherence * 2.0) * ph]); // scaled 0..1 as 2|ρ01|
+    popPts.push([xx, py + (1.0 - s.pExcited) * ph]);
+  }
+  drawGlowPath(c, purityPts, theme.emerald, 3.6, theme.isDark);
+  drawGlowPath(c, cohPts, theme.cyan, 3.2, theme.isDark);
+  drawGlowPath(c, popPts, theme.amber, 2.8, theme.isDark, true);
+
+  // Live time cursor
+  const curX = px + (simTime / tMax) * pw;
+  drawGlowPath(c, [[curX, py], [curX, py + ph]], theme.rose, 2.2, false, true);
+  drawGlowDot(c, curX, py + (1.0 - cur.purity) * ph, 8, theme.emerald, theme.isDark);
+  drawGlowDot(c, curX, py + (1.0 - cur.coherence * 2.0) * ph, 8, theme.cyan, theme.isDark);
+  drawGlowDot(c, curX, py + (1.0 - cur.pExcited) * ph, 7, theme.amber, theme.isDark);
+
+  // Legend badges
+  const legends = [
+    ['Purity Tr(ρ²)', cur.purity.toFixed(3), theme.emerald],
+    ['2|ρ₀₁| Coherence', (cur.coherence * 2.0).toFixed(3), theme.cyan],
+    ['Excited P₁ = (1−r_z)/2', cur.pExcited.toFixed(3), theme.amber]
+  ];
+  legends.forEach(([lbl, val, col], idx) => {
+    const lx = 980 + idx * 288;
+    const ly = 830;
+    drawRoundRectPath(c, lx, ly, 270, 118, 12);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    drawGlowDot(c, lx + 24, ly + 36, 7, col, theme.isDark);
+    c.font = '600 15px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.fillText(lbl, lx + 42, ly + 40);
+    c.font = '700 30px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, lx + 24, ly + 88);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model 6: 1D Topological SSH Winding Loop & Exact N=16 Jacobi Eigensolver
+// ---------------------------------------------------------------------------
+function jacobiSymmetricEigen(matrix) {
+  const n = matrix.length;
+  const A = matrix.map((r) => r.slice());
+  const V = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => (i === j ? 1.0 : 0.0))
+  );
+  for (let iter = 0; iter < 60 * n; iter += 1) {
+    let p = 0;
+    let q = 1;
+    let maxVal = 0.0;
+    for (let i = 0; i < n; i += 1) {
+      for (let j = i + 1; j < n; j += 1) {
+        const av = Math.abs(A[i][j]);
+        if (av > maxVal) { maxVal = av; p = i; q = j; }
+      }
+    }
+    if (maxVal < 1e-10) break;
+    const diff = A[q][q] - A[p][p];
+    const t = Math.abs(diff) < 1e-12
+      ? (A[p][q] >= 0 ? 1 : -1)
+      : (2 * A[p][q]) / (diff + Math.sign(diff || 1) * Math.sqrt(diff * diff + 4 * A[p][q] * A[p][q]));
+    const cs = 1.0 / Math.sqrt(1 + t * t);
+    const sn = t * cs;
+    const app = A[p][p];
+    const aqq = A[q][q];
+    const apq = A[p][q];
+    A[p][p] = cs * cs * app - 2 * sn * cs * apq + sn * sn * aqq;
+    A[q][q] = sn * sn * app + 2 * sn * cs * apq + cs * cs * aqq;
+    A[p][q] = 0.0;
+    A[q][p] = 0.0;
+    for (let k = 0; k < n; k += 1) {
+      if (k === p || k === q) continue;
+      const akp = A[k][p];
+      const akq = A[k][q];
+      A[k][p] = cs * akp - sn * akq;
+      A[p][k] = A[k][p];
+      A[k][q] = sn * akp + cs * akq;
+      A[q][k] = A[k][q];
+    }
+    for (let k = 0; k < n; k += 1) {
+      const vkp = V[k][p];
+      const vkq = V[k][q];
+      V[k][p] = cs * vkp - sn * vkq;
+      V[k][q] = sn * vkp + cs * vkq;
+    }
+  }
+  const pairs = Array.from({ length: n }, (_, i) => ({
+    e: A[i][i],
+    vec: V.map((row) => row[i])
+  })).sort((a, b) => a.e - b.e);
+  return pairs;
+}
+
+function computeSshData() {
+  const { v, w, mz } = state.ssh;
+  const key = `${v.toFixed(3)}|${w.toFixed(3)}|${mz.toFixed(3)}`;
+  if (state.ssh.cacheKey === key && state.ssh.cache) return state.ssh.cache;
+
+  const N = 16; // 8 unit cells × 2 sublattices
+  const H = Array.from({ length: N }, () => Array(N).fill(0));
+  for (let i = 0; i < N; i += 1) {
+    H[i][i] = i % 2 === 0 ? mz : -mz;
+    if (i < N - 1) {
+      const coup = i % 2 === 0 ? v : w;
+      H[i][i + 1] = coup;
+      H[i + 1][i] = coup;
+    }
+  }
+  const modes = jacobiSymmetricEigen(H);
+  const edgeA = modes[N / 2 - 1];
+  const edgeB = modes[N / 2];
+  const density = Array.from({ length: N }, (_, j) => 0.5 * (edgeA.vec[j] ** 2 + edgeB.vec[j] ** 2));
+  const bulkGap = 2 * Math.hypot(v - w, mz);
+  const winding = w > v ? 1 : 0;
+  const out = { modes, edgeA, edgeB, density, bulkGap, winding, N };
+  state.ssh.cacheKey = key;
+  state.ssh.cache = out;
+  return out;
+}
+
+function renderSsh(c, theme) {
+  const { v, w, mz, kCursor } = state.ssh;
+  const data = computeSshData();
+  const isTopo = data.winding === 1;
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.ssh.tag,
+    isTopo ? `TOPOLOGICAL ν = 1` : `TRIVIAL ν = 0`,
+    'H(k) = (v + w cos k)σ_x + w sin k σ_y + m_z σ_z   |   N = 16 Open Chain Jacobi Spectrum'
+  );
+
+  // Left card: Winding Loop in (d_x, d_y) plane
+  drawRoundRectPath(c, 52, 108, 860, 888, 18);
+  c.fillStyle = theme.card;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.stroke();
+
+  c.font = '700 22px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('Momentum-Space Winding Loop  (d_x(k), d_y(k))', 86, 152);
+  drawRoundRectPath(c, 86, 172, 430, 38, 10);
+  c.fillStyle = isTopo
+    ? (theme.isDark ? 'rgba(52,211,153,0.16)' : 'rgba(11,99,67,0.12)')
+    : (theme.isDark ? 'rgba(245,158,11,0.16)' : 'rgba(180,83,9,0.12)');
+  c.fill();
+  c.font = '700 16px "JetBrains Mono", monospace';
+  c.fillStyle = isTopo ? theme.emerald : theme.amber;
+  c.fillText(isTopo ? 'TOPOLOGICAL PHASE · Edge Modes Active' : 'TRIVIAL INSULATOR · No Zero Modes', 102, 197);
+
+  const ox = 472;
+  const oy = 575;
+  const sc = 108;
+
+  // Crosshair axes
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(100, oy); c.lineTo(860, oy);
+  c.moveTo(ox, 250); c.lineTo(ox, 900);
+  c.stroke();
+
+  // Winding circle
+  const loopPts = [];
+  for (let i = 0; i <= 128; i += 1) {
+    const k = (i / 128) * Math.PI * 2;
+    loopPts.push([ox + (v + w * Math.cos(k)) * sc, oy - w * Math.sin(k) * sc]);
+  }
+  drawGlowPath(c, loopPts, isTopo ? theme.emerald : theme.cyan, 4.2, theme.isDark);
+
+  // Origin singularity (0, 0)
+  drawGlowDot(c, ox, oy, 9, theme.rose, theme.isDark);
+  c.font = '600 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.rose;
+  c.fillText('(0, 0)', ox + 14, oy + 24);
+
+  // Animated d(k) vector
+  const dx = v + w * Math.cos(kCursor);
+  const dy = w * Math.sin(kCursor);
+  const dTip = [ox + dx * sc, oy - dy * sc];
+  drawGlowPath(c, [[ox, oy], dTip], theme.amber, 4.0, theme.isDark);
+  drawGlowDot(c, dTip[0], dTip[1], 10, theme.amber, theme.isDark);
+  c.fillStyle = theme.text;
+  c.fillText(`d(k=${kCursor.toFixed(2)}) = (${dx.toFixed(2)}, ${dy.toFixed(2)})`, 94, 948);
+
+  // Right card top: N=16 Eigenvalue Ladder
+  drawRoundRectPath(c, 944, 108, 924, 456, 18);
+  c.fillStyle = theme.card;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.stroke();
+  c.font = '700 22px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('Real-Space Open-Chain Spectrum  (N = 16)', 980, 152);
+  c.font = '500 16px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.fillText(`v = ${v.toFixed(2)}  w = ${w.toFixed(2)}  m_z = ${mz.toFixed(2)}  |  E_edge = ±${Math.abs(data.edgeA.e).toFixed(4)}`, 980, 184);
+
+  const sx = 1020;
+  const sy = 220;
+  const sw = 804;
+  const sh = 300;
+  drawRoundRectPath(c, sx, sy, sw, sh, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+
+  const eMax = Math.max(2.5, v + w + mz + 0.4);
+  const yZero = sy + sh * 0.5;
+  c.strokeStyle = theme.grid;
+  c.setLineDash([6, 6]);
+  c.beginPath(); c.moveTo(sx, yZero); c.lineTo(sx + sw, yZero); c.stroke();
+  c.setLineDash([]);
+
+  data.modes.forEach((m, idx) => {
+    const mx = sx + 42 + (idx / (data.N - 1)) * (sw - 84);
+    const my = yZero - (m.e / eMax) * (sh * 0.44);
+    const isEdge = idx === data.N / 2 - 1 || idx === data.N / 2;
+    drawGlowDot(c, mx, my, isEdge && isTopo ? 10 : 6.5, isEdge && isTopo ? theme.emerald : theme.cyan, theme.isDark && isEdge && isTopo);
+  });
+
+  // Right card bottom: Spatial Edge Probability Density |ψ_edge(j)|²
+  drawRoundRectPath(c, 944, 592, 924, 404, 18);
+  c.fillStyle = theme.card;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.stroke();
+  c.font = '700 22px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('Mid-Gap State Density  |ψ(j)|²  Across Sites j = 1..16', 980, 636);
+
+  const bx = 994;
+  const by = 670;
+  const bwAll = 824;
+  const bhAll = 270;
+  const maxD = Math.max(0.18, ...data.density);
+  const slotW = bwAll / data.N;
+  data.density.forEach((d, j) => {
+    const hBar = Math.max(6, (d / maxD) * (bhAll - 34));
+    const rx = bx + j * slotW + 6;
+    const ry = by + bhAll - 22 - hBar;
+    const isEnd = j <= 1 || j >= data.N - 2;
+    c.fillStyle = isTopo && isEnd ? theme.emerald : (j % 2 === 0 ? theme.cyan : theme.amber);
+    drawRoundRectPath(c, rx, ry, slotW - 12, hBar, 6);
+    c.fill();
+    c.font = '600 13px "JetBrains Mono", monospace';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'center';
+    c.fillText(String(j + 1), rx + (slotW - 12) * 0.5, by + bhAll - 2);
+  });
+  c.textAlign = 'left';
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -2109,6 +2587,26 @@ function renderControlsAndTelemetry() {
     });
     item.append(head, sel);
     container.appendChild(item);
+  } else if (state.activeModel === 'bloch') {
+    addRange('ctrl-omega', 'Rabi Precession Ω', 0.5, 6.0, 0.1, state.bloch.omega, (v) => v.toFixed(1), (v) => {
+      state.bloch.omega = v;
+    });
+    addRange('ctrl-gamma1', 'Relaxation γ₁ (1/T₁)', 0.0, 1.2, 0.02, state.bloch.gamma1, (v) => v.toFixed(2), (v) => {
+      state.bloch.gamma1 = v;
+    });
+    addRange('ctrl-gammaphi', 'Pure Dephasing γ_φ', 0.0, 1.8, 0.02, state.bloch.gammaPhi, (v) => v.toFixed(2), (v) => {
+      state.bloch.gammaPhi = v;
+    });
+  } else if (state.activeModel === 'ssh') {
+    addRange('ctrl-ssh-v', 'Intracell Hopping v', 0.2, 2.0, 0.05, state.ssh.v, (v) => v.toFixed(2), (v) => {
+      state.ssh.v = v;
+    });
+    addRange('ctrl-ssh-w', 'Intercell Hopping w', 0.2, 2.0, 0.05, state.ssh.w, (v) => v.toFixed(2), (v) => {
+      state.ssh.w = v;
+    });
+    addRange('ctrl-ssh-mz', 'Sublattice Mass m_z', 0.0, 0.5, 0.02, state.ssh.mz, (v) => v.toFixed(2), (v) => {
+      state.ssh.mz = v;
+    });
   }
 
   updateTelemetryOnly();
@@ -2149,6 +2647,22 @@ function updateTelemetryOnly() {
       ['Spectral Energy', `${q.energyPct.toFixed(2)}%`],
       ['Signal PSNR', q.k === 64 ? '∞ dB' : `${q.psnr.toFixed(1)} dB`],
       ['Compression Ratio', `${q.compressionRatio.toFixed(1)} : 1`]
+    ];
+  } else if (state.activeModel === 'bloch') {
+    const q = computeBlochStateAt(state.bloch.simTime, state.bloch.omega, state.bloch.gamma1, state.bloch.gammaPhi);
+    items = [
+      ['Purity Tr(ρ²)', q.purity.toFixed(4)],
+      ['Coherence 2|ρ₀₁|', (q.coherence * 2.0).toFixed(4)],
+      ['Excited Pop P₁', q.pExcited.toFixed(4)],
+      ['Effective T₂*', Number.isFinite(q.t2Eff) ? q.t2Eff.toFixed(2) : '∞']
+    ];
+  } else if (state.activeModel === 'ssh') {
+    const q = computeSshData();
+    items = [
+      ['Winding Invariant ν', `${q.winding} (${q.winding === 1 ? 'Topological' : 'Trivial'})`],
+      ['Bulk Gap 2√((v−w)²+m²)', q.bulkGap.toFixed(3)],
+      ['Lowest |E_edge|', Math.abs(q.edgeA.e).toFixed(5)],
+      ['End-Site Weight', `${((q.density[0] + q.density[15]) * 100).toFixed(1)}%`]
     ];
   }
 
@@ -2203,6 +2717,12 @@ function tick(ts) {
         if (kVal) kVal.textContent = `${state.dct.kWaves} / 64`;
         updateTelemetryOnly();
       }
+    } else if (state.activeModel === 'bloch') {
+      state.bloch.simTime += dt * 0.85;
+      if (state.bloch.simTime > state.bloch.tMax) state.bloch.simTime = 0.0;
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'ssh') {
+      state.ssh.kCursor = (state.ssh.kCursor + dt * 1.05) % (Math.PI * 2);
     }
   }
 
@@ -2211,6 +2731,8 @@ function tick(ts) {
   else if (state.activeModel === 'joukowsky') renderJoukowsky(ctx, theme);
   else if (state.activeModel === 'calculus') renderCalculus(ctx, theme);
   else if (state.activeModel === 'dct') renderDct(ctx, theme);
+  else if (state.activeModel === 'bloch') renderBloch(ctx, theme);
+  else if (state.activeModel === 'ssh') renderSsh(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -2601,6 +3123,170 @@ async function runLatexAudit() {
   }
 }
 
+function escapeHtmlLab(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function runLatexAutoFix() {
+  const inputEl = document.getElementById('latex-input');
+  const latexText = inputEl.value;
+  if (!latexText.trim()) {
+    alert('Paste a LaTeX physics snippet or click "Load Flawed Sample" first.');
+    return;
+  }
+  const btn = document.getElementById('btn-autofix-latex');
+  const summaryEl = document.getElementById('autofix-summary');
+  const alertBox = document.getElementById('linter-alert');
+  if (alertBox) alertBox.classList.add('hidden');
+  const title = document.getElementById('latex-title').value.trim() || 'Physics Manuscript';
+  btn.disabled = true;
+  btn.textContent = 'Auto-Fixing…';
+
+  try {
+    const resp = await fetch('/api/latex-autofix', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, latexText })
+    });
+    if (!resp.ok) {
+      const errBody = await resp.json().catch(() => ({}));
+      throw new Error(errBody.error || `HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    inputEl.value = data.fixedLatex || latexText;
+    renderLatexAuditReport(data.audit, `Server Auto-Fix (${data.fixCount} Applied)`);
+    if (summaryEl) {
+      const bullets = (data.appliedFixes || [])
+        .map((item) => `<li style="margin:3px 0;">${escapeHtmlLab(item)}</li>`)
+        .join('');
+      const headline = data.fixCount > 0
+        ? `<strong>Auto-Fix Complete:</strong> Score <strong>${data.beforeScore}</strong> → <strong>${data.afterScore} / 100</strong> (${data.fixCount} deterministic repair${data.fixCount === 1 ? '' : 's'} applied)`
+        : `<strong>No Repairs Needed:</strong> Manuscript stayed at <strong>${data.afterScore} / 100</strong>.`;
+      summaryEl.innerHTML = `${headline}${bullets ? `<ul style="margin:8px 0 0 18px;padding:0;">${bullets}</ul>` : ''}`;
+      summaryEl.classList.remove('hidden');
+    }
+  } catch (err) {
+    if (summaryEl) {
+      summaryEl.innerHTML = `<strong>Auto-Fix Failed:</strong> ${escapeHtmlLab(err.message || 'Server unreachable')}`;
+      summaryEl.classList.remove('hidden');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Auto-Fix LaTeX Issues ✨';
+  }
+}
+
+async function copyLatexText() {
+  const inputEl = document.getElementById('latex-input');
+  const btn = document.getElementById('btn-copy-latex');
+  if (!inputEl.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(inputEl.value);
+    btn.textContent = 'Copied ✓';
+    setTimeout(() => { btn.textContent = 'Copy .tex'; }, 1600);
+  } catch {
+    inputEl.select();
+    document.execCommand('copy');
+    btn.textContent = 'Copied ✓';
+    setTimeout(() => { btn.textContent = 'Copy .tex'; }, 1600);
+  }
+}
+
+function downloadLatexFile() {
+  const text = document.getElementById('latex-input').value;
+  if (!text.trim()) return;
+  const rawTitle = (document.getElementById('latex-title').value || 'manuscript').trim();
+  const slug = rawTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'manuscript';
+  const blob = new Blob([text], { type: 'application/x-tex;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug}-autofixed.tex`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function recordCanvasVideoClip() {
+  if (state.recording) return;
+  const btn = document.getElementById('btn-record-webm');
+  if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+    if (btn) {
+      btn.textContent = 'WebM Unsupported';
+      setTimeout(() => { btn.textContent = 'Record 5s WebM'; }, 2000);
+    }
+    return;
+  }
+
+  let mimeType = 'video/webm;codecs=vp9';
+  if (typeof MediaRecorder.isTypeSupported === 'function' && !MediaRecorder.isTypeSupported(mimeType)) {
+    mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+  }
+
+  let recorder;
+  try {
+    const stream = canvas.captureStream(30);
+    recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 6_000_000 } : undefined);
+  } catch {
+    if (btn) {
+      btn.textContent = 'Record Unavailable';
+      setTimeout(() => { btn.textContent = 'Record 5s WebM'; }, 2000);
+    }
+    return;
+  }
+
+  const chunks = [];
+  state.recording = true;
+  if (!state.playing) {
+    state.playing = true;
+    const playBtn = document.getElementById('btn-sim-play');
+    if (playBtn) playBtn.textContent = 'Pause';
+  }
+
+  let remaining = 5;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = `Recording ${remaining}s…`;
+  }
+  const timer = setInterval(() => {
+    remaining -= 1;
+    if (remaining > 0 && btn) btn.textContent = `Recording ${remaining}s…`;
+  }, 1000);
+
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+  recorder.onstop = () => {
+    clearInterval(timer);
+    state.recording = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Record 5s WebM';
+    }
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    if (blob.size > 0) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `yibai-lab-${state.activeModel}-${state.themeKey}-1080p.webm`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+  };
+
+  recorder.start(250);
+  setTimeout(() => {
+    if (recorder.state !== 'inactive') recorder.stop();
+  }, 5050);
+}
+
 // ---------------------------------------------------------------------------
 // Wire UI Events & Initialization
 // ---------------------------------------------------------------------------
@@ -2681,6 +3367,17 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     renderControlsAndTelemetry();
+  } else if (state.activeModel === 'bloch') {
+    state.bloch.simTime = 0;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'ssh') {
+    const isTopo = state.ssh.w > state.ssh.v;
+    state.ssh.v = isTopo ? 1.45 : 0.65;
+    state.ssh.w = isTopo ? 0.65 : 1.45;
+    state.ssh.cacheKey = '';
+    renderControlsAndTelemetry();
   }
 }
 
@@ -2702,6 +3399,17 @@ function resetCurrentModel() {
   } else if (state.activeModel === 'dct') {
     state.dct.kWaves = 14;
     state.dct.pattern = 'interferogram';
+  } else if (state.activeModel === 'bloch') {
+    state.bloch.omega = 3.4;
+    state.bloch.gamma1 = 0.22;
+    state.bloch.gammaPhi = 0.35;
+    state.bloch.simTime = 2.2;
+  } else if (state.activeModel === 'ssh') {
+    state.ssh.v = 0.65;
+    state.ssh.w = 1.45;
+    state.ssh.mz = 0.0;
+    state.ssh.kCursor = 0.8;
+    state.ssh.cacheKey = '';
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -2720,6 +3428,8 @@ function initLab() {
 
   document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('btn-download-png').addEventListener('click', downloadCanvasPng);
+  const recordBtn = document.getElementById('btn-record-webm');
+  if (recordBtn) recordBtn.addEventListener('click', recordCanvasVideoClip);
   document.getElementById('btn-sim-action').addEventListener('click', handleModelAction);
   document.getElementById('btn-sim-reset').addEventListener('click', resetCurrentModel);
   document.getElementById('btn-sim-play').addEventListener('click', () => {
@@ -2737,20 +3447,32 @@ function initLab() {
   document.getElementById('btn-load-sample').addEventListener('click', () => {
     document.getElementById('latex-title').value = 'SSH & Haldane Topological Hamiltonian Draft';
     document.getElementById('latex-input').value = SAMPLE_TOPOLOGICAL_LATEX;
+    const summaryEl = document.getElementById('autofix-summary');
+    if (summaryEl) summaryEl.classList.add('hidden');
     runLatexAudit();
   });
 
   document.getElementById('btn-load-clean-sample').addEventListener('click', () => {
     document.getElementById('latex-title').value = 'Clean SSH Topological Winding Paper (APS/PRB)';
     document.getElementById('latex-input').value = SAMPLE_CLEAN_LATEX;
+    const summaryEl = document.getElementById('autofix-summary');
+    if (summaryEl) summaryEl.classList.add('hidden');
     runLatexAudit();
   });
 
   document.getElementById('btn-run-latex-audit').addEventListener('click', runLatexAudit);
+  const autoFixBtn = document.getElementById('btn-autofix-latex');
+  if (autoFixBtn) autoFixBtn.addEventListener('click', runLatexAutoFix);
+  const copyTexBtn = document.getElementById('btn-copy-latex');
+  if (copyTexBtn) copyTexBtn.addEventListener('click', copyLatexText);
+  const downloadTexBtn = document.getElementById('btn-download-latex');
+  if (downloadTexBtn) downloadTexBtn.addEventListener('click', downloadLatexFile);
   document.getElementById('btn-clear-latex').addEventListener('click', () => {
     document.getElementById('latex-input').value = '';
     document.getElementById('latex-results').classList.add('hidden');
     document.getElementById('latex-empty').classList.remove('hidden');
+    const summaryEl = document.getElementById('autofix-summary');
+    if (summaryEl) summaryEl.classList.add('hidden');
     document.getElementById('audit-engine-badge').textContent = 'Ready';
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });

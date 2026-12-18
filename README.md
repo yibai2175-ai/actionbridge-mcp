@@ -31,10 +31,10 @@ cd actionbridge-mcp
 npm install
 node bin/actionbridge-lint.mjs --self-test
 node lib/latex-audit.mjs --self-test
-node bin/actionbridge-lint.mjs ./your-gpt-openapi.json --title "My Assistant"
+node bin/actionbridge-lint.mjs ./your-gpt-openapi.json --title "My Assistant" --export-dir ./out-bundle
 ```
 
-The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs)) evaluates:
+The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs), **v1.3.0**) recursively resolves local OpenAPI **`$ref` / `allOf` / `oneOf` / `anyOf`** schemas, auto-detects `upstreamAuth` (`bearer`, `apiKey` header/query, or `none`), and evaluates:
 1. `RETIRED_HOST_LINK` — Detects `chatgpt.com/g/` and `gemini.google.com/gem` host lock-in.
 2. `OPENAPI_PRESENT` / `OPENAPI_VALID` — Validates OpenAPI 3.x JSON and YAML specifications.
 3. `HTTPS_UPSTREAM` — Enforces public `https://` upstream URLs and blocks loopback/private RFC1918/metadata IPs (`isSafePublicHttpsUrl`).
@@ -44,14 +44,16 @@ The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs)) evaluates:
 7. `SKILL_INSTRUCTIONS` — Audits assistant instructions for vendor-locked tool references and builds portable `SKILL.md` frontmatter.
 8. `OAUTH_DISCOVERY` — Highlights missing RFC 9728 `/.well-known/oauth-protected-resource` and PKCE S256 metadata.
 
+**9-File Multi-Target Bundle (`--export-dir` & 1-Click Browser `.ZIP`):** Exports `SKILL.md`, `.mcp.json`, `worker.ts`, `wrangler.toml`, `node-server/package.json`, `node-server/server.mjs` (zero-dependency Node 22 OAuth 2.1 PKCE `S256` server), `clients/claude_desktop_and_cursor.json`, `README_DEPLOY.md`, and `diagnostic-report.json`. The live web workbench also includes an **Interactive MCP JSON-RPC 2.0 Protocol Inspector** (`initialize`, `tools/list`, `tools/call`).
+
 ---
 
-## Interactive Browser Lab (`/lab`) & Physics LaTeX Drift Linter (`POST /api/latex-audit`)
+## Interactive Browser Lab v2.0 (`/lab`) & Physics LaTeX Auto-Fixer
 
-The live Cloud Run deployment also hosts the **Interactive STEM Lab** ([`public/lab.html`](public/lab.html), [`public/lab.js`](public/lab.js)):
+The live Cloud Run deployment also hosts the **Interactive STEM Lab v2.0** ([`public/lab.html`](public/lab.html), [`public/lab.js`](public/lab.js)):
 
-- **60fps HTML5 Canvas Physics & Visual Algorithm Sandbox:** Interactive real-time explorers for **1. Photonic Time-Reflection**, **2. Joukowsky Airfoil Lift**, **3. Shifted Extrema & Conic Focal Chords**, and **4. 8×8 2D Cosine Basis Reconstruction**, with **Dark Cinema ↔ Lecture Paper** theme switching and 1-click **1920×1080 PNG export**.
-- **Deterministic 8-Check Physics LaTeX Linter (`POST /api/latex-audit`, [`lib/latex-audit.mjs`](lib/latex-audit.mjs)):** Zero-GenAI equation referee checking balanced math delimiters/environments, symbol & subscript drift, `\vec` vs. `\mathbf` vector mixing, italic `dx/dt` differentials, unclosed `\left`/`\right` & commutators, missing `\label{eq:...}` tags, narrow two-column PRB/APS overflow (`>75` tokens), and dropped physical constants (`\hbar`, $k_B$, $c$).
+- **6-Model 60fps HTML5 Canvas Sandbox:** Real-time explorers for **1. Photonic Time-Reflection**, **2. Joukowsky Airfoil Lift**, **3. Shifted Extrema & Conic Focal Chords**, **4. 8×8 2D Cosine Basis Reconstruction**, **5. Quantum Bloch Sphere & Lindblad Decoherence**, and **6. 1D Topological SSH Winding & Exact `N=16` Edge Zero-Modes** — with **Dark Cinema ↔ Lecture Paper** theme switching, **1920×1080 PNG**, and **5s WebM `MediaRecorder` clip export**.
+- **Deterministic 8-Check Physics LaTeX Linter & 1-Click Auto-Fixer (`POST /api/latex-audit` & `POST /api/latex-autofix`, [`lib/latex-audit.mjs`](lib/latex-audit.mjs)):** Zero-GenAI equation referee + one-click deterministic repair (`Copy .tex` / `Download .tex`) covering balanced math delimiters/environments, symbol & subscript drift, `\vec` vs. `\mathbf` mixing, italic `dx/dt` differentials, unclosed `\left`/`\right` & commutators, missing `\label{eq:...}` tags, wide two-column PRB/APS overflow (`>75` tokens), and dropped physical constants (`\hbar`, $k_B$, $c$).
 
 ---
 
