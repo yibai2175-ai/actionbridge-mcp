@@ -1,0 +1,154 @@
+{
+  "entities": {
+    "Bridge": {
+      "title": "ActionBridge Configuration",
+      "description": "Migrated Custom GPT or Gemini Gem converted into MCP tools, SKILL.md, and optional BYOK client portal. Written exclusively via server Admin SDK (POST /api/bridges and POST /api/bridges/:bridgeId/publish).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bridge creator (immutable, server-enforced)",
+          "maxLength": 128
+        },
+        "slug": {
+          "type": "string",
+          "description": "User-scoped URL-safe public slug (<base>-<sha256_8>) matching document ID bridgeId for /p/:slug and /mcp/:slug",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9][a-z0-9-]{2,78}[a-z0-9]$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable name of the migrated assistant",
+          "maxLength": 120
+        },
+        "sourceType": {
+          "type": "string",
+          "description": "Origin type: custom_gpt | gemini_gem | openapi_spec",
+          "maxLength": 32
+        },
+        "systemPrompt": {
+          "type": "string",
+          "description": "Assistant behavioral instructions converted into SKILL.md",
+          "maxLength": 24000
+        },
+        "openapiRaw": {
+          "type": "string",
+          "description": "Original OpenAPI JSON or YAML specification",
+          "maxLength": 120000
+        },
+        "upstreamBaseUrl": {
+          "type": "string",
+          "description": "Server-validated public HTTPS base URL for live MCP forwarding (checked via isSafePublicHttpsUrl)",
+          "maxLength": 512
+        },
+        "toolsSummary": {
+          "type": "string",
+          "description": "JSON-serialized array of extracted MCP tool schemas and safety hints (validated <= 120000 chars, never truncated)",
+          "maxLength": 120000
+        },
+        "skillMd": {
+          "type": "string",
+          "description": "Generated cross-platform SKILL.md specification",
+          "maxLength": 48000
+        },
+        "score": {
+          "type": "number",
+          "description": "Compliance readiness score from 0 to 100"
+        },
+        "isPublicPortal": {
+          "type": "boolean",
+          "description": "Whether the BYOK portal at /p/:slug is publicly accessible (requires active Pass or Pro entitlement and available bridge slot)"
+        },
+        "isHostedMcp": {
+          "type": "boolean",
+          "description": "Whether the remote Streamable HTTP endpoint at /mcp/:slug is active (requires active Hosted Pro entitlement and available bridge slot)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp (immutable, preserved on server updates)",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last update timestamp",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "ownerId",
+        "slug",
+        "title",
+        "sourceType",
+        "systemPrompt",
+        "openapiRaw",
+        "upstreamBaseUrl",
+        "toolsSummary",
+        "skillMd",
+        "score",
+        "isPublicPortal",
+        "isHostedMcp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Entitlement": {
+      "title": "User License Entitlement",
+      "description": "Server-verified Gumroad license activation record granting Pass or Hosted Pro features.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128
+        },
+        "tier": {
+          "type": "string",
+          "description": "Entitlement level: pass | pro",
+          "maxLength": 32
+        },
+        "gumroadProductId": {
+          "type": "string",
+          "description": "Verified Gumroad product identifier",
+          "maxLength": 128
+        },
+        "licenseMask": {
+          "type": "string",
+          "description": "Masked license key suffix for display only",
+          "maxLength": 64
+        },
+        "maxBridges": {
+          "type": "number",
+          "description": "Maximum allowed hosted bridges and portals"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether entitlement is currently active"
+        },
+        "activatedAt": {
+          "type": "string",
+          "description": "ISO 8601 activation timestamp",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "uid",
+        "tier",
+        "gumroadProductId",
+        "licenseMask",
+        "maxBridges",
+        "active",
+        "activatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/bridges/{bridgeId}": {
+      "schema": "Bridge",
+      "description": "Server-managed migrated Custom GPT / Gem bridges (Admin SDK creates/updates via /api/bridges and /api/bridges/:bridgeId/publish; owners may read/list/delete their own records)"
+    },
+    "/entitlements/{userId}": {
+      "schema": "Entitlement",
+      "description": "Server-managed license activation records (Admin SDK writes via /api/license/verify; owners may read their own record)"
+    }
+  }
+}

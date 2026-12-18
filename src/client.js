@@ -1,0 +1,781 @@
+import { initializeApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
+import {
+  getFirestore,
+  collection,
+  query,
+  where,
+  doc,
+  deleteDoc,
+  onSnapshot
+} from 'firebase/firestore';
+
+const PRESET_GPT = {
+  title: 'SaaS CRM Deal Desk GPT',
+  sourceType: 'custom_gpt',
+  legacyLink: 'https://chatgpt.com/g/g-9k2-deal-desk',
+  systemPrompt:
+    'You are a B2B Revenue Operations assistant. Always check live deal pipeline status before drafting follow-up emails. Never trigger archiveDeal without explicit user approval.',
+  openapiRaw: JSON.stringify(
+    {
+      openapi: '3.1.0',
+      info: { title: 'SaaS CRM Deal Desk GPT', version: '1.0.0' },
+      servers: [{ url: 'https://httpbin.org' }],
+      components: {
+        securitySchemes: {
+          ApiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key' }
+        }
+      },
+      paths: {
+        '/get': {
+          get: {
+            operationId: 'getPipelineSnapshot',
+            summary: 'Inspect current pipeline health metrics and open opportunities',
+            parameters: [{ name: 'account', in: 'query', required: false, schema: { type: 'string' } }]
+          }
+        },
+        '/anything/{dealId}': {
+          delete: {
+            summary: 'Archive or delete a closed deal record',
+            parameters: [{ name: 'dealId', in: 'path', required: true, schema: { type: 'string' } }]
+          }
+        }
+      }
+    },
+    null,
+    2
+  )
+};
+
+const PRESET_GEM = {
+  title: 'Technical SOP & Release Reviewer Gem',
+  sourceType: 'gemini_gem',
+  legacyLink: 'https://gemini.google.com/gem/sop-reviewer',
+  systemPrompt:
+    'Review engineering release checklists against production readiness rules. Output concise severity-ranked risks, rollback criteria, and customer changelog notes.',
+  openapiRaw: ''
+};
+
+// Redirect 127.0.0.1 to localhost before Firebase Auth popup checks
+const standaloneUrl = new URL(window.location.href);
+if (standaloneUrl.hostname === '127.0.0.1') {
+  standaloneUrl.hostname = 'localhost';
+  window.location.replace(standaloneUrl.toString());
+}
+
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write'
+};
+
+let app;
+let auth;
+let db;
+let catalogConfig = {
+  passUrl: 'https://yibai4.gumroad.com/l/axmezq',
+  proUrl: 'https://yibai4.gumroad.com/l/yjrbd'
+};
+
+let currentUser = null;
+let currentEntitlement = null;
+let latestDiag = null;
+let latestBundle = null;
+let unsubBridges = null;
+let unsubEntitlement = null;
+
+function handleFirestoreError(error, operationType, path) {
+  const u = auth?.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: u?.uid || null,
+      email: u?.email || null,
+      emailVerified: u?.emailVerified ?? null
+    }
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  showGlobalAlert(`Data access error: ${errInfo.error}`, 'error');
+}
+
+function showGlobalAlert(msg, type = 'info') {
+  const el = document.getElementById('global-alert');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = `alert alert-${type}`;
+  el.classList.remove('hidden');
+}
+
+function clearGlobalAlert() {
+  const el = document.getElementById('global-alert');
+  if (el) el.classList.add('hidden');
+}
+
+async function signInWithGoogle() {
+  const openInBrowser = document.getElementById('open-browser-signin');
+  try {
+    const provider = new GoogleAuthProvider();
+    const res = await signInWithPopup(auth, provider);
+    return res.user;
+  } catch (err) {
+    const code = err?.code || '';
+    if (
+      window.self !== window.top ||
+      code === 'auth/popup-blocked' ||
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/unauthorized-domain'
+    ) {
+      if (openInBrowser) {
+        openInBrowser.href = standaloneUrl.toString();
+        openInBrowser.classList.remove('hidden');
+      }
+    }
+    showGlobalAlert(`Google sign-in paused (${code || err.message}). If embedded, click "Open in Browser to Sign In".`, 'error');
+    throw err;
+  }
+}
+
+function updateAuthUI() {
+  const authBtn = document.getElementById('auth-btn');
+  const userLbl = document.getElementById('user-label');
+  const tierBadge = document.getElementById('tier-badge');
+
+  if (currentUser) {
+    authBtn.textContent = 'Sign Out';
+    userLbl.textContent = currentUser.email || currentUser.displayName || 'Signed in';
+    userLbl.classList.remove('hidden');
+  } else {
+    authBtn.textContent = 'Sign in with Google';
+    userLbl.classList.add('hidden');
+  }
+
+  if (currentEntitlement?.active) {
+    tierBadge.textContent = currentEntitlement.tier === 'pro' ? 'Hosted Pro Active' : 'Migration Pass Active';
+    tierBadge.classList.add('active');
+    document.getElementById('unlock-gate')?.classList.add('hidden');
+  } else {
+    tierBadge.textContent = 'Free Preview';
+    tierBadge.classList.remove('active');
+    document.getElementById('unlock-gate')?.classList.remove('hidden');
+  }
+
+  const hasSavedOrDiag = Boolean(latestDiag);
+  const saveBtn = document.getElementById('btn-save-bridge');
+  if (saveBtn) saveBtn.disabled = !hasSavedOrDiag;
+}
+
+function renderDiagnostic(data) {
+  latestDiag = data;
+  document.getElementById('diag-empty').classList.add('hidden');
+  document.getElementById('diag-results').classList.remove('hidden');
+  document.getElementById('diag-score').textContent = `${data.score} / 100`;
+  document.getElementById('diag-summary-meta').textContent = `${data.toolCount} MCP tool(s) extracted · slug: ${data.slug}`;
+
+  const toolsStrip = document.getElementById('tools-strip');
+  toolsStrip.innerHTML = '';
+  for (const t of data.tools) {
+    const chip = document.createElement('span');
+    chip.className = 'tool-chip';
+    const safety = t.annotations?.destructiveHint ? 'destructive' : (t.annotations?.readOnlyHint ? 'readOnly' : 'write');
+    chip.textContent = `${t.name} [${t.method} · ${safety}]`;
+    toolsStrip.appendChild(chip);
+  }
+
+  const list = document.getElementById('check-list');
+  list.innerHTML = '';
+  for (const c of data.checks) {
+    const card = document.createElement('div');
+    card.className = 'check-item';
+    const top = document.createElement('div');
+    top.className = 'check-top';
+
+    const badge = document.createElement('span');
+    badge.className = `badge badge-${c.severity}`;
+    badge.textContent = c.severity;
+
+    const title = document.createElement('span');
+    title.className = 'check-title';
+    title.textContent = c.title;
+
+    top.append(badge, title);
+
+    const detail = document.createElement('p');
+    detail.className = 'check-detail';
+    detail.textContent = c.detail;
+
+    const fix = document.createElement('p');
+    fix.className = 'check-fix';
+    fix.textContent = `Action: ${c.fix}`;
+
+    card.append(top, detail, fix);
+    list.appendChild(card);
+  }
+
+  document.getElementById('skill-preview').textContent = data.skillPreviewLines + '\n\n# ... Unlock full SKILL.md & OAuth 2.1 Worker bundle with Pass or Pro ...';
+  document.getElementById('btn-save-bridge').disabled = false;
+}
+
+async function runDiagnostic() {
+  clearGlobalAlert();
+  const payload = {
+    title: document.getElementById('input-title').value.trim(),
+    sourceType: document.getElementById('input-source').value,
+    legacyLink: document.getElementById('input-legacy-link').value.trim(),
+    systemPrompt: document.getElementById('input-prompt').value,
+    openapiRaw: document.getElementById('input-openapi').value
+  };
+  const btn = document.getElementById('btn-diagnose');
+  btn.disabled = true;
+  btn.textContent = 'Auditing...';
+  try {
+    const resp = await fetch('/api/diagnose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Diagnostic failed');
+    renderDiagnostic(data);
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Run 30s MCP Diagnostic';
+  }
+}
+
+async function saveCurrentBridge() {
+  if (!latestDiag) return;
+  clearGlobalAlert();
+
+  if (!auth.currentUser) {
+    await signInWithGoogle();
+  }
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const btn = document.getElementById('btn-save-bridge');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+
+  try {
+    const token = await user.getIdToken();
+    const payload = {
+      title: document.getElementById('input-title').value.trim(),
+      sourceType: document.getElementById('input-source').value,
+      legacyLink: document.getElementById('input-legacy-link').value.trim(),
+      systemPrompt: document.getElementById('input-prompt').value,
+      openapiRaw: document.getElementById('input-openapi').value,
+      isPublicPortal: document.getElementById('toggle-portal').checked,
+      isHostedMcp: document.getElementById('toggle-mcp').checked
+    };
+
+    const resp = await fetch('/api/bridges', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (resp.status === 402) {
+        showGlobalAlert(data.error || 'License upgrade or available bridge slot required to publish.', 'error');
+        document.getElementById('license-section')?.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+      throw new Error(data.error || 'Failed to save bridge');
+    }
+
+    const exportBtn = document.getElementById('btn-export-bundle');
+    exportBtn.disabled = false;
+    exportBtn.dataset.bridgeId = data.bridgeId;
+    showGlobalAlert(data.notice || 'Bridge saved!', 'success');
+  } catch (err) {
+    showGlobalAlert(err.message || 'Failed to save bridge.', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Bridge & Create Portal';
+  }
+}
+
+async function openExportModal(bridgeId) {
+  if (!auth.currentUser) {
+    await signInWithGoogle();
+  }
+  const token = await auth.currentUser.getIdToken();
+  const resp = await fetch('/api/export-bundle', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ bridgeId })
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    showGlobalAlert(data.error || 'License required to export full bundle.', 'error');
+    document.getElementById('license-section')?.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  latestBundle = data;
+  document.getElementById('bundle-urls').textContent = `BYOK Portal: ${data.portalUrl}\nHosted MCP: ${data.mcpEndpoint}`;
+  document.getElementById('bundle-skill').textContent = data.files['SKILL.md'];
+  document.getElementById('bundle-mcpjson').textContent = data.files['.mcp.json'];
+  document.getElementById('bundle-worker').textContent = data.files['cloudflare-worker/src/index.ts'];
+  document.getElementById('bundle-modal').classList.remove('hidden');
+}
+
+async function toggleBridgePublish(id, data, btn) {
+  clearGlobalAlert();
+  if (!auth.currentUser) {
+    await signInWithGoogle();
+  }
+  const user = auth.currentUser;
+  if (!user) return;
+
+  if (btn) btn.disabled = true;
+  try {
+    const token = await user.getIdToken();
+    const currentlyLive = Boolean(data.isPublicPortal || data.isHostedMcp);
+    const nextPortal = !currentlyLive;
+    const nextMcp = !currentlyLive && Boolean(currentEntitlement?.active && currentEntitlement?.tier === 'pro');
+
+    const resp = await fetch(`/api/bridges/${encodeURIComponent(id)}/publish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        isPublicPortal: nextPortal,
+        isHostedMcp: nextMcp
+      })
+    });
+    const resData = await resp.json();
+    if (!resp.ok) {
+      showGlobalAlert(resData.error || 'License required to publish this bridge.', 'error');
+      if (resp.status === 402) {
+        document.getElementById('license-section')?.scrollIntoView({ behavior: 'smooth' });
+      }
+      return;
+    }
+
+    const updated = resData.bridge || {};
+    const liveNow = Boolean(updated.isPublicPortal || updated.isHostedMcp);
+    showGlobalAlert(
+      liveNow
+        ? `Published "${updated.title || data.title}" (${[updated.isPublicPortal ? 'Portal' : '', updated.isHostedMcp ? 'MCP' : ''].filter(Boolean).join(' + ')}).`
+        : `Unpublished "${updated.title || data.title}" to draft.`,
+      'success'
+    );
+  } catch (err) {
+    showGlobalAlert(err.message || 'Failed to update publish status.', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderSavedBridges(items) {
+  const container = document.getElementById('bridges-container');
+  container.innerHTML = '';
+  if (!items.length) {
+    container.innerHTML = '<div class="panel"><p class="section-sub">No saved bridges yet. Run a diagnostic above and save your first assistant.</p></div>';
+    return;
+  }
+  for (const { id, data } of items) {
+    const card = document.createElement('div');
+    card.className = 'bridge-card';
+
+    const meta = document.createElement('div');
+    meta.className = 'bridge-meta';
+    meta.style.flexWrap = 'wrap';
+    meta.style.gap = '6px';
+
+    const metaInfo = document.createElement('span');
+    metaInfo.textContent = `${data.sourceType} · Score: ${data.score}/100`;
+
+    const isLive = Boolean(data.isPublicPortal || data.isHostedMcp);
+    const statusBadge = document.createElement('span');
+    statusBadge.className = `badge ${isLive ? 'badge-pass' : 'badge-warning'}`;
+    if (data.isPublicPortal && data.isHostedMcp) {
+      statusBadge.textContent = 'LIVE PORTAL + MCP';
+    } else if (data.isPublicPortal) {
+      statusBadge.textContent = 'LIVE PORTAL';
+    } else if (data.isHostedMcp) {
+      statusBadge.textContent = 'LIVE MCP';
+    } else {
+      statusBadge.textContent = 'DRAFT — Activate License to Publish';
+    }
+    meta.append(metaInfo, statusBadge);
+
+    const h3 = document.createElement('h3');
+    h3.style.margin = '0';
+    h3.style.fontSize = '16px';
+    h3.textContent = data.title;
+
+    const portalPath = `${window.location.origin}/p/${data.slug}`;
+    const mcpPath = `${window.location.origin}/mcp/${data.slug}`;
+    const endpoints = document.createElement('div');
+    endpoints.className = 'endpoint-box';
+    endpoints.textContent = `Portal: ${portalPath}\nMCP:    ${mcpPath}`;
+
+    const actions = document.createElement('div');
+    actions.className = 'action-row';
+
+    const openPortalBtn = document.createElement('a');
+    openPortalBtn.className = 'btn btn-secondary btn-sm';
+    openPortalBtn.href = `/p/${data.slug}`;
+    openPortalBtn.textContent = 'Open BYOK Portal';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'btn btn-secondary btn-sm';
+    toggleBtn.type = 'button';
+    toggleBtn.textContent = 'Toggle Publish';
+    toggleBtn.addEventListener('click', () => toggleBridgePublish(id, data, toggleBtn));
+
+    const dlBtn = document.createElement('button');
+    dlBtn.className = 'btn btn-primary btn-sm';
+    dlBtn.type = 'button';
+    dlBtn.textContent = 'Export OAuth Bundle';
+    dlBtn.addEventListener('click', () => openExportModal(id));
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn btn-ghost btn-sm';
+    delBtn.type = 'button';
+    delBtn.textContent = 'Delete';
+    delBtn.addEventListener('click', async () => {
+      try {
+        await deleteDoc(doc(db, 'bridges', id));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `bridges/${id}`);
+      }
+    });
+
+    actions.append(openPortalBtn, toggleBtn, dlBtn, delBtn);
+    card.append(meta, h3, endpoints, actions);
+    container.appendChild(card);
+  }
+}
+
+async function activateLicense(e) {
+  e.preventDefault();
+  clearGlobalAlert();
+  if (!auth.currentUser) {
+    await signInWithGoogle();
+  }
+  const key = document.getElementById('license-key-input').value.trim();
+  if (!key) return;
+  const btn = document.getElementById('btn-activate-license');
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const resp = await fetch('/api/license/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ licenseKey: key })
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'License verification failed');
+    currentEntitlement = data.entitlement;
+    updateAuthUI();
+    const autoCount = Array.isArray(data.autoPublished) ? data.autoPublished.length : 0;
+    const autoNote = autoCount > 0 ? ` ${autoCount} draft bridge(s) auto-published!` : '';
+    showGlobalAlert(`License activated (${data.entitlement.tier.toUpperCase()}). All full exports and portals are unlocked!${autoNote}`, 'success');
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Verify & Activate';
+  }
+}
+
+// Standalone BYOK Portal Logic (/p/:slug)
+async function initPortalMode(slug) {
+  document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('main-nav').classList.add('hidden');
+  document.getElementById('portal-view').classList.remove('hidden');
+
+  const alertEl = document.getElementById('portal-alert');
+  let portalData = null;
+  const history = [];
+
+  try {
+    const resp = await fetch(`/api/portal/${encodeURIComponent(slug)}`);
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Portal unavailable');
+    portalData = data;
+    document.getElementById('portal-title').textContent = data.title;
+    const strip = document.getElementById('portal-tools');
+    strip.innerHTML = '';
+    for (const t of data.tools || []) {
+      const chip = document.createElement('span');
+      chip.className = 'tool-chip';
+      chip.textContent = `${t.name} (${t.method} ${t.path})`;
+      strip.appendChild(chip);
+    }
+    appendPortalMessage('assistant', `Portal ready. Available tools: ${(data.tools || []).map((t) => t.name).join(', ') || 'Prompt-only assistant'}. Enter your OpenAI or Gemini API key above to start.`);
+  } catch (err) {
+    alertEl.textContent = err.message;
+    alertEl.className = 'alert alert-error';
+    alertEl.classList.remove('hidden');
+    return;
+  }
+
+  function appendPortalMessage(role, text) {
+    const log = document.getElementById('portal-chat-log');
+    const div = document.createElement('div');
+    div.className = `chat-msg ${role}`;
+    div.textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function callOpenAIByok(apiKey, userMsg) {
+    const openAiTools = (portalData.tools || []).map((t) => ({
+      type: 'function',
+      function: { name: t.name, description: t.description, parameters: t.inputSchema }
+    }));
+    const messages = [
+      { role: 'system', content: portalData.systemPrompt || 'You are a helpful assistant.' },
+      ...history,
+      { role: 'user', content: userMsg }
+    ];
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages,
+        ...(openAiTools.length ? { tools: openAiTools } : {})
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error?.message || 'OpenAI request failed');
+    const msg = data.choices?.[0]?.message;
+    if (msg?.tool_calls?.length) {
+      messages.push(msg);
+      for (const tc of msg.tool_calls) {
+        const parsedArgs = JSON.parse(tc.function.arguments || '{}');
+        appendPortalMessage('tool', `Calling tool ${tc.function.name}(${JSON.stringify(parsedArgs)})...`);
+        const toolResp = await fetch(`/api/portal/${encodeURIComponent(slug)}/tool`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            toolName: tc.function.name,
+            args: parsedArgs,
+            upstreamBearer: document.getElementById('byok-upstream-token').value.trim()
+          })
+        });
+        const toolResJson = await toolResp.json();
+        appendPortalMessage('tool', `Tool output (${toolResJson.status || 'err'}): ${(toolResJson.output || toolResJson.error || '').slice(0, 400)}`);
+        messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(toolResJson) });
+      }
+      const followResp = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: 'gpt-4o-mini', messages })
+      });
+      const followData = await followResp.json();
+      return followData.choices?.[0]?.message?.content || 'Done.';
+    }
+    return msg?.content || '';
+  }
+
+  async function callGeminiByok(apiKey, userMsg) {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: portalData.systemPrompt || 'You are a helpful assistant.' }] },
+        contents: [
+          ...history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.content }] })),
+          { role: 'user', parts: [{ text: userMsg }] }
+        ]
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error?.message || 'Gemini request failed');
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  }
+
+  document.getElementById('portal-chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const apiKey = document.getElementById('byok-api-key').value.trim();
+    const provider = document.getElementById('byok-provider').value;
+    const input = document.getElementById('portal-chat-input');
+    const text = input.value.trim();
+    if (!apiKey) {
+      alertEl.textContent = 'Please paste your OpenAI or Gemini API key in the BYOK field above.';
+      alertEl.className = 'alert alert-error';
+      alertEl.classList.remove('hidden');
+      return;
+    }
+    if (!text) return;
+    alertEl.classList.add('hidden');
+    input.value = '';
+    appendPortalMessage('user', text);
+
+    const btn = document.getElementById('portal-send-btn');
+    btn.disabled = true;
+    try {
+      const reply = provider === 'gemini' ? await callGeminiByok(apiKey, text) : await callOpenAIByok(apiKey, text);
+      history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+      appendPortalMessage('assistant', reply);
+    } catch (err) {
+      appendPortalMessage('tool', `Error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+function setupLegalModal() {
+  const docs = {
+    terms: {
+      title: 'Terms of Service — ActionBridge Labs',
+      html: '<p>ActionBridge Labs provides developer migration utilities (OpenAPI diagnostic, SKILL.md exporter, OAuth 2.1 starter templates, and BYOK portal hosting). You are responsible for maintaining valid upstream API credentials and complying with third-party model terms. ActionBridge Labs is not affiliated with OpenAI, Google, or Anthropic.</p>'
+    },
+    privacy: {
+      title: 'Privacy Policy — Zero-Key-Storage Architecture',
+      html: '<p>BYOK end-user API keys entered in <code>/p/:slug</code> client portals remain strictly in browser memory and are sent directly from your browser to OpenAI or Google Gemini. Saved bridge schemas are stored solely in your private authenticated workspace. Contact <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a> for deletion requests.</p>'
+    },
+    refund: {
+      title: 'Refund Policy',
+      html: '<p>Because digital code bundles and license keys unlock immediately upon purchase, one-time Migration Pass purchases are final once activated, unless the product fails to perform its documented diagnostic/export function. Monthly Hosted Pro subscriptions can be canceled at any time before renewal via Gumroad or by emailing <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>.</p>'
+    }
+  };
+  document.querySelectorAll('[data-legal]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      const docInfo = docs[el.dataset.legal];
+      if (!docInfo) return;
+      document.getElementById('legal-title').textContent = docInfo.title;
+      document.getElementById('legal-body').innerHTML = docInfo.html;
+      document.getElementById('legal-modal').classList.remove('hidden');
+    });
+  });
+  document.getElementById('btn-close-legal').addEventListener('click', () => {
+    document.getElementById('legal-modal').classList.add('hidden');
+  });
+}
+
+async function boot() {
+  const cfgResp = await fetch('/firebase-config.json');
+  const firebaseConfig = await cfgResp.json();
+  if (firebaseConfig.catalog) {
+    catalogConfig = firebaseConfig.catalog;
+    document.getElementById('buy-pass-link').href = catalogConfig.passUrl;
+    document.getElementById('gate-buy-pass').href = catalogConfig.passUrl;
+    document.getElementById('buy-pro-link').href = catalogConfig.proUrl;
+  }
+
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+  setupLegalModal();
+
+  const portalMatch = window.location.pathname.match(/^\/p\/([a-z0-9-]+)$/i);
+  if (portalMatch) {
+    await initPortalMode(portalMatch[1].toLowerCase());
+    return;
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    unsubBridges?.();
+    unsubBridges = null;
+    unsubEntitlement?.();
+    unsubEntitlement = null;
+    currentUser = user;
+    currentEntitlement = null;
+    updateAuthUI();
+
+    if (!user) {
+      renderSavedBridges([]);
+      return;
+    }
+
+    unsubBridges = onSnapshot(
+      query(collection(db, 'bridges'), where('ownerId', '==', user.uid)),
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+        renderSavedBridges(items);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'bridges')
+    );
+
+    unsubEntitlement = onSnapshot(
+      doc(db, 'entitlements', user.uid),
+      (snap) => {
+        currentEntitlement = snap.exists() ? snap.data() : null;
+        updateAuthUI();
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, `entitlements/${user.uid}`)
+    );
+  });
+
+  document.getElementById('auth-btn').addEventListener('click', () => {
+    if (auth.currentUser) signOut(auth);
+    else signInWithGoogle();
+  });
+
+  document.getElementById('preset-gpt').addEventListener('click', () => {
+    document.getElementById('input-title').value = PRESET_GPT.title;
+    document.getElementById('input-source').value = PRESET_GPT.sourceType;
+    document.getElementById('input-legacy-link').value = PRESET_GPT.legacyLink;
+    document.getElementById('input-prompt').value = PRESET_GPT.systemPrompt;
+    document.getElementById('input-openapi').value = PRESET_GPT.openapiRaw;
+    runDiagnostic();
+  });
+
+  document.getElementById('preset-gem').addEventListener('click', () => {
+    document.getElementById('input-title').value = PRESET_GEM.title;
+    document.getElementById('input-source').value = PRESET_GEM.sourceType;
+    document.getElementById('input-legacy-link').value = PRESET_GEM.legacyLink;
+    document.getElementById('input-prompt').value = PRESET_GEM.systemPrompt;
+    document.getElementById('input-openapi').value = PRESET_GEM.openapiRaw;
+    runDiagnostic();
+  });
+
+  document.getElementById('btn-diagnose').addEventListener('click', runDiagnostic);
+  document.getElementById('btn-save-bridge').addEventListener('click', saveCurrentBridge);
+  document.getElementById('btn-export-bundle').addEventListener('click', (e) => {
+    const id = e.currentTarget.dataset.bridgeId;
+    if (id) openExportModal(id);
+  });
+  document.getElementById('btn-open-license').addEventListener('click', () => {
+    document.getElementById('license-section')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('license-key-input')?.focus();
+  });
+  document.getElementById('license-form').addEventListener('submit', activateLicense);
+  document.getElementById('btn-close-bundle').addEventListener('click', () => {
+    document.getElementById('bundle-modal').classList.add('hidden');
+  });
+  document.getElementById('btn-download-json-bundle').addEventListener('click', () => {
+    if (!latestBundle) return;
+    const blob = new Blob([JSON.stringify(latestBundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'actionbridge-mcp-bundle.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}
+
+boot().catch((err) => showGlobalAlert(err.message || 'Failed to initialize application', 'error'));

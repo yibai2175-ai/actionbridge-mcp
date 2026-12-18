@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ActionBridge MCP — Migrate Custom GPT Actions &amp; Gemini Gems to OAuth 2.1 MCP</title>
+  <meta name="description" content="Convert retired Custom GPT OpenAPI Actions and personal Gemini Gems into OAuth 2.1 Remote MCP Servers, portable SKILL.md bundles, and standalone BYOK client portals." />
+  <link rel="stylesheet" href="/index.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <a href="/" class="brand-mark">ActionBridge Labs</a>
+        <span class="brand-sub">/mcp + SKILL.md + BYOK</span>
+      </div>
+      <nav class="nav-links" id="main-nav">
+        <a href="#workbench">Diagnostic</a>
+        <a href="#my-bridges">My Bridges</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#cli">CLI</a>
+      </nav>
+      <div class="auth-bar">
+        <span id="tier-badge" class="tier-tag">Free Preview</span>
+        <span id="user-label" class="brand-sub hidden"></span>
+        <button id="auth-btn" class="btn btn-secondary btn-sm" type="button">Sign in with Google</button>
+        <a id="open-browser-signin" class="btn btn-ghost btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-app">
+    <section class="hero">
+      <div class="container">
+        <p class="hero-kicker">Consumer Custom GPTs Retired Dec 11 · Personal Gemini Gems Removed Dec 17 · Enterprise Deadline Feb 28</p>
+        <h1>Rescue your Custom GPT Actions and Gemini Gems before your external links die.</h1>
+        <p class="hero-lead">
+          Native platform migrations strip your OpenAPI Actions, reject static API keys, and revoke external share links. Run a 30-second diagnostic to generate a 2026-compliant <strong>Streamable HTTP Remote MCP</strong>, portable <strong>SKILL.md</strong>, and your own <strong>BYOK Client Portal</strong>.
+        </p>
+        <div class="hero-metrics">
+          <div class="metric-item">
+            <span class="metric-val">OAuth 2.1 + PKCE S256</span>
+            <span class="metric-lbl">Wraps legacy static API keys safely</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">RFC 9728 Metadata</span>
+            <span class="metric-lbl">Ready for ChatGPT, Claude &amp; Cursor</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">Zero Key Storage BYOK</span>
+            <span class="metric-lbl">Your clients bring their own API keys</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="workbench">
+      <div class="container">
+        <div id="global-alert" class="alert hidden" role="alert"></div>
+
+        <div class="workbench">
+          <!-- Left Input Column -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">1. Paste Assistant &amp; OpenAPI Schema</h2>
+              <div class="preset-row">
+                <button id="preset-gpt" class="btn btn-secondary btn-sm" type="button">Sample: Custom GPT + CRM</button>
+                <button id="preset-gem" class="btn btn-secondary btn-sm" type="button">Sample: Gemini Gem SOP</button>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="input-title">Assistant Name</label>
+                <input id="input-title" type="text" placeholder="e.g., SaaS Deal Desk Assistant" maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="input-source">Origin Platform</label>
+                <select id="input-source">
+                  <option value="custom_gpt">Retired OpenAI Custom GPT</option>
+                  <option value="gemini_gem">Removed Google Gemini Gem</option>
+                  <option value="openapi_spec">Standalone OpenAPI 3.x Spec</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="input-legacy-link">Legacy Share URL (optional)</label>
+              <input id="input-legacy-link" class="mono" type="url" placeholder="https://chatgpt.com/g/g-..." />
+            </div>
+
+            <div class="field">
+              <label for="input-prompt">System Instructions / SOP Prompt</label>
+              <textarea id="input-prompt" rows="4" placeholder="Paste your Custom GPT or Gem instructions here..."></textarea>
+            </div>
+
+            <div class="field">
+              <label for="input-openapi">OpenAPI 3.x Action Schema (JSON or YAML)</label>
+              <textarea id="input-openapi" class="mono" rows="9" placeholder="Paste your OpenAPI JSON or YAML schema (optional for prompt-only Gems)..."></textarea>
+            </div>
+
+            <div class="toggle-group">
+              <label class="toggle-label">
+                <input id="toggle-portal" type="checkbox" checked />
+                Enable standalone BYOK client portal (/p/your-slug)
+              </label>
+              <label class="toggle-label">
+                <input id="toggle-mcp" type="checkbox" />
+                Enable Hosted Streamable HTTP /mcp endpoint (Pro tier)
+              </label>
+            </div>
+
+            <div class="action-row">
+              <button id="btn-diagnose" class="btn btn-primary" type="button">Run 30s MCP Diagnostic</button>
+              <button id="btn-save-bridge" class="btn btn-accent" type="button" disabled>Save Bridge &amp; Create Portal</button>
+            </div>
+          </div>
+
+          <!-- Right Results Column -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">2. 2026 Compliance Audit &amp; Preview</h2>
+              <button id="btn-export-bundle" class="btn btn-secondary btn-sm" type="button" disabled>Download Full OAuth 2.1 Bundle</button>
+            </div>
+
+            <div id="diag-empty">
+              <p class="section-sub">Load a preset or paste your Custom GPT / Gem config on the left, then click <strong>Run 30s MCP Diagnostic</strong>.</p>
+            </div>
+
+            <div id="diag-results" class="hidden">
+              <div class="score-banner">
+                <div>
+                  <div class="metric-lbl">2026 MCP &amp; Portability Readiness</div>
+                  <div id="diag-score" class="score-num">-- / 100</div>
+                </div>
+                <div class="score-meta" id="diag-summary-meta">0 tools extracted</div>
+              </div>
+
+              <div id="tools-strip" class="tools-strip"></div>
+              <div id="check-list" class="check-list"></div>
+
+              <div>
+                <label class="field" style="font-size:13px;font-weight:600;color:var(--text-secondary);">Portable SKILL.md Preview (First 14 Lines Free)</label>
+                <pre id="skill-preview" class="code-box"></pre>
+              </div>
+
+              <div id="unlock-gate" class="preview-gate">
+                <p><strong>Ready to deploy?</strong> Unlock full <code>SKILL.md</code>, <code>.mcp.json</code>, Cloudflare Worker OAuth 2.1 source code, and your live BYOK client portal with a one-time <strong>$29 Migration Pass</strong>.</p>
+                <div class="action-row">
+                  <a id="gate-buy-pass" class="btn btn-primary btn-sm" href="https://yibai4.gumroad.com/l/axmezq" target="_blank" rel="noopener noreferrer">Get $29 Migration Pass</a>
+                  <button id="btn-open-license" class="btn btn-secondary btn-sm" type="button">Already have a License Key?</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="my-bridges">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>My Saved Bridges &amp; Live Endpoints</h2>
+            <p class="section-sub">Sign in with Google to persist your migrated assistants, activate your BYOK portal URL, and manage hosted Remote MCP endpoints.</p>
+          </div>
+        </div>
+        <div id="bridges-container" class="bridges-grid">
+          <div class="panel">
+            <p class="section-sub">Sign in with Google or click <strong>Save Bridge &amp; Create Portal</strong> after running a diagnostic to view your saved endpoints here.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pricing">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Simple Pricing — No 14-Day Delays, No API Markups</h2>
+            <p class="section-sub">Your portals run BYOK (Bring Your Own Key) so you pay zero inference markup. Activate immediately using your Gumroad License Key.</p>
+          </div>
+        </div>
+
+        <div class="pricing-grid">
+          <div class="price-card">
+            <div>
+              <span class="badge badge-pass">One-Time Pass</span>
+              <h3>Migration &amp; BYOK Portal Pass</h3>
+              <div class="price-amt">$29 <span>one-time</span></div>
+              <p class="section-sub">Best for creators, educators &amp; consultants replacing dead <code>chatgpt.com/g/</code> or Gem links.</p>
+              <ul class="feature-list">
+                <li>Unlimited 30s OpenAPI / Gem compliance audits</li>
+                <li>Full cross-platform <code>SKILL.md</code> &amp; <code>.mcp.json</code> export</li>
+                <li>Complete Cloudflare Worker OAuth 2.1 (PKCE + RFC 9728) code bundle</li>
+                <li>1 permanent standalone BYOK client portal (<code>/p/your-slug</code>)</li>
+              </ul>
+            </div>
+            <a id="buy-pass-link" class="btn btn-primary" href="https://yibai4.gumroad.com/l/axmezq" target="_blank" rel="noopener noreferrer">Buy $29 Pass on Gumroad</a>
+          </div>
+
+          <div class="price-card featured">
+            <div>
+              <span class="badge badge-info">Hosted Continuity</span>
+              <h3>Hosted Remote MCP Pro</h3>
+              <div class="price-amt">$19 <span>/ month</span></div>
+              <p class="section-sub">Zero DevOps hosting for teams running live connectors inside Claude, ChatGPT &amp; Cursor.</p>
+              <ul class="feature-list">
+                <li>Everything in Migration &amp; BYOK Portal Pass</li>
+                <li>Up to 10 live Streamable HTTP <code>/mcp/:slug</code> endpoints</li>
+                <li>Up to 10 independent BYOK client portals for agencies</li>
+                <li>Automatic <code>readOnlyHint</code> / <code>destructiveHint</code> safety headers</li>
+              </ul>
+            </div>
+            <a id="buy-pro-link" class="btn btn-accent" href="https://yibai4.gumroad.com/l/yjrbd" target="_blank" rel="noopener noreferrer">Get $19/mo Hosted Pro</a>
+          </div>
+        </div>
+
+        <div class="license-bar" id="license-section">
+          <div>
+            <strong>Activate Your Gumroad License Key</strong>
+            <div class="section-sub">Purchased on Gumroad? Sign in with Google and paste your license key to unlock immediately.</div>
+          </div>
+          <form id="license-form" class="license-form">
+            <input id="license-key-input" type="text" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" required />
+            <button id="btn-activate-license" class="btn btn-primary" type="submit">Verify &amp; Activate</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="cli">
+      <div class="container">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Open-Source Local Linter CLI</h2>
+            <span class="badge badge-info">MIT Licensed</span>
+          </div>
+          <p class="section-sub" style="margin-bottom:12px;">Inspect sensitive OpenAPI schemas offline in your terminal before exporting your OAuth 2.1 bundle:</p>
+          <pre class="code-box">node bin/actionbridge-lint.mjs ./my-custom-gpt-openapi.json --title "Deal Desk GPT"</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Standalone BYOK Client Portal View (shown when path is /p/:slug) -->
+  <main id="portal-view" class="portal-shell hidden">
+    <div id="portal-alert" class="alert hidden" role="alert"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <span class="badge badge-pass">BYOK Client Portal</span>
+          <h1 id="portal-title" style="margin:6px 0 4px;font-size:24px;">Loading Portal...</h1>
+          <p id="portal-subtitle" class="section-sub">Standalone assistant replacement — enter your own API key below. Keys stay strictly in browser memory.</p>
+        </div>
+        <a href="/" class="btn btn-secondary btn-sm">Built with ActionBridge</a>
+      </div>
+
+      <div class="field-grid">
+        <div class="field">
+          <label for="byok-provider">Model Provider (Direct Browser Call)</label>
+          <select id="byok-provider">
+            <option value="openai">OpenAI (gpt-4o-mini / gpt-4o)</option>
+            <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="byok-api-key">Your API Key (Never Stored on Server)</label>
+          <input id="byok-api-key" type="password" placeholder="sk-... or AIza..." autocomplete="off" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="byok-upstream-token">Optional Tool Upstream Bearer Token (Sent only if tool requires auth)</label>
+        <input id="byok-upstream-token" type="password" placeholder="Optional API token for connected external tools" autocomplete="off" />
+      </div>
+
+      <div>
+        <strong style="font-size:13px;color:var(--text-secondary);">Available Tools in This Portal:</strong>
+        <div id="portal-tools" class="tools-strip"></div>
+      </div>
+
+      <div id="portal-chat-log" class="chat-log"></div>
+
+      <form id="portal-chat-form" class="action-row">
+        <input id="portal-chat-input" type="text" placeholder="Ask this assistant or trigger a tool..." style="flex:1;padding:10px 12px;border:1px solid var(--border-strong);border-radius:6px;" required />
+        <button id="portal-send-btn" class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Export Bundle Modal -->
+  <div id="bundle-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 class="panel-title">Exported OAuth 2.1 Remote MCP &amp; SKILL.md Bundle</h3>
+        <button id="btn-close-bundle" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <div class="field">
+        <label>Live Hosted Endpoint &amp; BYOK Portal</label>
+        <div id="bundle-urls" class="endpoint-box"></div>
+      </div>
+      <div class="field">
+        <label>SKILL.md</label>
+        <pre id="bundle-skill" class="code-box" style="max-height:180px;"></pre>
+      </div>
+      <div class="field">
+        <label>.mcp.json</label>
+        <pre id="bundle-mcpjson" class="code-box" style="max-height:150px;"></pre>
+      </div>
+      <div class="field">
+        <label>cloudflare-worker/src/index.ts (OAuth 2.1 + PKCE)</label>
+        <pre id="bundle-worker" class="code-box" style="max-height:220px;"></pre>
+      </div>
+      <div class="action-row">
+        <button id="btn-download-json-bundle" class="btn btn-primary" type="button">Download Full Bundle (.json)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legal & Policy Modal -->
+  <div id="legal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="legal-title" class="panel-title">Terms &amp; Privacy</h3>
+        <button id="btn-close-legal" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <div id="legal-body" style="font-size:14px;color:var(--text-secondary);"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>ActionBridge Labs</strong> · Independent developer migration tooling. Not affiliated with OpenAI, Google, or Anthropic.
+        <br />Support &amp; Billing: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
+      </div>
+      <div class="footer-links">
+        <a href="#" data-legal="terms">Terms of Service</a>
+        <a href="#" data-legal="privacy">Privacy Policy (Zero-Key-Storage)</a>
+        <a href="#" data-legal="refund">Refund Policy</a>
+        <a href="https://yibai4.gumroad.com" target="_blank" rel="noopener noreferrer">Storefront</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/client.bundle.js"></script>
+</body>
+</html>

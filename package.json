@@ -1,0 +1,32 @@
+{
+  "name": "actionbridge-mcp",
+  "version": "1.0.0",
+  "description": "Migrate retired Custom GPT Actions and personal Gemini Gems into OAuth 2.1 Remote MCP Servers, SKILL.md bundles, and permanent BYOK client portals.",
+  "main": "server.js",
+  "type": "module",
+  "bin": {
+    "actionbridge-lint": "./bin/actionbridge-lint.mjs"
+  },
+  "scripts": {
+    "build": "bun build src/client.js --outfile public/client.bundle.js --bundle --format=esm",
+    "start": "node server.js",
+    "lint": "node bin/actionbridge-lint.mjs --self-test"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "custom-gpt-migration",
+    "gemini-gems",
+    "oauth21",
+    "skill-md",
+    "openapi"
+  ],
+  "author": "ActionBridge Labs <yibai2175@gmail.com>",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase": "^11.4.0",
+    "firebase-admin": "^13.2.0",
+    "js-yaml": "^4.1.0"
+  }
+}
