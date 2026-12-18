@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Claim Order — Yibai Studio × ActionBridge Labs</title>
+  <meta name="description" content="Verify your Gumroad Sale ID or License Key to download STEM kits, submit custom animation briefs, or activate ActionBridge Pass and Pro licenses." />
+  <link rel="stylesheet" href="/index.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <a href="/showcase" class="brand-mark">Yibai Studio × ActionBridge Labs</a>
+        <span class="brand-sub">Order Claim Portal</span>
+      </div>
+      <nav class="nav-links">
+        <a href="/">Diagnostic Workbench</a>
+        <a href="/showcase">Showcase</a>
+        <a href="/claim">Claim Order</a>
+      </nav>
+      <div class="auth-bar">
+        <span id="tier-badge" class="tier-tag">Guest</span>
+        <span id="user-label" class="brand-sub hidden"></span>
+        <button id="auth-btn" class="btn btn-secondary btn-sm" type="button">Sign in with Google</button>
+        <a id="open-browser-signin" class="btn btn-ghost btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="claim-view" class="claim-shell">
+    <div id="claim-alert" class="alert hidden" role="alert"></div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <span class="badge badge-pass">Instant Self-Serve Fulfillment</span>
+          <h1 style="margin:8px 0 4px;font-size:26px;">Claim Download, Submit Brief, or Activate License</h1>
+          <p class="section-sub">Enter your <strong>Sale ID + Checkout Email</strong> (from your Gumroad receipt) or your <strong>License Key</strong>.</p>
+        </div>
+      </div>
+
+      <div class="claim-tabs" role="tablist" aria-label="Verification method">
+        <button id="tab-sale-email" class="claim-tab active" type="button" role="tab" aria-selected="true">Sale ID + Checkout Email</button>
+        <button id="tab-license-key" class="claim-tab" type="button" role="tab" aria-selected="false">License Key</button>
+      </div>
+
+      <form id="claim-verify-form">
+        <div id="panel-sale-email">
+          <div class="field-grid">
+            <div class="field">
+              <label for="claim-sale-id">Gumroad Sale ID</label>
+              <input id="claim-sale-id" class="mono" type="text" placeholder="e.g. X8yZ... (from receipt)" maxlength="128" />
+            </div>
+            <div class="field">
+              <label for="claim-email">Checkout Email</label>
+              <input id="claim-email" type="email" placeholder="buyer@example.com" maxlength="160" />
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-license-key" class="hidden">
+          <div class="field">
+            <label for="claim-license-key">Gumroad License Key</label>
+            <input id="claim-license-key" class="mono" type="text" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" maxlength="128" />
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-claim-verify" class="btn btn-primary" type="submit">Verify Order</button>
+          <a href="/showcase" class="btn btn-secondary">Browse Products</a>
+        </div>
+      </form>
+
+      <!-- Dynamic Verified Order Output -->
+      <div id="claim-result" class="claim-result-card hidden">
+        <div class="panel-head" style="margin-bottom:10px;">
+          <div>
+            <span id="claim-result-badge" class="badge badge-pass">Verified</span>
+            <h2 id="claim-result-title" style="margin:6px 0 0;font-size:19px;">Order Verified</h2>
+          </div>
+        </div>
+        <p id="claim-result-desc" class="section-sub" style="margin-bottom:14px;"></p>
+
+        <!-- Pack 01 / Pack 02 ZIP Download -->
+        <div id="claim-download-box" class="hidden">
+          <div class="action-row">
+            <a id="claim-download-link" class="btn btn-primary" href="#" download>Download ZIP Archive</a>
+            <span id="claim-download-filename" class="brand-sub"></span>
+          </div>
+          <p class="section-sub" style="margin-top:10px;">Signed download links remain valid for 15 minutes. Re-verify anytime if you need a fresh link.</p>
+        </div>
+
+        <!-- ActionBridge Pass / Pro License Activation -->
+        <div id="claim-license-box" class="hidden">
+          <div id="claim-license-signin-prompt" class="hidden">
+            <p class="section-sub" style="margin-bottom:12px;">Your purchase is verified. Sign in with Google to bind this license to your workspace and unlock full exports and portals.</p>
+            <button id="btn-claim-signin-activate" class="btn btn-accent" type="button">Sign in with Google &amp; Activate</button>
+          </div>
+          <div id="claim-license-activated" class="hidden">
+            <p id="claim-license-summary" class="section-sub" style="margin-bottom:12px;"></p>
+            <a href="/" class="btn btn-primary">Open Diagnostic Workbench &rarr;</a>
+          </div>
+        </div>
+
+        <!-- Custom Animation Brief Submission Form (kodakm) -->
+        <div id="claim-brief-box" class="hidden">
+          <form id="custom-brief-form">
+            <div class="field-grid">
+              <div class="field">
+                <label for="brief-contact-email">Delivery Contact Email</label>
+                <input id="brief-contact-email" type="email" maxlength="160" placeholder="you@example.com" required />
+              </div>
+              <div class="field">
+                <label for="brief-duration">Package / Target Duration</label>
+                <select id="brief-duration">
+                  <option value="15s Starter ($79)">15s Starter ($79)</option>
+                  <option value="30s-45s Lecture Cut ($149)">30s–45s Lecture Cut ($149)</option>
+                  <option value="Custom Scope">Custom Scope</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="brief-aspect">Aspect Ratio</label>
+                <select id="brief-aspect">
+                  <option value="16:9">16:9 Widescreen (YouTube / Lecture)</option>
+                  <option value="9:16">9:16 Vertical (Shorts / Reels / TikTok)</option>
+                  <option value="both">Both 16:9 + 9:16</option>
+                  <option value="1:1">1:1 Square</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="brief-topic">Physics / Math Topic &amp; Core Equation</label>
+                <input id="brief-topic" type="text" maxlength="300" placeholder="e.g., Quantum tunneling barrier transmission coefficient T(E)" required />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="brief-notes">Visual Style, Script Notes &amp; Reference Links</label>
+              <textarea id="brief-notes" rows="5" maxlength="4000" placeholder="Specify palette preference (Dark Neon vs Warm Paper), key annotations, pacing, or reference video links..."></textarea>
+            </div>
+
+            <div class="action-row">
+              <button id="btn-submit-brief" class="btn btn-accent" type="submit">Submit Custom Animation Brief</button>
+            </div>
+          </form>
+
+          <div id="brief-confirmation" class="alert alert-success hidden" style="margin-top:14px;"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Yibai Studio × ActionBridge Labs</strong> · Order verification &amp; custom animation delivery.
+        <br />Need help with an order? Email <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
+      </div>
+      <div class="footer-links">
+        <a href="/showcase">Showcase</a>
+        <a href="/">Diagnostic Workbench</a>
+        <a href="https://yibai4.gumroad.com" target="_blank" rel="noopener noreferrer">Storefront</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/client.bundle.js"></script>
+</body>
+</html>

@@ -116,6 +116,11 @@
           "description": "Masked license key suffix for display only",
           "maxLength": 64
         },
+        "saleId": {
+          "type": "string",
+          "description": "Optional verified Gumroad sale identifier linked to this entitlement for refund/cancellation sync",
+          "maxLength": 128
+        },
         "maxBridges": {
           "type": "number",
           "description": "Maximum allowed hosted bridges and portals"
@@ -139,6 +144,154 @@
         "active",
         "activatedAt"
       ]
+    },
+    "GumroadSale": {
+      "title": "Gumroad Sale Record",
+      "description": "Server-only verified Gumroad webhook sale record used for self-serve order claiming, signed ZIP downloads, and refund/cancellation enforcement. Client read/write denied.",
+      "type": "object",
+      "properties": {
+        "saleId": {
+          "type": "string",
+          "description": "Verified Gumroad sale identifier matching document ID",
+          "maxLength": 128
+        },
+        "productId": {
+          "type": "string",
+          "description": "Gumroad product identifier",
+          "maxLength": 128
+        },
+        "productKey": {
+          "type": "string",
+          "description": "Mapped internal product key: pass | pro | pack01 | pack02 | custom_anim | unknown",
+          "maxLength": 32
+        },
+        "emailLower": {
+          "type": "string",
+          "description": "Lowercased trimmed checkout email address",
+          "maxLength": 160
+        },
+        "licenseMask": {
+          "type": "string",
+          "description": "Masked license key suffix if issued",
+          "maxLength": 64
+        },
+        "price": {
+          "type": "string",
+          "description": "Normalized purchase price string",
+          "maxLength": 64
+        },
+        "variants": {
+          "type": "string",
+          "description": "Normalized variant metadata JSON or label",
+          "maxLength": 1000
+        },
+        "refunded": {
+          "type": "boolean",
+          "description": "Whether the sale has been refunded"
+        },
+        "cancelled": {
+          "type": "boolean",
+          "description": "Whether the subscription or sale has been cancelled"
+        },
+        "disputed": {
+          "type": "boolean",
+          "description": "Whether the sale is under payment dispute"
+        },
+        "chargebacked": {
+          "type": "boolean",
+          "description": "Whether the sale has been chargebacked"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Computed active status: !(refunded || cancelled || disputed || chargebacked)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last webhook update timestamp",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "saleId",
+        "productId",
+        "productKey",
+        "emailLower",
+        "refunded",
+        "cancelled",
+        "disputed",
+        "chargebacked",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomOrder": {
+      "title": "Custom STEM Animation Brief",
+      "description": "Server-only custom 48h animation project brief submitted by verified Gumroad buyers. Client read/write denied.",
+      "type": "object",
+      "properties": {
+        "saleId": {
+          "type": "string",
+          "description": "Verified Gumroad sale identifier or hashed license reference",
+          "maxLength": 128
+        },
+        "contactEmail": {
+          "type": "string",
+          "description": "Sanitized buyer contact email",
+          "maxLength": 160
+        },
+        "topic": {
+          "type": "string",
+          "description": "Requested physics/math topic and core equations",
+          "maxLength": 300
+        },
+        "durationTarget": {
+          "type": "string",
+          "description": "Target clip duration tier (e.g., 15s Starter, 30s-45s Lecture Cut)",
+          "maxLength": 64
+        },
+        "aspect": {
+          "type": "string",
+          "description": "Requested aspect ratio: 16:9 | 9:16 | both | 1:1",
+          "maxLength": 32
+        },
+        "notes": {
+          "type": "string",
+          "description": "Detailed visual direction, script notes, and reference links",
+          "maxLength": 4000
+        },
+        "status": {
+          "type": "string",
+          "description": "Order workflow state: received",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 initial submission timestamp",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last update timestamp",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "saleId",
+        "contactEmail",
+        "topic",
+        "durationTarget",
+        "aspect",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -148,7 +301,15 @@
     },
     "/entitlements/{userId}": {
       "schema": "Entitlement",
-      "description": "Server-managed license activation records (Admin SDK writes via /api/license/verify; owners may read their own record)"
+      "description": "Server-managed license activation records (Admin SDK writes via /api/license/verify and /api/claim/verify; owners may read their own record)"
+    },
+    "/gumroad_sales/{saleId}": {
+      "schema": "GumroadSale",
+      "description": "Server-only Gumroad Ping sale and refund tracking records (Admin SDK writes via /api/gumroad/ping/:webhookKey; client read/write denied)"
+    },
+    "/custom_orders/{orderId}": {
+      "schema": "CustomOrder",
+      "description": "Server-only custom STEM animation project briefs (Admin SDK writes via /api/claim/custom-brief; client read/write denied)"
     }
   }
 }

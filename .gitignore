@@ -4,3 +4,6 @@ node_modules/
 *.log
 .DS_Store
 /tmp/
+firebase-applet-config.json
+private_vault/
+

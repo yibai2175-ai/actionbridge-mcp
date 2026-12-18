@@ -2,11 +2,15 @@ rules_version = '2';
 
 // Assumed Data Model:
 //   Collection bridges (ID: bridgeId == scopedSlug) -> fields: ownerId (string, immutable, == auth.uid), slug (string, user-scoped regex, <=80), title (string, <=120), sourceType (string, <=32), systemPrompt (string, <=24000), openapiRaw (string, <=120000), upstreamBaseUrl (string, <=512), toolsSummary (string, <=120000), skillMd (string, <=48000), score (number 0..100), isPublicPortal (bool), isHostedMcp (bool), createdAt (string, immutable, <=64), updatedAt (string, <=64).
-//   Collection entitlements (ID: userId) -> fields: uid (string, == userId), tier (string), gumroadProductId (string), licenseMask (string), maxBridges (number), active (bool), activatedAt (string).
+//   Collection entitlements (ID: userId) -> fields: uid (string, == userId), tier (string), gumroadProductId (string), licenseMask (string), saleId (string, optional), maxBridges (number), active (bool), activatedAt (string).
+//   Collection gumroad_sales (ID: saleId) -> server-only verified Gumroad webhook sale records (saleId, productId, productKey, emailLower, licenseMask, price, variants, refunded, cancelled, disputed, chargebacked, active, createdAt, updatedAt).
+//   Collection custom_orders (ID: orderId) -> server-only custom STEM animation project briefs (saleId, contactEmail, topic, durationTarget, aspect, notes, status, createdAt, updatedAt).
 //
 // Access Matrix:
 //   /bridges/{bridgeId} -> get/list/delete: owner only (resource.data.get('ownerId', '') == request.auth.uid); create/update: server Admin SDK only via POST /api/bridges & POST /api/bridges/:bridgeId/publish (allow create, update: if false; public portal & MCP traffic served via backend verified routes).
-//   /entitlements/{userId} -> get: owner only; list/create/update/delete: server Admin SDK only via POST /api/license/verify.
+//   /entitlements/{userId} -> get: owner only; list/create/update/delete: server Admin SDK only via POST /api/license/verify & POST /api/claim/verify.
+//   /gumroad_sales/{saleId} -> read/write: deny all (server Admin SDK only via POST /api/gumroad/ping/:webhookKey & /api/claim/verify).
+//   /custom_orders/{orderId} -> read/write: deny all (server Admin SDK only via POST /api/claim/custom-brief).
 //   /{document=**} -> read/write: deny all (default-deny catch-all).
 
 service cloud.firestore {
@@ -28,6 +32,14 @@ service cloud.firestore {
     match /entitlements/{userId} {
       allow get: if isOwner(userId);
       allow list, create, update, delete: if false;
+    }
+
+    match /gumroad_sales/{saleId} {
+      allow read, write: if false;
+    }
+
+    match /custom_orders/{orderId} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

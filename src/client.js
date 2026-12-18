@@ -104,7 +104,7 @@ function handleFirestoreError(error, operationType, path) {
 }
 
 function showGlobalAlert(msg, type = 'info') {
-  const el = document.getElementById('global-alert');
+  const el = document.getElementById('global-alert') || document.getElementById('claim-alert');
   if (!el) return;
   el.textContent = msg;
   el.className = `alert alert-${type}`;
@@ -112,7 +112,7 @@ function showGlobalAlert(msg, type = 'info') {
 }
 
 function clearGlobalAlert() {
-  const el = document.getElementById('global-alert');
+  const el = document.getElementById('global-alert') || document.getElementById('claim-alert');
   if (el) el.classList.add('hidden');
 }
 
@@ -146,23 +146,27 @@ function updateAuthUI() {
   const userLbl = document.getElementById('user-label');
   const tierBadge = document.getElementById('tier-badge');
 
-  if (currentUser) {
-    authBtn.textContent = 'Sign Out';
-    userLbl.textContent = currentUser.email || currentUser.displayName || 'Signed in';
-    userLbl.classList.remove('hidden');
-  } else {
-    authBtn.textContent = 'Sign in with Google';
-    userLbl.classList.add('hidden');
+  if (authBtn && userLbl) {
+    if (currentUser) {
+      authBtn.textContent = 'Sign Out';
+      userLbl.textContent = currentUser.email || currentUser.displayName || 'Signed in';
+      userLbl.classList.remove('hidden');
+    } else {
+      authBtn.textContent = 'Sign in with Google';
+      userLbl.classList.add('hidden');
+    }
   }
 
-  if (currentEntitlement?.active) {
-    tierBadge.textContent = currentEntitlement.tier === 'pro' ? 'Hosted Pro Active' : 'Migration Pass Active';
-    tierBadge.classList.add('active');
-    document.getElementById('unlock-gate')?.classList.add('hidden');
-  } else {
-    tierBadge.textContent = 'Free Preview';
-    tierBadge.classList.remove('active');
-    document.getElementById('unlock-gate')?.classList.remove('hidden');
+  if (tierBadge) {
+    if (currentEntitlement?.active) {
+      tierBadge.textContent = currentEntitlement.tier === 'pro' ? 'Hosted Pro Active' : 'Migration Pass Active';
+      tierBadge.classList.add('active');
+      document.getElementById('unlock-gate')?.classList.add('hidden');
+    } else {
+      tierBadge.textContent = document.getElementById('claim-view') ? (currentUser ? 'Signed In' : 'Guest') : 'Free Preview';
+      tierBadge.classList.remove('active');
+      document.getElementById('unlock-gate')?.classList.remove('hidden');
+    }
   }
 
   const hasSavedOrDiag = Boolean(latestDiag);
@@ -310,6 +314,7 @@ async function openExportModal(bridgeId) {
   if (!auth.currentUser) {
     await signInWithGoogle();
   }
+  if (!auth.currentUser) return;
   const token = await auth.currentUser.getIdToken();
   const resp = await fetch('/api/export-bundle', {
     method: 'POST',
@@ -471,6 +476,7 @@ async function activateLicense(e) {
   if (!auth.currentUser) {
     await signInWithGoogle();
   }
+  if (!auth.currentUser) return;
   const key = document.getElementById('license-key-input').value.trim();
   if (!key) return;
   const btn = document.getElementById('btn-activate-license');
@@ -669,8 +675,256 @@ function setupLegalModal() {
       document.getElementById('legal-modal').classList.remove('hidden');
     });
   });
-  document.getElementById('btn-close-legal').addEventListener('click', () => {
-    document.getElementById('legal-modal').classList.add('hidden');
+  document.getElementById('btn-close-legal')?.addEventListener('click', () => {
+    document.getElementById('legal-modal')?.classList.add('hidden');
+  });
+}
+
+async function initClaimMode() {
+  let claimMode = 'sale';
+  let verifiedClaimCreds = null;
+  let pendingLicenseActivation = false;
+
+  const tabSale = document.getElementById('tab-sale-email');
+  const tabLicense = document.getElementById('tab-license-key');
+  const panelSale = document.getElementById('panel-sale-email');
+  const panelLicense = document.getElementById('panel-license-key');
+  const saleInput = document.getElementById('claim-sale-id');
+  const emailInput = document.getElementById('claim-email');
+  const keyInput = document.getElementById('claim-license-key');
+
+  function setClaimTab(mode) {
+    claimMode = mode === 'license' ? 'license' : 'sale';
+    if (claimMode === 'license') {
+      tabSale?.classList.remove('active');
+      tabLicense?.classList.add('active');
+      tabSale?.setAttribute('aria-selected', 'false');
+      tabLicense?.setAttribute('aria-selected', 'true');
+      panelSale?.classList.add('hidden');
+      panelLicense?.classList.remove('hidden');
+    } else {
+      tabLicense?.classList.remove('active');
+      tabSale?.classList.add('active');
+      tabLicense?.setAttribute('aria-selected', 'false');
+      tabSale?.setAttribute('aria-selected', 'true');
+      panelLicense?.classList.add('hidden');
+      panelSale?.classList.remove('hidden');
+    }
+  }
+
+  tabSale?.addEventListener('click', () => setClaimTab('sale'));
+  tabLicense?.addEventListener('click', () => setClaimTab('license'));
+
+  const params = new URLSearchParams(window.location.search);
+  const qSaleId = params.get('saleId') || params.get('sale_id') || '';
+  const qEmail = params.get('email') || '';
+  const qKey = params.get('licenseKey') || params.get('license_key') || '';
+  if (qSaleId && saleInput) saleInput.value = qSaleId;
+  if (qEmail && emailInput) emailInput.value = qEmail;
+  if (qKey && keyInput) {
+    keyInput.value = qKey;
+    if (!qSaleId) setClaimTab('license');
+  }
+
+  async function verifyClaimOrder() {
+    clearGlobalAlert();
+    const payload = claimMode === 'license'
+      ? { licenseKey: keyInput?.value.trim() || '' }
+      : { saleId: saleInput?.value.trim() || '', email: emailInput?.value.trim() || '' };
+
+    const btn = document.getElementById('btn-claim-verify');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+    }
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        const idToken = await auth.currentUser.getIdToken();
+        headers.Authorization = `Bearer ${idToken}`;
+      }
+
+      const resp = await fetch('/api/claim/verify', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || 'Could not verify purchase.');
+      }
+
+      verifiedClaimCreds = {
+        ...payload,
+        ...(data.saleId ? { saleId: data.saleId } : {}),
+        ...(data.email ? { email: data.email } : {})
+      };
+
+      const resultCard = document.getElementById('claim-result');
+      const resultBadge = document.getElementById('claim-result-badge');
+      const resultTitle = document.getElementById('claim-result-title');
+      const resultDesc = document.getElementById('claim-result-desc');
+      const dlBox = document.getElementById('claim-download-box');
+      const licBox = document.getElementById('claim-license-box');
+      const briefBox = document.getElementById('claim-brief-box');
+
+      dlBox?.classList.add('hidden');
+      licBox?.classList.add('hidden');
+      briefBox?.classList.add('hidden');
+      resultCard?.classList.remove('hidden');
+
+      if (resultTitle) resultTitle.textContent = data.title || 'Order Verified';
+
+      if (data.kind === 'download') {
+        pendingLicenseActivation = false;
+        if (resultBadge) resultBadge.textContent = 'Download Ready';
+        if (resultDesc) resultDesc.textContent = 'Your order is verified. Download the complete kit archive below.';
+        const dlLink = document.getElementById('claim-download-link');
+        const dlName = document.getElementById('claim-download-filename');
+        if (dlLink) dlLink.href = data.downloadUrl;
+        if (dlName) dlName.textContent = data.filename || '';
+        dlBox?.classList.remove('hidden');
+      } else if (data.kind === 'license') {
+        licBox?.classList.remove('hidden');
+        const signInPrompt = document.getElementById('claim-license-signin-prompt');
+        const activatedBox = document.getElementById('claim-license-activated');
+
+        if (data.activated) {
+          pendingLicenseActivation = false;
+          if (resultBadge) resultBadge.textContent = `${String(data.tier || '').toUpperCase()} Activated`;
+          if (resultDesc) resultDesc.textContent = 'Your ActionBridge license has been bound to your signed-in account.';
+          signInPrompt?.classList.add('hidden');
+          activatedBox?.classList.remove('hidden');
+          const autoCount = Array.isArray(data.autoPublished) ? data.autoPublished.length : 0;
+          const summaryEl = document.getElementById('claim-license-summary');
+          if (summaryEl) {
+            summaryEl.textContent = `Plan: ${String(data.tier || '').toUpperCase()} (up to ${data.maxBridges} published bridge(s)).${autoCount ? ` ${autoCount} draft bridge(s) were auto-published.` : ''}`;
+          }
+          showGlobalAlert('ActionBridge license activated!', 'success');
+        } else {
+          pendingLicenseActivation = true;
+          if (resultBadge) resultBadge.textContent = 'Sign-In Required';
+          if (resultDesc) resultDesc.textContent = data.message || 'Purchase verified. Sign in with Google below to activate your account.';
+          activatedBox?.classList.add('hidden');
+          signInPrompt?.classList.remove('hidden');
+        }
+      } else if (data.kind === 'custom_anim') {
+        pendingLicenseActivation = false;
+        if (resultBadge) resultBadge.textContent = 'Custom Brief Ready';
+        if (resultDesc) resultDesc.textContent = 'Submit your physics/math topic and visual preferences below. We reply within 24h via yibai2175@gmail.com.';
+        const briefEmail = document.getElementById('brief-contact-email');
+        if (briefEmail && !briefEmail.value) {
+          briefEmail.value = data.email || payload.email || currentUser?.email || '';
+        }
+        document.getElementById('brief-confirmation')?.classList.add('hidden');
+        briefBox?.classList.remove('hidden');
+      }
+    } catch (err) {
+      showGlobalAlert(err.message || 'Verification failed.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Verify Order';
+      }
+    }
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    unsubEntitlement?.();
+    unsubEntitlement = null;
+    currentUser = user;
+    currentEntitlement = null;
+    updateAuthUI();
+
+    if (user) {
+      unsubEntitlement = onSnapshot(
+        doc(db, 'entitlements', user.uid),
+        (snap) => {
+          currentEntitlement = snap.exists() ? snap.data() : null;
+          updateAuthUI();
+        },
+        () => {}
+      );
+      if (pendingLicenseActivation && verifiedClaimCreds) {
+        verifyClaimOrder();
+      }
+    }
+  });
+
+  document.getElementById('auth-btn')?.addEventListener('click', () => {
+    if (auth.currentUser) signOut(auth);
+    else signInWithGoogle();
+  });
+
+  document.getElementById('btn-claim-signin-activate')?.addEventListener('click', async () => {
+    try {
+      if (auth.currentUser && verifiedClaimCreds) {
+        await verifyClaimOrder();
+        return;
+      }
+      if (verifiedClaimCreds) {
+        pendingLicenseActivation = true;
+      }
+      await signInWithGoogle();
+    } catch {
+      // Alert already shown by signInWithGoogle
+    }
+  });
+
+  document.getElementById('claim-verify-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await verifyClaimOrder();
+  });
+
+  document.getElementById('custom-brief-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearGlobalAlert();
+    if (!verifiedClaimCreds) {
+      showGlobalAlert('Please verify your order first.', 'error');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-submit-brief');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting...';
+    }
+
+    try {
+      const payload = {
+        ...verifiedClaimCreds,
+        contactEmail: document.getElementById('brief-contact-email')?.value.trim() || '',
+        durationTarget: document.getElementById('brief-duration')?.value || '15s Starter ($79)',
+        aspect: document.getElementById('brief-aspect')?.value || '16:9',
+        topic: document.getElementById('brief-topic')?.value.trim() || '',
+        notes: document.getElementById('brief-notes')?.value.trim() || ''
+      };
+
+      const resp = await fetch('/api/claim/custom-brief', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || 'Failed to submit project brief.');
+      }
+
+      const conf = document.getElementById('brief-confirmation');
+      if (conf) {
+        conf.textContent = `Brief received (Order ref: ${data.orderId}). We will reply to ${payload.contactEmail} within 24h via yibai2175@gmail.com with your initial visual preview.`;
+        conf.classList.remove('hidden');
+      }
+      showGlobalAlert('Custom animation brief submitted successfully!', 'success');
+    } catch (err) {
+      showGlobalAlert(err.message || 'Could not submit brief.', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Custom Animation Brief';
+      }
+    }
   });
 }
 
@@ -679,9 +933,12 @@ async function boot() {
   const firebaseConfig = await cfgResp.json();
   if (firebaseConfig.catalog) {
     catalogConfig = firebaseConfig.catalog;
-    document.getElementById('buy-pass-link').href = catalogConfig.passUrl;
-    document.getElementById('gate-buy-pass').href = catalogConfig.passUrl;
-    document.getElementById('buy-pro-link').href = catalogConfig.proUrl;
+    const buyPass = document.getElementById('buy-pass-link');
+    const gatePass = document.getElementById('gate-buy-pass');
+    const buyPro = document.getElementById('buy-pro-link');
+    if (buyPass) buyPass.href = catalogConfig.passUrl;
+    if (gatePass) gatePass.href = catalogConfig.passUrl;
+    if (buyPro) buyPro.href = catalogConfig.proUrl;
   }
 
   app = initializeApp(firebaseConfig);
@@ -689,6 +946,11 @@ async function boot() {
   db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
   setupLegalModal();
+
+  if (window.location.pathname === '/claim' || window.location.pathname === '/claim/' || document.getElementById('claim-view')) {
+    await initClaimMode();
+    return;
+  }
 
   const portalMatch = window.location.pathname.match(/^\/p\/([a-z0-9-]+)$/i);
   if (portalMatch) {

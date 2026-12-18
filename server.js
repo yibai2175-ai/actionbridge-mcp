@@ -18,28 +18,65 @@ const adminApp = getAdminApps().length
 const adminAuth = getAdminAuth(adminApp);
 const adminDb = getAdminFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
 
+const PRIVATE_VAULT_DIR = path.resolve(__dirname, 'private_vault');
+const DEFAULT_GUMROAD_SELLER_ID = 'FpKkXkV6BZ8k9po1NXuLGA==';
+
 const GUMROAD_PRODUCTS = {
   pass: {
+    key: 'pass',
     id: process.env.GUMROAD_PASS_PRODUCT_ID || 'diOs6b4i7dlrrv9JR6XaiQ==',
+    kind: 'license',
     tier: 'pass',
     maxBridges: 1,
     checkoutUrl: 'https://yibai4.gumroad.com/l/axmezq',
     label: 'Migration & BYOK Portal Pass ($29)'
   },
   pro: {
+    key: 'pro',
     id: process.env.GUMROAD_PRO_PRODUCT_ID || 'AJHybQDeaCg-ddH27Sijow==',
+    kind: 'license',
     tier: 'pro',
     maxBridges: 10,
     checkoutUrl: 'https://yibai4.gumroad.com/l/yjrbd',
     label: 'Hosted Remote MCP Pro ($19/mo)'
+  },
+  pack01: {
+    key: 'pack01',
+    id: process.env.GUMROAD_PACK01_PRODUCT_ID || 'ElUWO4hyK1BDCh7FZZyFLQ==',
+    kind: 'download',
+    file: 'STEM_Visual_Explainer_Kit_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/zndgil',
+    label: 'STEM Visual Explainer Kit v1.0 ($29 / $19 w/ EARLY19)'
+  },
+  pack02: {
+    key: 'pack02',
+    id: process.env.GUMROAD_PACK02_PRODUCT_ID || '_j1ku2LxdMDydXkNxFi7bg==',
+    kind: 'download',
+    file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/lekie',
+    label: 'AI Physics Referee Cross-Audit & SymPy Suite ($24)'
+  },
+  custom_anim: {
+    key: 'custom_anim',
+    id: process.env.GUMROAD_CUSTOM_ANIM_PRODUCT_ID || 'PL6yvnR75WaBASAl-aPXOA==',
+    kind: 'custom_anim',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/kodakm',
+    label: '48h Custom Equation-Driven STEM Animation ($79 Starter / $149 Lecture Cut)'
   }
 };
+
+function findGumroadProductById(productId) {
+  const pid = String(productId || '').trim();
+  if (!pid) return null;
+  return Object.values(GUMROAD_PRODUCTS).find((p) => p.id === pid) || null;
+}
 
 const ALLOWED_SOURCE_TYPES = new Set(['custom_gpt', 'gemini_gem', 'openapi_spec']);
 
 const app = express();
 app.set('trust proxy', true);
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 function getBaseUrl(req) {
@@ -72,7 +109,88 @@ function computeScopedSlug(baseSlug, uid) {
 }
 
 function isValidDocId(id) {
-  return Boolean(id && typeof id === 'string' && id !== '.' && id !== '..' && !id.includes('/') && id.length <= 128);
+  return Boolean(
+    id &&
+    typeof id === 'string' &&
+    id !== '.' &&
+    id !== '..' &&
+    !id.includes('/') &&
+    !/^__.*__$/.test(id) &&
+    id.length <= 128
+  );
+}
+
+function safeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function isTruthyFlag(val) {
+  if (val === true || val === 1) return true;
+  if (typeof val === 'string') {
+    const norm = val.trim().toLowerCase();
+    return norm === 'true' || norm === '1' || norm === 'yes';
+  }
+  return false;
+}
+
+function signDownloadToken({ saleId = '', productKey, filename, exp }) {
+  const secret = String(process.env.GUMROAD_WEBHOOK_KEY || '');
+  if (!secret) {
+    const err = new Error('Download signing service is not configured yet. Please contact yibai2175@gmail.com.');
+    err.status = 503;
+    throw err;
+  }
+  const expiresAt = Number.isFinite(exp) ? Number(exp) : Date.now() + 15 * 60 * 1000;
+  const payload = {
+    saleId: String(saleId || ''),
+    productKey: String(productKey || ''),
+    filename: String(filename || ''),
+    exp: expiresAt
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sigB64 = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
+  return `${payloadB64}.${sigB64}`;
+}
+
+function verifyDownloadToken(token) {
+  const secret = String(process.env.GUMROAD_WEBHOOK_KEY || '');
+  if (!secret) {
+    return { valid: false, reason: 'Download service is not configured.' };
+  }
+  if (typeof token !== 'string' || !token || token.length > 2048) {
+    return { valid: false, reason: 'Invalid download token.' };
+  }
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0 || dotIdx === token.length - 1 || token.indexOf('.', dotIdx + 1) !== -1) {
+    return { valid: false, reason: 'Malformed download token.' };
+  }
+  const payloadB64 = token.slice(0, dotIdx);
+  const sigB64 = token.slice(dotIdx + 1);
+  const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
+  if (!safeEqualStr(sigB64, expectedSig)) {
+    return { valid: false, reason: 'Invalid download token signature.' };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return { valid: false, reason: 'Corrupt download token.' };
+  }
+  if (!payload || typeof payload !== 'object' || !Number.isFinite(payload.exp)) {
+    return { valid: false, reason: 'Invalid token metadata.' };
+  }
+  if (Date.now() > payload.exp) {
+    return { valid: false, reason: 'Download link has expired. Re-verify your order to generate a fresh link.' };
+  }
+  const product = GUMROAD_PRODUCTS[String(payload.productKey || '')];
+  if (!product || product.kind !== 'download' || !product.file || product.file !== payload.filename) {
+    return { valid: false, reason: 'Unauthorized product download token.' };
+  }
+  return { valid: true, payload, product };
 }
 
 async function verifyOwnerServingAllowance(ownerId, { requirePro = false } = {}) {
@@ -102,16 +220,17 @@ async function verifyOwnerServingAllowance(ownerId, { requirePro = false } = {})
   return { ok: true, entitlement: ent };
 }
 
-async function verifyGumroadLicense(productId, licenseKey) {
+async function verifyGumroadLicense(productId, licenseKey, { incrementUses = false } = {}) {
   const params = new URLSearchParams({
     product_id: productId,
     license_key: licenseKey,
-    increment_uses_count: 'true'
+    increment_uses_count: incrementUses ? 'true' : 'false'
   });
   const resp = await fetch('https://api.gumroad.com/v2/licenses/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params.toString()
+    body: params.toString(),
+    signal: AbortSignal.timeout(10000)
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || !data.success) return { valid: false, message: data.message || 'License check failed' };
@@ -120,6 +239,195 @@ async function verifyGumroadLicense(productId, licenseKey) {
     return { valid: false, message: 'This purchase or subscription is no longer active.' };
   }
   return { valid: true, purchase: p };
+}
+
+async function verifyPurchaseClaim({ email = '', saleId = '', licenseKey = '', productFilter = null, incrementUses = false } = {}) {
+  let cleanEmail = String(email || '').trim().toLowerCase();
+  let cleanSaleId = String(saleId || '').trim();
+  let cleanLicenseKey = String(licenseKey || '').trim();
+
+  if (!cleanSaleId && !cleanEmail && cleanLicenseKey.includes(':')) {
+    const colonIdx = cleanLicenseKey.indexOf(':');
+    const left = cleanLicenseKey.slice(0, colonIdx).trim().toLowerCase();
+    const right = cleanLicenseKey.slice(colonIdx + 1).trim();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(left) && right) {
+      cleanEmail = left;
+      cleanSaleId = right;
+      cleanLicenseKey = '';
+    }
+  }
+
+  if (cleanSaleId || cleanEmail) {
+    if (!cleanSaleId || !cleanEmail) {
+      if (!cleanLicenseKey) {
+        return { ok: false, status: 400, error: 'Please provide both Sale ID and Checkout Email, or a License Key.' };
+      }
+    } else {
+      if (!isValidDocId(cleanSaleId)) {
+        return { ok: false, status: 400, error: 'Invalid Sale ID format.' };
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 160) {
+        return { ok: false, status: 400, error: 'Please provide a valid checkout email address.' };
+      }
+
+      const saleSnap = await adminDb.collection('gumroad_sales').doc(cleanSaleId).get();
+      if (saleSnap.exists) {
+        const sale = saleSnap.data() || {};
+        if (!safeEqualStr(String(sale.emailLower || ''), cleanEmail)) {
+          return { ok: false, status: 403, error: 'Checkout email does not match this Sale ID.' };
+        }
+        if (sale.active !== true) {
+          return { ok: false, status: 402, error: 'This purchase has been refunded, cancelled, or disputed.' };
+        }
+        const product = findGumroadProductById(sale.productId) || GUMROAD_PRODUCTS[sale.productKey] || null;
+        if (!product) {
+          return { ok: false, status: 400, error: 'Unrecognized product on this order record.' };
+        }
+        if (productFilter && !productFilter(product)) {
+          return {
+            ok: false,
+            status: 400,
+            error: `This order is for "${product.label}". Please claim it via /claim.`
+          };
+        }
+        return {
+          ok: true,
+          method: 'sale',
+          product,
+          saleId: cleanSaleId,
+          emailLower: cleanEmail,
+          variants: String(sale.variants || ''),
+          licenseKey: cleanLicenseKey
+        };
+      }
+
+      if (!cleanLicenseKey) {
+        return {
+          ok: false,
+          status: 404,
+          error: 'Order not found for that Sale ID and email. Check your Gumroad receipt or enter your License Key instead.'
+        };
+      }
+    }
+  }
+
+  if (!cleanLicenseKey || cleanLicenseKey.length < 8 || cleanLicenseKey.length > 128) {
+    return { ok: false, status: 400, error: 'Please provide a valid Gumroad License Key or Sale ID + Checkout Email.' };
+  }
+
+  const allProducts = [
+    GUMROAD_PRODUCTS.pro,
+    GUMROAD_PRODUCTS.pass,
+    GUMROAD_PRODUCTS.pack01,
+    GUMROAD_PRODUCTS.pack02,
+    GUMROAD_PRODUCTS.custom_anim
+  ];
+  const candidates = productFilter ? allProducts.filter(productFilter) : allProducts;
+  let lastErr = 'License key did not match any active product.';
+
+  for (const plan of candidates) {
+    const check = await verifyGumroadLicense(plan.id, cleanLicenseKey, { incrementUses });
+    if (check.valid) {
+      const p = check.purchase || {};
+      return {
+        ok: true,
+        method: 'license',
+        product: plan,
+        saleId: String(p.sale_id || '').trim(),
+        emailLower: String(p.email || cleanEmail || '').trim().toLowerCase().slice(0, 160),
+        variants: typeof p.variants === 'string' ? p.variants : JSON.stringify(p.variants || ''),
+        licenseKey: cleanLicenseKey,
+        purchase: p
+      };
+    }
+    if (check.message) lastErr = check.message;
+  }
+
+  return { ok: false, status: 402, error: lastErr };
+}
+
+async function activateEntitlementForUser({ uid, plan, licenseKey = '', saleId = '' }) {
+  if (!isValidDocId(uid)) {
+    const err = new Error('Invalid user ID.');
+    err.status = 400;
+    throw err;
+  }
+  const cleanSaleId = String(saleId || '').trim();
+  const now = new Date().toISOString();
+  const maskSource = licenseKey || cleanSaleId || uid;
+  const entitlement = {
+    uid,
+    tier: plan.tier,
+    gumroadProductId: plan.id,
+    licenseMask: licenseKey ? `****-${licenseKey.slice(-6)}` : `sale-${maskSource.slice(-6)}`,
+    ...(cleanSaleId && isValidDocId(cleanSaleId) ? { saleId: cleanSaleId } : {}),
+    maxBridges: plan.maxBridges,
+    active: true,
+    activatedAt: now
+  };
+
+  return adminDb.runTransaction(async (tx) => {
+    const entRef = adminDb.collection('entitlements').doc(uid);
+    const bridgesQuery = adminDb.collection('bridges').where('ownerId', '==', uid);
+    const saleRef = cleanSaleId && isValidDocId(cleanSaleId)
+      ? adminDb.collection('gumroad_sales').doc(cleanSaleId)
+      : null;
+
+    const [bridgesSnap, saleSnap] = await Promise.all([
+      tx.get(bridgesQuery),
+      saleRef ? tx.get(saleRef) : Promise.resolve(null)
+    ]);
+
+    if (saleSnap && saleSnap.exists) {
+      const sData = saleSnap.data() || {};
+      if (sData.active === false) {
+        const err = new Error('This purchase is inactive or refunded.');
+        err.status = 402;
+        throw err;
+      }
+      if (sData.claimedByUid && sData.claimedByUid !== uid) {
+        const err = new Error('This order or license is already bound to another Google account.');
+        err.status = 403;
+        throw err;
+      }
+    }
+
+    if (saleRef) {
+      tx.set(saleRef, {
+        saleId: cleanSaleId,
+        claimedByUid: uid,
+        claimedAt: now,
+        updatedAt: now
+      }, { merge: true });
+    }
+
+    tx.set(entRef, entitlement);
+
+    const docs = bridgesSnap.docs;
+    const anyPublished = docs.some((d) => {
+      const data = d.data();
+      return Boolean(data.isPublicPortal || data.isHostedMcp);
+    });
+
+    const autoPublished = [];
+    if (!anyPublished && docs.length > 0) {
+      const drafts = docs
+        .slice()
+        .sort((a, b) => String(b.data()?.updatedAt || '').localeCompare(String(a.data()?.updatedAt || '')))
+        .slice(0, plan.maxBridges);
+
+      for (const draftDoc of drafts) {
+        tx.update(draftDoc.ref, {
+          isPublicPortal: true,
+          isHostedMcp: plan.tier === 'pro',
+          updatedAt: now
+        });
+        autoPublished.push(draftDoc.id);
+      }
+    }
+
+    return { entitlement, autoPublished };
+  });
 }
 
 function resolveUpstreamUrl(baseUrl, tool, rawArgs = {}) {
@@ -154,7 +462,10 @@ app.get('/firebase-config.json', (_req, res) => {
     ...firebaseConfig,
     catalog: {
       passUrl: GUMROAD_PRODUCTS.pass.checkoutUrl,
-      proUrl: GUMROAD_PRODUCTS.pro.checkoutUrl
+      proUrl: GUMROAD_PRODUCTS.pro.checkoutUrl,
+      pack01Url: GUMROAD_PRODUCTS.pack01.checkoutUrl,
+      pack02Url: GUMROAD_PRODUCTS.pack02.checkoutUrl,
+      customAnimUrl: GUMROAD_PRODUCTS.custom_anim.checkoutUrl
     }
   });
 });
@@ -455,7 +766,7 @@ app.post('/api/bridges/:bridgeId/publish', async (req, res) => {
   }
 });
 
-// Gumroad License Key verification -> writes server-controlled entitlements/{uid}
+// Gumroad License Key or Sale ID + Email verification -> writes server-controlled entitlements/{uid}
 app.post('/api/license/verify', async (req, res) => {
   let decoded;
   try {
@@ -467,72 +778,40 @@ app.post('/api/license/verify', async (req, res) => {
     return res.status(401).json({ error: 'Please sign in with Google before activating a license key.' });
   }
 
-  const licenseKey = String(req.body?.licenseKey || '').trim();
-  if (!licenseKey || licenseKey.length < 8 || licenseKey.length > 128) {
-    return res.status(400).json({ error: 'Please provide a valid Gumroad License Key.' });
+  const body = req.body || {};
+  const licenseKey = String(body.licenseKey || '').trim();
+  const saleId = String(body.saleId || '').trim();
+  const email = String(body.email || '').trim();
+
+  if (!licenseKey && !(saleId && email)) {
+    return res.status(400).json({ error: 'Please provide a valid Gumroad License Key (or Sale ID + Email).' });
   }
 
   try {
-    let matchedPlan = null;
-    let lastErr = 'License key did not match any active ActionBridge MCP product.';
-
-    for (const plan of [GUMROAD_PRODUCTS.pro, GUMROAD_PRODUCTS.pass]) {
-      const check = await verifyGumroadLicense(plan.id, licenseKey);
-      if (check.valid) {
-        matchedPlan = plan;
-        break;
-      }
-      if (check.message) lastErr = check.message;
-    }
-
-    if (!matchedPlan) {
-      return res.status(402).json({ error: lastErr });
-    }
-
-    const entitlement = {
-      uid: decoded.uid,
-      tier: matchedPlan.tier,
-      gumroadProductId: matchedPlan.id,
-      licenseMask: `****-${licenseKey.slice(-6)}`,
-      maxBridges: matchedPlan.maxBridges,
-      active: true,
-      activatedAt: new Date().toISOString()
-    };
-
-    await adminDb.collection('entitlements').doc(decoded.uid).set(entitlement, { merge: true });
-
-    const bridgesSnap = await adminDb
-      .collection('bridges')
-      .where('ownerId', '==', decoded.uid)
-      .get();
-    const docs = bridgesSnap.docs;
-    const anyPublished = docs.some((d) => {
-      const data = d.data();
-      return Boolean(data.isPublicPortal || data.isHostedMcp);
+    const claim = await verifyPurchaseClaim({
+      email,
+      saleId,
+      licenseKey,
+      productFilter: (p) => p.key === 'pass' || p.key === 'pro',
+      incrementUses: true
     });
 
-    const autoPublished = [];
-    if (!anyPublished && docs.length > 0) {
-      const drafts = docs
-        .slice()
-        .sort((a, b) => String(b.data()?.updatedAt || '').localeCompare(String(a.data()?.updatedAt || '')))
-        .slice(0, matchedPlan.maxBridges);
-
-      const batch = adminDb.batch();
-      const now = new Date().toISOString();
-      for (const draftDoc of drafts) {
-        batch.update(draftDoc.ref, {
-          isPublicPortal: true,
-          isHostedMcp: matchedPlan.tier === 'pro',
-          updatedAt: now
-        });
-        autoPublished.push(draftDoc.id);
-      }
-      await batch.commit();
+    if (!claim.ok) {
+      return res.status(claim.status || 402).json({ error: claim.error });
     }
+
+    const { entitlement, autoPublished } = await activateEntitlementForUser({
+      uid: decoded.uid,
+      plan: claim.product,
+      licenseKey: claim.licenseKey || '',
+      saleId: claim.saleId || ''
+    });
 
     return res.json({ success: true, entitlement, autoPublished });
   } catch (err) {
+    if (err && typeof err.status === 'number') {
+      return res.status(err.status).json({ error: err.message });
+    }
     console.error('License verify error:', err);
     return res.status(502).json({ error: 'Unable to reach license verification gateway. Please retry.' });
   }
@@ -658,6 +937,7 @@ app.post('/api/portal/:slug/tool', async (req, res) => {
       const hasBody = ['POST', 'PUT', 'PATCH'].includes(method);
       const upstreamRes = await fetch(fullUrl, {
         method,
+        redirect: 'manual',
         headers: {
           'Content-Type': 'application/json',
           ...(upstreamBearer ? { Authorization: `Bearer ${String(upstreamBearer).trim()}` } : {})
@@ -806,6 +1086,7 @@ app.all('/mcp/:slug', async (req, res) => {
         const hasBody = ['POST', 'PUT', 'PATCH'].includes(httpMethod);
         const upstreamRes = await fetch(fullUrl, {
           method: httpMethod,
+          redirect: 'manual',
           headers: {
             'Content-Type': 'application/json',
             ...(upstreamAuth ? { Authorization: String(upstreamAuth) } : {})
@@ -849,9 +1130,333 @@ app.all('/mcp/:slug', async (req, res) => {
   }
 });
 
+// Gumroad Sale / Refund / Cancellation Ping Webhook
+app.post('/api/gumroad/ping/:webhookKey', async (req, res) => {
+  const expectedKey = String(process.env.GUMROAD_WEBHOOK_KEY || '');
+  const providedKey = String(req.params.webhookKey || '');
+  if (!expectedKey || !safeEqualStr(providedKey, expectedKey)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const body = req.body || {};
+  const expectedSellerId = String(process.env.GUMROAD_SELLER_ID || DEFAULT_GUMROAD_SELLER_ID);
+  if (!safeEqualStr(String(body.seller_id || ''), expectedSellerId)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const saleId = String(body.sale_id || '').trim();
+  if (!saleId || !isValidDocId(saleId)) {
+    return res.status(400).json({ error: 'Valid sale_id is required.' });
+  }
+
+  const productId = String(body.product_id || '').trim().slice(0, 128);
+  const matchedProduct = findGumroadProductById(productId);
+  const emailLower = String(body.email || body.purchaser_email || '').trim().toLowerCase().slice(0, 160);
+  const licenseKey = String(body.license_key || '').trim();
+  const price = String(body.price ?? '').trim().slice(0, 64);
+  const rawVariants = body.variants;
+  const variants = typeof rawVariants === 'string'
+    ? rawVariants.trim().slice(0, 1000)
+    : (rawVariants && typeof rawVariants === 'object' ? JSON.stringify(rawVariants).slice(0, 1000) : '');
+
+  const refunded = isTruthyFlag(body.refunded);
+  const subEnded = String(body.subscription_ended_at || body.subscription_cancelled_at || '').trim();
+  const hasSubEnded = Boolean(subEnded && !['false', 'null', '0', 'undefined'].includes(subEnded.toLowerCase()));
+  const cancelled = isTruthyFlag(body.cancelled) || hasSubEnded;
+  const disputed = isTruthyFlag(body.disputed);
+  const chargebacked = isTruthyFlag(body.chargebacked);
+  const active = !(refunded || cancelled || disputed || chargebacked);
+
+  try {
+    const saleRef = adminDb.collection('gumroad_sales').doc(saleId);
+    const existingSnap = await saleRef.get();
+    const now = new Date().toISOString();
+    const createdAt = existingSnap.exists && existingSnap.data()?.createdAt
+      ? String(existingSnap.data().createdAt)
+      : now;
+
+    const salePatch = {
+      saleId,
+      productId,
+      productKey: matchedProduct ? matchedProduct.key : (existingSnap.data()?.productKey || 'unknown'),
+      refunded,
+      cancelled,
+      disputed,
+      chargebacked,
+      active,
+      createdAt,
+      updatedAt: now
+    };
+    if (emailLower) salePatch.emailLower = emailLower;
+    if (licenseKey) salePatch.licenseMask = `****-${licenseKey.slice(-6)}`;
+    if (price) salePatch.price = price;
+    if (variants) salePatch.variants = variants;
+
+    await saleRef.set(salePatch, { merge: true });
+
+    if (!active) {
+      const entSnap = await adminDb
+        .collection('entitlements')
+        .where('saleId', '==', saleId)
+        .get();
+      if (!entSnap.empty) {
+        const batch = adminDb.batch();
+        for (const docSnap of entSnap.docs) {
+          batch.update(docSnap.ref, {
+            active: false
+          });
+        }
+        await batch.commit();
+      }
+    }
+
+    return res.status(200).json({ ok: true, saleId, active });
+  } catch (err) {
+    console.error('Gumroad ping error:', err);
+    return res.status(500).json({ error: 'Failed to process Gumroad webhook.' });
+  }
+});
+
+// Unified Self-Serve Order Claim Verification (Pack 01/02, Custom Animation, Pass/Pro)
+app.post('/api/claim/verify', async (req, res) => {
+  let decoded = null;
+  if (String(req.headers.authorization || '').startsWith('Bearer ')) {
+    try {
+      decoded = await verifyBearerUser(req);
+    } catch {
+      return res.status(401).json({ error: 'Invalid authentication token.' });
+    }
+  }
+
+  const body = req.body || {};
+  const email = String(body.email || '').trim();
+  const saleId = String(body.saleId || '').trim();
+  const licenseKey = String(body.licenseKey || '').trim();
+
+  try {
+    const claim = await verifyPurchaseClaim({
+      email,
+      saleId,
+      licenseKey,
+      incrementUses: Boolean(decoded)
+    });
+
+    if (!claim.ok) {
+      return res.status(claim.status || 400).json({ error: claim.error });
+    }
+
+    const product = claim.product;
+    if (product.kind === 'download') {
+      const token = signDownloadToken({
+        saleId: claim.saleId || 'license',
+        productKey: product.key,
+        filename: product.file
+      });
+      return res.json({
+        verified: true,
+        kind: 'download',
+        productKey: product.key,
+        title: product.label,
+        filename: product.file,
+        saleId: claim.saleId || null,
+        expiresInSeconds: 900,
+        downloadUrl: `/api/claim/download?token=${encodeURIComponent(token)}`
+      });
+    }
+
+    if (product.kind === 'license') {
+      if (!decoded) {
+        return res.json({
+          verified: true,
+          kind: 'license',
+          productKey: product.key,
+          tier: product.tier,
+          title: product.label,
+          maxBridges: product.maxBridges,
+          saleId: claim.saleId || null,
+          activated: false,
+          requiresSignIn: true,
+          message: 'Purchase verified! Sign in with Google to bind this license to your account and activate your endpoints.'
+        });
+      }
+
+      const { entitlement, autoPublished } = await activateEntitlementForUser({
+        uid: decoded.uid,
+        plan: product,
+        licenseKey: claim.licenseKey || '',
+        saleId: claim.saleId || ''
+      });
+
+      return res.json({
+        verified: true,
+        kind: 'license',
+        productKey: product.key,
+        tier: product.tier,
+        title: product.label,
+        maxBridges: product.maxBridges,
+        saleId: claim.saleId || null,
+        activated: true,
+        requiresSignIn: false,
+        entitlement,
+        autoPublished
+      });
+    }
+
+    if (product.kind === 'custom_anim') {
+      return res.json({
+        verified: true,
+        kind: 'custom_anim',
+        productKey: product.key,
+        title: product.label,
+        saleId: claim.saleId || null,
+        email: claim.emailLower || '',
+        variants: claim.variants || ''
+      });
+    }
+
+    return res.status(400).json({ error: 'Unsupported product type.' });
+  } catch (err) {
+    if (err && typeof err.status === 'number') {
+      return res.status(err.status).json({ error: err.message });
+    }
+    console.error('Claim verify error:', err);
+    return res.status(502).json({ error: 'Unable to verify order right now. Please retry.' });
+  }
+});
+
+// Signed private_vault ZIP download endpoint
+app.get('/api/claim/download', (req, res) => {
+  const token = String(req.query?.token || '').trim();
+  const checked = verifyDownloadToken(token);
+  if (!checked.valid) {
+    return res.status(403).json({ error: checked.reason || 'Forbidden' });
+  }
+
+  const safeName = path.basename(String(checked.product.file || ''));
+  if (!safeName || safeName !== checked.product.file || safeName.includes('..')) {
+    return res.status(403).json({ error: 'Invalid archive reference.' });
+  }
+
+  const resolvedPath = path.resolve(PRIVATE_VAULT_DIR, safeName);
+  if (!resolvedPath.startsWith(PRIVATE_VAULT_DIR + path.sep)) {
+    return res.status(403).json({ error: 'Forbidden path.' });
+  }
+
+  if (!fs.existsSync(resolvedPath)) {
+    return res.status(404).json({ error: 'Archive not found on server.' });
+  }
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.download(resolvedPath, safeName, (err) => {
+    if (err && !res.headersSent) {
+      res.status(500).json({ error: 'Failed to stream download.' });
+    }
+  });
+});
+
+// Verified Custom STEM Animation Project Brief submission
+app.post('/api/claim/custom-brief', async (req, res) => {
+  const body = req.body || {};
+  const email = String(body.email || '').trim();
+  const saleId = String(body.saleId || '').trim();
+  const licenseKey = String(body.licenseKey || '').trim();
+
+  const topic = String(body.topic || '').trim();
+  const notes = String(body.notes || '').trim();
+  const durationTarget = String(body.durationTarget || '15s-30s').trim().slice(0, 64) || '15s-30s';
+  const aspect = String(body.aspect || '16:9').trim().slice(0, 32) || '16:9';
+
+  if (!topic || topic.length > 300) {
+    return res.status(400).json({ error: 'Topic is required and must be 300 characters or fewer.' });
+  }
+  if (notes.length > 4000) {
+    return res.status(400).json({ error: 'Notes must be 4000 characters or fewer.' });
+  }
+
+  try {
+    const claim = await verifyPurchaseClaim({
+      email,
+      saleId,
+      licenseKey,
+      incrementUses: false
+    });
+
+    if (!claim.ok) {
+      return res.status(claim.status || 402).json({ error: claim.error });
+    }
+    if (claim.product.key !== 'custom_anim') {
+      return res.status(403).json({ error: 'This order is not for a Custom STEM Animation.' });
+    }
+
+    const contactEmail = String(body.contactEmail || claim.emailLower || email || '').trim().toLowerCase();
+    if (!contactEmail || contactEmail.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      return res.status(400).json({ error: 'A valid contact email (<= 160 characters) is required.' });
+    }
+
+    const resolvedSaleId = claim.saleId && isValidDocId(claim.saleId) ? claim.saleId : '';
+    const docId = resolvedSaleId || `lic-${crypto.createHash('sha256').update(String(claim.licenseKey || contactEmail)).digest('hex').slice(0, 24)}`;
+    if (!isValidDocId(docId)) {
+      return res.status(400).json({ error: 'Invalid order identifier.' });
+    }
+
+    const orderRef = adminDb.collection('custom_orders').doc(docId);
+    const existingSnap = await orderRef.get();
+    const now = new Date().toISOString();
+    const createdAt = existingSnap.exists && existingSnap.data()?.createdAt
+      ? String(existingSnap.data().createdAt)
+      : now;
+
+    const orderDoc = {
+      saleId: resolvedSaleId || docId,
+      contactEmail,
+      topic,
+      durationTarget,
+      aspect,
+      notes,
+      status: 'received',
+      createdAt,
+      updatedAt: now
+    };
+    await orderRef.set(orderDoc);
+
+    return res.json({
+      ok: true,
+      orderId: docId,
+      status: 'received',
+      updatedAt: now
+    });
+  } catch (err) {
+    console.error('Custom brief submit error:', err);
+    return res.status(502).json({ error: 'Unable to submit custom brief right now. Please retry.' });
+  }
+});
+
+// Public Showcase & Self-Serve Claim routes
+app.get(['/showcase', '/showcase/'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'showcase.html'));
+});
+
+app.get(['/claim', '/claim/'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'claim.html'));
+});
+
 // Serve index.html for main app and /p/:slug BYOK client portals
 app.get('/p/:slug', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// Never fall through to SPA HTML for private vault, missing demo assets, or unknown API paths
+app.use('/private_vault', (_req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.use('/demos', (_req, res) => {
+  res.status(404).json({ error: 'Demo asset not found' });
+});
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found' });
 });
 
 app.get('*', (_req, res) => {
