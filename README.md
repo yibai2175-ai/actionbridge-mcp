@@ -6,7 +6,7 @@ Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-co
 - **Interactive 60fps STEM Lab & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
 - **Live 1080p Video Showcase (`/showcase`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
 - **Self-Serve Order Claim & License Vault (`/claim`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-- **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md)
+- **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md) · **[Read on Dev.to](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)**
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
 
 ![ActionBridge MCP Demo](docs/actionbridge_demo.gif)
@@ -97,6 +97,13 @@ All 9 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcas
 
 - **Pure-Python Physics & Math Animations:** [`yibai2175-ai/python-stem-physics-animations`](https://github.com/yibai2175-ai/python-stem-physics-animations)
 - **Visual Algorithms & 8×8 2D DCT Python Teasers:** [`yibai2175-ai/visual-algorithms-python`](https://github.com/yibai2175-ai/visual-algorithms-python)
+
+### Published Engineering Deep-Dives (Dev.to [@yibai2175](https://dev.to/yibai2175))
+
+1. [Migrating Retired Custom GPTs and Gemini Gems to OAuth 2.1 Remote MCP Servers and BYOK Portals](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)
+2. [Broadcast-Grade Physics Animations in Pure Python Without TeXLive: Bloom, Computer Modern Equations, and Dark-to-Paper Splits](https://dev.to/yibai2175/broadcast-grade-physics-animations-in-pure-python-without-texlive-bloom-computer-modern-32p7)
+3. [Catching LLM Physics Hallucinations with SymPy Symbolic Residuals and Deterministic LaTeX Linting](https://dev.to/yibai2175/catching-llm-physics-hallucinations-with-sympy-symbolic-residuals-and-deterministic-latex-linting-3oaa)
+4. [JPEG 64-Wave 2D DCT, PRNG Spectral Artifacts, and 180-Degree Shutter Motion Blur from Scratch in NumPy](https://dev.to/yibai2175/jpeg-64-wave-2d-dct-prng-spectral-artifacts-and-180-degree-shutter-motion-blur-from-scratch-in-41om)
 
 ---
 
