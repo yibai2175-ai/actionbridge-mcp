@@ -779,7 +779,7 @@ async function initClaimMode() {
       if (data.kind === 'download') {
         pendingLicenseActivation = false;
         if (resultBadge) resultBadge.textContent = 'Download Ready';
-        if (resultDesc) resultDesc.textContent = 'Your order is verified. Download the complete kit archive below.';
+        if (resultDesc) resultDesc.textContent = `Your order for ${data.title || 'your digital kit'} is verified. Download the complete ZIP archive below (Pack 01–05 & All-Access Bundle supported).`;
         const dlLink = document.getElementById('claim-download-link');
         const dlName = document.getElementById('claim-download-filename');
         if (dlLink) dlLink.href = data.downloadUrl;

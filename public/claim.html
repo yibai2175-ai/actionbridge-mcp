@@ -4,8 +4,25 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Claim Order — Yibai Studio × ActionBridge Labs</title>
-  <meta name="description" content="Verify your Gumroad Sale ID or License Key to download STEM kits, submit custom animation briefs, or activate ActionBridge Pass and Pro licenses." />
+  <meta name="description" content="Verify your Gumroad Sale ID + Checkout Email or License Key to download Pack 01–05 &amp; All-Access Bundle STEM kits, submit 48h custom animation briefs, or activate ActionBridge Pass and Pro licenses." />
   <link rel="stylesheet" href="/index.css" />
+  <style>
+    .nav-links a.active {
+      color: var(--accent-primary);
+      font-weight: 700;
+      position: relative;
+    }
+    .nav-links a.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -6px;
+      height: 2px;
+      background: var(--accent-primary);
+      border-radius: 2px;
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -14,10 +31,11 @@
         <a href="/showcase" class="brand-mark">Yibai Studio × ActionBridge Labs</a>
         <span class="brand-sub">Order Claim Portal</span>
       </div>
-      <nav class="nav-links">
-        <a href="/">Diagnostic Workbench</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Workbench</a>
         <a href="/showcase">Showcase</a>
-        <a href="/claim">Claim Order</a>
+        <a href="/lab">Interactive Lab</a>
+        <a href="/claim" class="active" aria-current="page">Claim Order</a>
       </nav>
       <div class="auth-bar">
         <span id="tier-badge" class="tier-tag">Guest</span>
@@ -34,9 +52,11 @@
     <div class="panel">
       <div class="panel-head">
         <div>
-          <span class="badge badge-pass">Instant Self-Serve Fulfillment</span>
+          <span class="badge badge-pass">Instant Self-Serve Fulfillment · All 9 Products</span>
           <h1 style="margin:8px 0 4px;font-size:26px;">Claim Download, Submit Brief, or Activate License</h1>
-          <p class="section-sub">Enter your <strong>Sale ID + Checkout Email</strong> (from your Gumroad receipt) or your <strong>License Key</strong>.</p>
+          <p class="section-sub">
+            Verify with your <strong>Sale ID + Checkout Email</strong> (from your Gumroad receipt) or your <strong>License Key</strong> to download <strong>Pack 01–05 &amp; All-Access Bundle</strong> ZIP archives, activate <strong>ActionBridge Pass / Pro</strong>, or submit your <strong>48h Custom Animation Brief</strong>.
+          </p>
         </div>
       </div>
 
@@ -68,7 +88,8 @@
 
         <div class="action-row">
           <button id="btn-claim-verify" class="btn btn-primary" type="submit">Verify Order</button>
-          <a href="/showcase" class="btn btn-secondary">Browse Products</a>
+          <a href="/showcase" class="btn btn-secondary">Browse All 9 Products</a>
+          <a href="/lab" class="btn btn-ghost">Try Interactive Lab</a>
         </div>
       </form>
 
@@ -82,13 +103,13 @@
         </div>
         <p id="claim-result-desc" class="section-sub" style="margin-bottom:14px;"></p>
 
-        <!-- Pack 01 / Pack 02 ZIP Download -->
+        <!-- Pack 01–05 & All-Access Bundle ZIP Download -->
         <div id="claim-download-box" class="hidden">
           <div class="action-row">
             <a id="claim-download-link" class="btn btn-primary" href="#" download>Download ZIP Archive</a>
             <span id="claim-download-filename" class="brand-sub"></span>
           </div>
-          <p class="section-sub" style="margin-top:10px;">Signed download links remain valid for 15 minutes. Re-verify anytime if you need a fresh link.</p>
+          <p class="section-sub" style="margin-top:10px;">Signed download links remain valid for 15 minutes across Pack 01–05 and the All-Access Bundle. Re-verify anytime if you need a fresh link.</p>
         </div>
 
         <!-- ActionBridge Pass / Pro License Activation -->
@@ -160,8 +181,10 @@
         <br />Need help with an order? Email <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
       </div>
       <div class="footer-links">
+        <a href="/">Workbench</a>
         <a href="/showcase">Showcase</a>
-        <a href="/">Diagnostic Workbench</a>
+        <a href="/lab">Interactive Lab</a>
+        <a href="/claim">Claim Order</a>
         <a href="https://yibai4.gumroad.com" target="_blank" rel="noopener noreferrer">Storefront</a>
       </div>
     </div>

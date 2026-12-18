@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Lab — Yibai Studio × ActionBridge Labs</title>
+  <meta name="description" content="Real-time 60fps browser physics and visual algorithm sandbox with Dark Cinema / Lecture Paper toggle, 1080p PNG preview export, and a free 8-check Physics LaTeX & Equation Drift Linter." />
+  <link rel="stylesheet" href="/index.css" />
+  <style>
+    .nav-links a.active {
+      color: var(--accent-primary);
+      font-weight: 700;
+      position: relative;
+    }
+
+    .nav-links a.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -6px;
+      height: 2px;
+      background: var(--accent-primary);
+      border-radius: 2px;
+    }
+
+    .lab-hero {
+      background: linear-gradient(160deg, #050814 0%, #0b1428 58%, #0f1c36 100%);
+      color: #f8fafc;
+      padding: 36px 0 28px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .lab-hero .hero-kicker {
+      color: #38bdf8;
+      margin-bottom: 10px;
+    }
+
+    .lab-hero h1 {
+      color: #f8fafc;
+      margin-bottom: 12px;
+    }
+
+    .lab-hero .hero-lead {
+      color: #cbd5e1;
+    }
+
+    .lab-hero .hero-metrics {
+      border-top-color: #1e293b;
+    }
+
+    .lab-hero .metric-val {
+      color: #f8fafc;
+    }
+
+    .lab-hero .metric-lbl {
+      color: #94a3b8;
+    }
+
+    .lab-workspace {
+      background: #060a17;
+      color: #e2e8f0;
+      padding: 28px 0 48px;
+      min-height: 760px;
+    }
+
+    .lab-tabs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .lab-tabs {
+      display: inline-flex;
+      background: #0c1427;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-md);
+      padding: 4px;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .lab-tab {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 9px 16px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .lab-tab:hover {
+      color: #f8fafc;
+    }
+
+    .lab-tab.active {
+      background: #132240;
+      color: #38bdf8;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Dark Editorial Studio Shell */
+    .studio-shell {
+      background: #0a1122;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-md);
+      padding: 18px;
+      box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55);
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .studio-shell.paper-mode {
+      background: #f4efe4;
+      border-color: #d6cfc0;
+      color: #0f172a;
+    }
+
+    .studio-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .model-switcher {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .model-pill {
+      background: #0f1932;
+      color: #cbd5e1;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      padding: 8px 13px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .model-pill:hover {
+      border-color: #38bdf8;
+      color: #f8fafc;
+    }
+
+    .model-pill.active {
+      background: #0c2b4d;
+      border-color: #38bdf8;
+      color: #7dd3fc;
+    }
+
+    .studio-shell.paper-mode .model-pill {
+      background: #ffffff;
+      color: #334155;
+      border-color: #cbd5e1;
+    }
+
+    .studio-shell.paper-mode .model-pill.active {
+      background: #0f4c81;
+      border-color: #0f4c81;
+      color: #ffffff;
+    }
+
+    .studio-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .theme-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #101d36;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: var(--radius-sm);
+      padding: 8px 13px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .theme-toggle-btn:hover {
+      border-color: #f59e0b;
+    }
+
+    .studio-shell.paper-mode .theme-toggle-btn {
+      background: #0f172a;
+      color: #faf7f0;
+      border-color: #0f172a;
+    }
+
+    .canvas-stage-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: #050814;
+    }
+
+    .studio-shell.paper-mode .canvas-stage-wrap {
+      border-color: #cbbfa9;
+      background: #faf7f0;
+    }
+
+    #lab-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .controls-deck {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    @media (max-width: 920px) {
+      .controls-deck {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dark-card {
+      background: #0e172d;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-md);
+      padding: 18px;
+      color: #e2e8f0;
+    }
+
+    .studio-shell.paper-mode .dark-card {
+      background: #ffffff;
+      border-color: #d6cfc0;
+      color: #0f172a;
+    }
+
+    .dark-card h2,
+    .dark-card h3 {
+      margin: 0 0 6px;
+      color: inherit;
+    }
+
+    .dark-muted {
+      color: #94a3b8;
+      font-size: 13.5px;
+      margin: 0;
+    }
+
+    .studio-shell.paper-mode .dark-muted {
+      color: #475569;
+    }
+
+    .slider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .slider-item {
+      background: rgba(5, 8, 20, 0.45);
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      padding: 11px 12px;
+    }
+
+    .studio-shell.paper-mode .slider-item {
+      background: #f9f7f2;
+      border-color: #ded7c8;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .slider-val {
+      font-family: 'JetBrains Mono', monospace;
+      color: #38bdf8;
+      font-size: 12.5px;
+    }
+
+    .studio-shell.paper-mode .slider-val {
+      color: #0f4c81;
+    }
+
+    .slider-item input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .studio-shell.paper-mode .slider-item input[type="range"] {
+      accent-color: #0f4c81;
+    }
+
+    .slider-select {
+      width: 100%;
+      background: #091022;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 5px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+
+    .studio-shell.paper-mode .slider-select {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+
+    .telemetry-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0 14px;
+    }
+
+    @media (max-width: 560px) {
+      .telemetry-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .telemetry-box {
+      background: rgba(5, 8, 20, 0.45);
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+    }
+
+    .studio-shell.paper-mode .telemetry-box {
+      background: #f9f7f2;
+      border-color: #ded7c8;
+    }
+
+    .telemetry-lbl {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #94a3b8;
+    }
+
+    .studio-shell.paper-mode .telemetry-lbl {
+      color: #64748b;
+    }
+
+    .telemetry-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: #34d399;
+    }
+
+    .studio-shell.paper-mode .telemetry-val {
+      color: #0b6343;
+    }
+
+    /* Dark Editorial LaTeX Linter */
+    .linter-panel {
+      background: #0a1122;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-md);
+      padding: 22px;
+      box-shadow: 0 14px 36px rgba(2, 6, 23, 0.45);
+    }
+
+    .linter-panel .field label {
+      color: #cbd5e1;
+    }
+
+    .linter-panel .field input,
+    .linter-panel .field textarea {
+      background: #060b18;
+      border-color: #27344d;
+      color: #f8fafc;
+    }
+
+    .linter-panel .field input:focus,
+    .linter-panel .field textarea:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+      background: #070d1d;
+    }
+
+    .linter-panel .score-banner {
+      background: #060b18;
+      border-color: #1e293b;
+    }
+
+    .linter-panel .score-meta {
+      color: #cbd5e1;
+    }
+
+    .linter-panel .tool-chip {
+      background: #0f1a33;
+      border-color: #263552;
+      color: #7dd3fc;
+    }
+
+    .linter-panel .check-item {
+      background: #0d162c;
+      border-color: #1e293b;
+    }
+
+    .linter-panel .check-title {
+      color: #f8fafc;
+    }
+
+    .linter-panel .check-detail {
+      color: #cbd5e1;
+    }
+
+    .linter-panel .check-fix {
+      color: #38bdf8;
+    }
+
+    .funnel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      margin-top: 24px;
+    }
+
+    .funnel-card {
+      background: #0d162c;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .funnel-card.highlighted {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .funnel-card h3 {
+      margin: 6px 0 4px;
+      font-size: 18px;
+      color: #f8fafc;
+    }
+
+    .funnel-card .price-amt {
+      color: #f8fafc;
+      font-size: 28px;
+      margin: 4px 0;
+    }
+
+    .funnel-card .price-amt span {
+      color: #94a3b8;
+    }
+
+    .funnel-card .feature-list {
+      color: #cbd5e1;
+      margin: 10px 0 4px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <a href="/showcase" class="brand-mark">Yibai Studio × ActionBridge Labs</a>
+        <span class="brand-sub">Interactive Lab · SymPy · Sci-Viz</span>
+      </div>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Workbench</a>
+        <a href="/showcase">Showcase</a>
+        <a href="/lab" class="active" aria-current="page">Interactive Lab</a>
+        <a href="/claim">Claim Order</a>
+      </nav>
+      <div class="auth-bar">
+        <a href="/showcase#stem-offers" class="btn btn-primary btn-sm">Browse STEM Kits</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero lab-hero">
+      <div class="container">
+        <p class="hero-kicker">Yibai Studio · Live Physics Sandbox &amp; Equation Audit Workbench</p>
+        <h1>Interactive 60fps STEM Simulations &amp; 30s Physics LaTeX Drift Linter</h1>
+        <p class="hero-lead">
+          Manipulate wave boundaries, circulation lift, shifted extrema, and 64-wave cosine reconstruction directly in your browser—toggle Dark Cinema or Lecture Paper palettes, export a 1080p PNG frame, or run an 8-check academic audit on your LaTeX equations.
+        </p>
+        <div class="hero-metrics">
+          <div class="metric-item">
+            <span class="metric-val">60fps Live Canvas</span>
+            <span class="metric-lbl">4 interactive mathematical &amp; physics models</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">Dark ↔ Paper Toggle</span>
+            <span class="metric-lbl">1-click 1920×1080 PNG export included</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">8-Check LaTeX Audit</span>
+            <span class="metric-lbl">Delimiters, vectors, units &amp; PRB column width</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab-workspace">
+      <div class="container">
+        <div class="lab-tabs-bar">
+          <div class="lab-tabs" role="tablist" aria-label="Interactive Lab Tools">
+            <button id="tab-btn-sandbox" class="lab-tab active" type="button" role="tab" aria-selected="true" data-tab="sandbox">
+              01 · 60fps Physics &amp; Algorithm Sandbox
+            </button>
+            <button id="tab-btn-linter" class="lab-tab" type="button" role="tab" aria-selected="false" data-tab="linter">
+              02 · Free 30s Physics LaTeX &amp; Equation Drift Linter
+            </button>
+          </div>
+          <div class="action-row">
+            <a href="/showcase" class="btn btn-secondary btn-sm">Watch 1080p Video Reels</a>
+            <a href="/claim" class="btn btn-accent btn-sm">Claim Order / Custom Brief</a>
+          </div>
+        </div>
+
+        <!-- PANEL 1: 60fps HTML5 Canvas Physics & Algorithm Sandbox -->
+        <section id="panel-sandbox" role="tabpanel" aria-labelledby="tab-btn-sandbox">
+          <div id="studio-shell" class="studio-shell">
+            <div class="studio-toolbar">
+              <div class="model-switcher" role="group" aria-label="Simulation models">
+                <button class="model-pill active" type="button" data-model="photonic">1. Photonic Time-Reflection</button>
+                <button class="model-pill" type="button" data-model="joukowsky">2. Joukowsky Airfoil Lift</button>
+                <button class="model-pill" type="button" data-model="calculus">3. Shifted Extrema &amp; Conic</button>
+                <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
+              </div>
+              <div class="studio-actions">
+                <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">
+                  Theme: Dark Cinema ↔ Lecture Paper
+                </button>
+                <button id="btn-download-png" class="btn btn-accent btn-sm" type="button">
+                  Download Free 1080p Preview PNG
+                </button>
+              </div>
+            </div>
+
+            <div class="canvas-stage-wrap">
+              <canvas id="lab-canvas" width="1920" height="1080" aria-label="Interactive physics and algorithm visualization canvas"></canvas>
+            </div>
+
+            <div class="controls-deck">
+              <div class="dark-card">
+                <div class="panel-head" style="margin-bottom:4px;">
+                  <h2 id="model-title" class="panel-title">Photonic Time-Reflection Boundary</h2>
+                  <div class="action-row">
+                    <button id="btn-sim-action" class="btn btn-primary btn-sm" type="button">Trigger Jump at t = t₀</button>
+                    <button id="btn-sim-play" class="btn btn-secondary btn-sm" type="button">Pause</button>
+                    <button id="btn-sim-reset" class="btn btn-secondary btn-sm" type="button">Reset</button>
+                  </div>
+                </div>
+                <p id="model-desc" class="dark-muted">
+                  Instantaneous refractive index jump n₁ → n₂ conserves spatial wavevector k while splitting the pulse into forward refracted (+v₂) and time-reversed echo (−v₂) modes.
+                </p>
+                <div id="controls-sliders" class="slider-grid"></div>
+              </div>
+
+              <div class="dark-card">
+                <div class="panel-head" style="margin-bottom:4px;">
+                  <h3 class="panel-title">Live Analytical Invariants</h3>
+                  <span class="badge badge-pass">Exact Formula Mode</span>
+                </div>
+                <p class="dark-muted">Computed continuously at 60fps from exact governing laws.</p>
+                <div id="telemetry-list" class="telemetry-list"></div>
+                <div class="action-row">
+                  <a id="sandbox-offer-cta" class="btn btn-primary btn-sm" data-offer="pack01" href="https://yibai4.gumroad.com/l/zndgil" target="_blank" rel="noopener noreferrer">
+                    Get Pack 01 Scripts ($19 w/ EARLY19)
+                  </a>
+                  <button id="btn-jump-linter" class="btn btn-secondary btn-sm" type="button">
+                    Audit LaTeX Equations →
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 2: Free 30s Physics LaTeX & Equation Drift Linter -->
+        <section id="panel-linter" class="hidden" role="tabpanel" aria-labelledby="tab-btn-linter">
+          <div id="linter-alert" class="alert hidden" role="alert"></div>
+
+          <div class="workbench">
+            <div class="linter-panel">
+              <div class="panel-head">
+                <h2 class="panel-title" style="color:#f8fafc;">1. Paste Physics LaTeX Manuscript</h2>
+                <div class="preset-row">
+                  <button id="btn-load-sample" class="btn btn-secondary btn-sm" type="button">
+                    Load Topological Hamiltonian Sample
+                  </button>
+                  <button id="btn-load-clean-sample" class="btn btn-secondary btn-sm" type="button">
+                    Clean APS Sample
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="latex-title">Manuscript / Section Title</label>
+                <input id="latex-title" type="text" maxlength="120" value="SSH & Haldane Topological Hamiltonian Draft" />
+              </div>
+
+              <div class="field">
+                <label for="latex-input">LaTeX Source (Equations, Prose &amp; Symbols)</label>
+                <textarea id="latex-input" class="mono" rows="15" placeholder="Paste your LaTeX equations or click 'Load Topological Hamiltonian Sample'..."></textarea>
+              </div>
+
+              <div class="action-row">
+                <button id="btn-run-latex-audit" class="btn btn-primary" type="button">Run 8-Check Equation Audit</button>
+                <button id="btn-clear-latex" class="btn btn-secondary" type="button">Clear</button>
+              </div>
+            </div>
+
+            <div class="linter-panel">
+              <div class="panel-head">
+                <h2 class="panel-title" style="color:#f8fafc;">2. 8-Check Referee Audit Report</h2>
+                <span id="audit-engine-badge" class="badge badge-info">Ready</span>
+              </div>
+
+              <div id="latex-empty">
+                <p class="dark-muted" style="margin-bottom:14px;">
+                  Click <strong>Load Topological Hamiltonian Sample</strong> or paste your own paper draft on the left, then click <strong>Run 8-Check Equation Audit</strong>.
+                </p>
+                <div class="check-list">
+                  <div class="check-item">
+                    <div class="check-top"><span class="badge badge-info">8 Checks</span><span class="check-title">What this deterministic referee linter catches</span></div>
+                    <p class="check-detail">1. Balanced math delimiters &amp; environments · 2. Drifting symbols &amp; subscripts · 3. Vector notation mixing (\vec vs \mathbf) · 4. Italic dx/dt vs \mathrm{d}x · 5. Unclosed \left/\right &amp; [A, B] commutators · 6. Missing \label{eq:...} · 7. Two-column PRB overflow risk (&gt;75 tokens) · 8. Dropped \hbar, k_B, c &amp; unit mismatches.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div id="latex-results" class="hidden">
+                <div class="score-banner">
+                  <div>
+                    <div class="telemetry-lbl">Manuscript Notation Readiness</div>
+                    <div id="latex-score" class="score-num" style="color:#f8fafc;">-- / 100</div>
+                  </div>
+                  <div id="latex-summary-meta" class="score-meta">0 equations · 0 symbols</div>
+                </div>
+
+                <div id="latex-symbols-strip" class="tools-strip"></div>
+                <div id="latex-checks-list" class="check-list"></div>
+
+                <div id="latex-recommended-banner" class="dark-card" style="margin-top:14px;border-color:#38bdf8;">
+                  <div class="panel-head" style="margin-bottom:6px;">
+                    <strong id="rec-pack-title" style="color:#7dd3fc;">Recommended Next Step</strong>
+                    <span id="rec-pack-price" class="promo-pill">$24</span>
+                  </div>
+                  <p id="rec-pack-reason" class="dark-muted" style="margin-bottom:12px;"></p>
+                  <div class="action-row">
+                    <a id="rec-pack-cta" class="btn btn-primary btn-sm" data-offer="pack02" href="https://yibai4.gumroad.com/l/lekie" target="_blank" rel="noopener noreferrer">
+                      Get Pack 02 SymPy Referee Suite ($24)
+                    </a>
+                    <a class="btn btn-accent btn-sm" data-offer="bundle_all" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">
+                      All-Access Creator Bundle ($45 w/ BUNDLE45)
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Unified Creator & Researcher Funnel Strip -->
+        <section class="funnel-grid" aria-label="Recommended research and creator packs">
+          <article class="funnel-card highlighted">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-info">Pack 02 · Symbolic Verification</span>
+                <span class="promo-pill">SymPy Referee</span>
+              </div>
+              <h3>AI Physics Referee Cross-Audit &amp; SymPy Suite</h3>
+              <div class="price-amt">$24 <span>one-time download</span></div>
+              <p class="dark-muted">Go beyond syntax checks—catch factor-of-2 slips, Berry curvature gauge errors, and winding-number bugs before peer review.</p>
+              <ul class="feature-list">
+                <li>SSH 1D &amp; Haldane 2D Chern Symbolic Audit Scripts</li>
+                <li>Automated LaTeX Cross-Ref &amp; Symbol Drift Linter</li>
+                <li>Multi-Model Referee Cross-Audit SOP &amp; Figures</li>
+              </ul>
+            </div>
+            <a class="btn btn-primary" data-offer="pack02" href="https://yibai4.gumroad.com/l/lekie" target="_blank" rel="noopener noreferrer">
+              Get Pack 02 SymPy Referee Suite ($24)
+            </a>
+          </article>
+
+          <article class="funnel-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-pass">Complete Studio Value</span>
+                <span class="promo-pill">Code: BUNDLE45</span>
+              </div>
+              <h3>All-Access Creator Mega-Bundle (Packs 01–05)</h3>
+              <div class="price-amt">$45 <span>w/ BUNDLE45 (reg. $59)</span></div>
+              <p class="dark-muted">Unlock every pure-Python STEM animation source kit, SymPy physics verification suite, visual algorithm scripts, LaTeX modules, and 72-anim lecture decks.</p>
+              <ul class="feature-list">
+                <li>All 5 Pure-Python Visual Kits + Dual Dark/Paper Palettes</li>
+                <li>Full SymPy Referee Audit Suite &amp; Curriculum Workbooks</li>
+                <li>Commercial Creator &amp; Classroom License Included</li>
+              </ul>
+            </div>
+            <a class="btn btn-accent" data-offer="bundle_all" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">
+              Get All-Access Bundle ($45 w/ BUNDLE45)
+            </a>
+          </article>
+
+          <article class="funnel-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-warning">48h Bespoke Service</span>
+                <span class="promo-pill">Equation-Verified</span>
+              </div>
+              <h3>Custom 1080p Physics / Math Animation</h3>
+              <div class="price-amt">$79 <span>Starter</span> · $149 <span>Lecture</span></div>
+              <p class="dark-muted">Send your manuscript equations or lecture script and get broadcast-ready 16:9 + 9:16 animation cuts verified symbolically.</p>
+              <ul class="feature-list">
+                <li>15s Concept Clip ($79) or 30–45s Lecture Cut ($149)</li>
+                <li>Dark Cinema &amp; Lecture Paper styling</li>
+                <li>Fast brief intake right after checkout via <a href="/claim" style="color:#7dd3fc;">/claim</a></li>
+              </ul>
+            </div>
+            <a class="btn btn-secondary" data-offer="custom_anim" href="https://yibai4.gumroad.com/l/kodakm" target="_blank" rel="noopener noreferrer">
+              Order 48h Custom Animation ($79 / $149)
+            </a>
+          </article>
+        </section>
+
+        <section class="funnel-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:18px;" aria-label="Individual STEM visual and curriculum kits">
+          <article class="funnel-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-pass">Pack 01 · Sci-Viz</span>
+                <span class="promo-pill">Code: EARLY19</span>
+              </div>
+              <h3>STEM Visual Explainer Kit v1.0</h3>
+              <div class="price-amt">$19 <span>w/ EARLY19 (reg. $29)</span></div>
+              <p class="dark-muted">5 pure-Python 16:9 + 9:16 animation scenes covering photonic time-reflection, Brillouin dispersion &amp; quantum ensembles.</p>
+            </div>
+            <a class="btn btn-primary btn-sm" data-offer="pack01" href="https://yibai4.gumroad.com/l/zndgil" target="_blank" rel="noopener noreferrer">
+              Get Pack 01 ($19 w/ EARLY19)
+            </a>
+          </article>
+
+          <article class="funnel-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-info">Pack 03 · CS &amp; Quantum</span>
+                <span class="promo-pill">Code: ALGO14</span>
+              </div>
+              <h3>Visual Algorithms &amp; Quantum Suite</h3>
+              <div class="price-amt">$14 <span>w/ ALGO14 (reg. $19)</span></div>
+              <p class="dark-muted">5 standalone Python animations: 8×8 JPEG DCT, RANDU vs. Xoshiro256** FFT, 180° shutter blur, Bloch phasors &amp; parallax rig.</p>
+            </div>
+            <a class="btn btn-primary btn-sm" data-offer="pack03" href="https://yibai4.gumroad.com/l/nvhfdx" target="_blank" rel="noopener noreferrer">
+              Get Pack 03 ($14 w/ ALGO14)
+            </a>
+          </article>
+
+          <article class="funnel-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-info">Pack 04 · AP/IB/Olympiad</span>
+                <span class="promo-pill">Code: CALC14</span>
+              </div>
+              <h3>AP/IB/Olympiad LaTeX + Python Kit</h3>
+              <div class="price-amt">$14 <span>w/ CALC14 (reg. $19)</span></div>
+              <p class="dark-muted">4 complete LaTeX + PDF + Python modules covering shifted extrema, conic focal optics, coupled friction &amp; Apollonius loci.</p>
+            </div>
+            <a class="btn btn-primary btn-sm" data-offer="pack04" href="https://yibai4.gumroad.com/l/evgdqu" target="_blank" rel="noopener noreferrer">
+              Get Pack 04 ($14 w/ CALC14)
+            </a>
+          </article>
+
+          <article class="funnel-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:4px;">
+                <span class="badge badge-pass">Pack 05 · 72-Anim PPTX</span>
+                <span class="promo-pill">Code: DECK9</span>
+              </div>
+              <h3>British-Editorial &amp; Neon PPTX Decks</h3>
+              <div class="price-amt">$9 <span>w/ DECK9 (reg. $15)</span></div>
+              <p class="dark-muted">Dual Ivory &amp; Obsidian 8-slide motion decks with 90 native animations per deck, Morph transitions, editable charts &amp; tables.</p>
+            </div>
+            <a class="btn btn-primary btn-sm" data-offer="pack05" href="https://yibai4.gumroad.com/l/gngmvv" target="_blank" rel="noopener noreferrer">
+              Get Pack 05 ($9 w/ DECK9)
+            </a>
+          </article>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Yibai Studio × ActionBridge Labs</strong> · Interactive Physics Lab, Symbolic Verification &amp; Developer Migration Tooling.
+        <br />Support &amp; Custom Inquiries: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
+      </div>
+      <div class="footer-links">
+        <a href="/">Workbench</a>
+        <a href="/showcase">Showcase</a>
+        <a href="/lab">Interactive Lab</a>
+        <a href="/claim">Claim Order</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/lab.js"></script>
+</body>
+</html>

@@ -6,6 +6,23 @@
   <title>ActionBridge MCP — Migrate Custom GPT Actions &amp; Gemini Gems to OAuth 2.1 MCP</title>
   <meta name="description" content="Convert retired Custom GPT OpenAPI Actions and personal Gemini Gems into OAuth 2.1 Remote MCP Servers, portable SKILL.md bundles, and standalone BYOK client portals." />
   <link rel="stylesheet" href="/index.css" />
+  <style>
+    .nav-links a.active {
+      color: var(--accent-primary);
+      font-weight: 700;
+      position: relative;
+    }
+    .nav-links a.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -6px;
+      height: 2px;
+      background: var(--accent-primary);
+      border-radius: 2px;
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -14,12 +31,10 @@
         <a href="/" class="brand-mark">ActionBridge Labs</a>
         <span class="brand-sub">/mcp + SKILL.md + BYOK</span>
       </div>
-      <nav class="nav-links" id="main-nav">
-        <a href="#workbench">Diagnostic</a>
-        <a href="#my-bridges">My Bridges</a>
-        <a href="#pricing">Pricing</a>
-        <a href="#cli">CLI</a>
+      <nav class="nav-links" id="main-nav" aria-label="Main navigation">
+        <a href="/" class="active" aria-current="page">Workbench</a>
         <a href="/showcase">Showcase</a>
+        <a href="/lab">Interactive Lab</a>
         <a href="/claim">Claim Order</a>
       </nav>
       <div class="auth-bar">
@@ -338,6 +353,9 @@
         <br />Support &amp; Billing: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
       </div>
       <div class="footer-links">
+        <a href="/showcase">Showcase</a>
+        <a href="/lab">Interactive Lab</a>
+        <a href="/claim">Claim Order</a>
         <a href="#" data-legal="terms">Terms of Service</a>
         <a href="#" data-legal="privacy">Privacy Policy (Zero-Key-Storage)</a>
         <a href="#" data-legal="refund">Refund Policy</a>

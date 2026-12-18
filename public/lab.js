@@ -1,0 +1,2774 @@
+// Yibai Studio x ActionBridge Labs — Interactive Physics Sandbox & 8-Check LaTeX Drift Linter
+
+const THEMES = {
+  dark: {
+    name: 'Dark Cinema',
+    isDark: true,
+    bg: '#050814',
+    bgGlow: '#0c1834',
+    grid: 'rgba(30, 58, 108, 0.28)',
+    hud: '#080e1f',
+    card: '#0a1124',
+    cardWell: '#070d1f',
+    border: '#1e293b',
+    cyan: '#38bdf8',
+    cyanSoft: '#7dd3fc',
+    amber: '#f59e0b',
+    amberSoft: '#fbbf24',
+    emerald: '#34d399',
+    rose: '#f43f5e',
+    text: '#f8fafc',
+    muted: '#94a3b8',
+    axis: '#475569'
+  },
+  paper: {
+    name: 'Lecture Paper',
+    isDark: false,
+    bg: '#faf7f0',
+    bgGlow: '#f0ebe0',
+    grid: 'rgba(148, 163, 184, 0.24)',
+    hud: '#f3efe5',
+    card: '#ffffff',
+    cardWell: '#f8f6ef',
+    border: '#d6d0c2',
+    cyan: '#0f4c81',
+    cyanSoft: '#1d6fa5',
+    amber: '#b45309',
+    amberSoft: '#d97706',
+    emerald: '#0b6343',
+    rose: '#b91c1c',
+    text: '#0f172a',
+    muted: '#475569',
+    axis: '#64748b'
+  }
+};
+
+const SAMPLE_TOPOLOGICAL_LATEX = String.raw`\documentclass[aps,prb,twocolumn]{revtex4-2}
+\begin{document}
+\title{Chiral Symmetry Breaking & Topological Crossover in Driven Tight-Binding Chains}
+
+We analyze a 1D tight-binding Bloch Hamiltonian $H(\mathbf{k})$ with intracellular hopping $v$, intercell coupling $w$, and Peierls phase $\phi$ at temperature $T$. In the chiral limit, the bulk energy $E_{\mathrm{tot}}$ satisfies:
+\begin{equation}
+  \sigma_z H(\vec{k}) \sigma_z = -H(\mathbf{k}) + E_{tot} \cos\varphi
+\end{equation}
+
+To evaluate the Berry-Zak winding phase across the Brillouin zone and non-equilibrium thermal propagator, we integrate:
+\begin{align}
+  \nu &= \frac{1}{2\pi i} \int_{0}^{2\pi} \left( \frac{d h(k)}{dk} dk + [H, \sigma_z \right. \\
+  Z &= e^{-E/T} + i\partial_t \psi + \sum_{n=1}^{N} \frac{a_n b_n c_n d_n + e_n f_n g_n h_n + p_n q_n r_n s_n + u_n v_n w_n x_n + y_n z_n \alpha_n \beta_n + \gamma_n \delta_n \epsilon_n \zeta_n + \eta_n \theta_n \kappa_n \lambda_n + \mu_n \nu_n \xi_n \rho_n}{1 + \lambda_n^2}
+\end{align}
+
+Compare against Eq.~\eqref{eq:ssh_chiral} using natural scales $\hbar\omega = 12 meV$. Unclosed inline energy check: $E_{\mathrm{gap}} = 2|v - w|
+\end{document}`;
+
+const SAMPLE_CLEAN_LATEX = String.raw`\documentclass[aps,prb,twocolumn]{revtex4-2}
+\begin{document}
+We study a 1D Su-Schrieffer-Heeger chain with hopping amplitudes $v$ and $w$, wavevector $\mathbf{k}$, off-diagonal block $h(k) = v + w e^{-\mathrm{i}k}$, and reduced Planck constant $\hbar$.
+The chiral symmetry of the Hamiltonian $H(\mathbf{k})$ follows
+\begin{equation}
+  \sigma_z H(\mathbf{k}) \sigma_z = -H(\mathbf{k}), \label{eq:ssh_chiral}
+\end{equation}
+while the topological winding invariant is computed via
+\begin{equation}
+  \nu = \frac{1}{2\pi \mathrm{i}} \int_{0}^{2\pi} \left[ h^{-1}(k) \frac{\mathrm{d} h(k)}{\mathrm{d} k} \right] \,\mathrm{d}k. \label{eq:winding}
+\end{equation}
+Equations~\eqref{eq:ssh_chiral} and~\eqref{eq:winding} yield gap $E_{\mathrm{gap}} = 2|v - w|$ and evolution $\mathrm{i}\hbar \partial_t \psi = H\psi$.
+\end{document}`;
+
+const OFFER_CATALOG = {
+  pack01: {
+    url: 'https://yibai4.gumroad.com/l/zndgil',
+    cta: 'Get Pack 01 Scripts ($19 w/ EARLY19)'
+  },
+  pack02: {
+    url: 'https://yibai4.gumroad.com/l/lekie',
+    cta: 'Get Pack 02 SymPy Referee Suite ($24)'
+  },
+  pack03: {
+    url: 'https://yibai4.gumroad.com/l/nvhfdx',
+    cta: 'Get Pack 03 Visual Algorithms ($14 w/ ALGO14)'
+  },
+  pack04: {
+    url: 'https://yibai4.gumroad.com/l/evgdqu',
+    cta: 'Get Pack 04 Calculus & Conics Kit ($14 w/ CALC14)'
+  },
+  pack05: {
+    url: 'https://yibai4.gumroad.com/l/gngmvv',
+    cta: 'Get Pack 05 72-Anim PPTX Decks ($9 w/ DECK9)'
+  },
+  bundle_all: {
+    url: 'https://yibai4.gumroad.com/l/hrtmnw',
+    cta: 'Get All-Access Bundle ($45 w/ BUNDLE45)'
+  },
+  custom_anim: {
+    url: 'https://yibai4.gumroad.com/l/kodakm',
+    cta: 'Order 48h Custom Animation ($79 / $149)'
+  }
+};
+
+const MODEL_META = {
+  photonic: {
+    title: 'Photonic Time-Reflection Boundary',
+    tag: '01 · PHOTONIC METAMATERIALS',
+    desc: 'Instantaneous refractive index jump n₁ → n₂ conserves spatial wavevector k while splitting the pulse into forward refracted (+v₂) and time-reversed echo (−v₂) modes.',
+    actionLabel: 'Trigger Jump at t = t₀',
+    offerKey: 'pack01'
+  },
+  joukowsky: {
+    title: 'Joukowsky Airfoil Vortex Lift',
+    tag: '02 · AERODYNAMIC CONFORMAL FLOW',
+    desc: 'Conformal circle-to-airfoil mapping z = ζ + a²/ζ with real-time particle streamlines, circulation Γ, and Kutta trailing-edge smoothness.',
+    actionLabel: 'Snap Γ to Kutta Condition',
+    offerKey: 'pack01'
+  },
+  calculus: {
+    title: 'Calculus Shifted Extrema & Conic Chord',
+    tag: '03 · ANALYTIC SYMMETRY & CONIC OPTICS',
+    desc: 'Twin geometric proof: asymmetric convex folding proving x₁ + x₂ > 2x₀ paired with live conic focal chord harmonic invariance 1/|AF| + 1/|BF| = 2/(ep).',
+    actionLabel: 'Sweep Tangent & Chord',
+    offerKey: 'pack04'
+  },
+  dct: {
+    title: '8×8 2D Cosine Basis (JPEG Wave Explorer)',
+    tag: '04 · ORTHONORMAL DCT-II DECOMPOSITION',
+    desc: 'Zig-zag accumulation of K = 1..64 orthonormal 2D cosine basis waves reconstructing target signals with live spectral energy and PSNR telemetry.',
+    actionLabel: 'Replay K = 1 → 64 Sweep',
+    offerKey: 'pack03'
+  }
+};
+
+const state = {
+  activeTab: 'sandbox',
+  activeModel: 'photonic',
+  themeKey: 'dark',
+  playing: true,
+  lastTs: 0,
+  elapsed: 0,
+  photonic: {
+    n2Ratio: 2.0,
+    k0: 4.6,
+    simTime: 2.4,
+    tJump: 4.0,
+    tMax: 9.0
+  },
+  joukowsky: {
+    alphaDeg: 10.0,
+    gamma: 4.15,
+    particleCount: 140,
+    particles: [],
+    bgCanvas: null,
+    bgCacheKey: ''
+  },
+  calculus: {
+    x0: 0.5,
+    ecc: 0.72,
+    tangentT: 1.1,
+    sweeping: false
+  },
+  dct: {
+    kWaves: 14,
+    pattern: 'interferogram',
+    sweepAccum: 0,
+    cacheKey: '',
+    cache: null,
+    tileCanvasesDark: null,
+    tileCanvasesPaper: null
+  }
+};
+
+const canvas = document.getElementById('lab-canvas');
+const ctx = canvas.getContext('2d');
+
+// ---------------------------------------------------------------------------
+// Canvas Drawing Helpers
+// ---------------------------------------------------------------------------
+function drawRoundRectPath(c, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.arcTo(x + w, y, x + w, y + rad, rad);
+  c.lineTo(x + w, y + h - rad);
+  c.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+  c.lineTo(x + rad, y + h);
+  c.arcTo(x, y + h, x, y + h - rad, rad);
+  c.lineTo(x, y + rad);
+  c.arcTo(x, y, x + rad, y, rad);
+  c.closePath();
+}
+
+function drawGlowPath(c, points, color, lineWidth, isDark, dashed = false) {
+  if (!points || points.length < 2) return;
+  c.save();
+  if (dashed) c.setLineDash([10, 7]);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+
+  const trace = () => {
+    c.beginPath();
+    c.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i += 1) {
+      c.lineTo(points[i][0], points[i][1]);
+    }
+  };
+
+  if (isDark && !dashed) {
+    c.save();
+    c.strokeStyle = color;
+    c.globalAlpha = 0.22;
+    c.lineWidth = lineWidth * 3.4;
+    c.shadowColor = color;
+    c.shadowBlur = 18;
+    trace();
+    c.stroke();
+    c.restore();
+  }
+
+  c.strokeStyle = color;
+  c.lineWidth = lineWidth;
+  trace();
+  c.stroke();
+  c.restore();
+}
+
+function drawGlowDot(c, x, y, r, color, isDark) {
+  c.save();
+  if (isDark) {
+    c.shadowColor = color;
+    c.shadowBlur = 18;
+    c.fillStyle = color;
+    c.globalAlpha = 0.35;
+    c.beginPath();
+    c.arc(x, y, r * 2.1, 0, Math.PI * 2);
+    c.fill();
+    c.globalAlpha = 1;
+  }
+  c.fillStyle = color;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = isDark ? '#ffffff' : '#ffffff';
+  c.lineWidth = 2;
+  c.stroke();
+  c.restore();
+}
+
+function drawStudioChrome(c, theme, tag, rightBadge, footerEq) {
+  const W = 1920;
+  const H = 1080;
+
+  // Background gradient
+  const grad = c.createRadialGradient(W * 0.45, H * 0.45, 80, W * 0.5, H * 0.5, 1180);
+  grad.addColorStop(0, theme.bgGlow);
+  grad.addColorStop(1, theme.bg);
+  c.fillStyle = grad;
+  c.fillRect(0, 0, W, H);
+
+  // Subtle background grid
+  c.save();
+  c.strokeStyle = theme.grid;
+  c.lineWidth = 1;
+  for (let x = 0; x <= W; x += 64) {
+    c.beginPath();
+    c.moveTo(x, 76);
+    c.lineTo(x, H - 52);
+    c.stroke();
+  }
+  for (let y = 76; y <= H - 52; y += 64) {
+    c.beginPath();
+    c.moveTo(0, y);
+    c.lineTo(W, y);
+    c.stroke();
+  }
+  c.restore();
+
+  // Top HUD Bar
+  c.fillStyle = theme.hud;
+  c.fillRect(0, 0, W, 76);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(0, 76);
+  c.lineTo(W, 76);
+  c.stroke();
+
+  // Brand dot + title
+  drawGlowDot(c, 58, 38, 7, theme.cyan, theme.isDark);
+  c.fillStyle = theme.text;
+  c.font = '700 26px Inter, -apple-system, sans-serif';
+  c.textBaseline = 'middle';
+  c.fillText('Yibai Studio', 80, 39);
+
+  // Tag pill
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const tagW = c.measureText(tag).width + 32;
+  drawRoundRectPath(c, 260, 20, tagW, 36, 18);
+  c.fillStyle = theme.isDark ? 'rgba(56, 189, 248, 0.1)' : 'rgba(15, 76, 129, 0.09)';
+  c.fill();
+  c.strokeStyle = theme.isDark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(15, 76, 129, 0.35)';
+  c.lineWidth = 1.2;
+  c.stroke();
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(tag, 276, 39);
+
+  // Right Invariant Pill + Theme indicator
+  const themeTag = theme.isDark ? 'DARK CINEMA' : 'LECTURE PAPER';
+  const badgeText = `${rightBadge}  ·  ${themeTag}`;
+  const badgeW = c.measureText(badgeText).width + 44;
+  const bx = W - 44 - badgeW;
+  drawRoundRectPath(c, bx, 20, badgeW, 36, 18);
+  c.fillStyle = theme.isDark ? 'rgba(52, 211, 153, 0.12)' : 'rgba(11, 99, 67, 0.1)';
+  c.fill();
+  c.strokeStyle = theme.emerald;
+  c.lineWidth = 1.2;
+  c.stroke();
+  drawGlowDot(c, bx + 18, 38, 5, theme.emerald, theme.isDark);
+  c.fillStyle = theme.emerald;
+  c.fillText(badgeText, bx + 32, 39);
+
+  // Bottom Footer Bar
+  c.fillStyle = theme.hud;
+  c.fillRect(0, H - 52, W, 52);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(0, H - 52);
+  c.lineTo(W, H - 52);
+  c.stroke();
+
+  c.font = '500 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.fillText(footerEq, 44, H - 25);
+
+  const brandRight = 'Yibai Studio × ActionBridge Labs · Interactive 1080p Preview';
+  const rw = c.measureText(brandRight).width;
+  c.fillText(brandRight, W - 44 - rw, H - 25);
+}
+
+function drawCardPanel(c, theme, x, y, w, h, title, rightLabel, accentColor) {
+  c.save();
+  drawRoundRectPath(c, x, y, w, h, 16);
+  c.fillStyle = theme.card;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.stroke();
+
+  // Top accent hairline
+  c.fillStyle = accentColor || theme.cyan;
+  c.fillRect(x + 20, y, w - 40, 3);
+
+  const isNarrow = w < 660;
+  c.textBaseline = 'middle';
+  c.font = `700 ${isNarrow ? 21 : 24}px Inter, -apple-system, sans-serif`;
+  c.fillStyle = theme.text;
+  c.fillText(title, x + 26, y + 36);
+
+  if (rightLabel) {
+    c.font = `600 ${isNarrow ? 15 : 17}px "JetBrains Mono", monospace`;
+    const rw = c.measureText(rightLabel).width;
+    c.fillStyle = theme.muted;
+    c.fillText(rightLabel, x + w - 26 - rw, y + 36);
+  }
+
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(x + 20, y + 66);
+  c.lineTo(x + w - 20, y + 66);
+  c.stroke();
+  c.restore();
+}
+
+function drawAxesBox(c, theme, rect, xMin, xMax, yMin, yMax, xTicks, yTicks, xLabel, yLabel) {
+  const { x, y, w, h } = rect;
+  c.save();
+  c.fillStyle = theme.cardWell;
+  c.fillRect(x, y, w, h);
+
+  const toPxX = (xv) => x + ((xv - xMin) / (xMax - xMin)) * w;
+  const toPxY = (yv) => y + h - ((yv - yMin) / (yMax - yMin)) * h;
+
+  // Grid lines
+  c.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.16)';
+  c.lineWidth = 1;
+  for (const xt of xTicks) {
+    const px = toPxX(xt);
+    c.beginPath();
+    c.moveTo(px, y);
+    c.lineTo(px, y + h);
+    c.stroke();
+  }
+  for (const yt of yTicks) {
+    const py = toPxY(yt);
+    c.beginPath();
+    c.moveTo(x, py);
+    c.lineTo(x + w, py);
+    c.stroke();
+  }
+
+  // Zero axis highlight if inside
+  c.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.3)' : 'rgba(71,85,105,0.35)';
+  if (xMin < 0 && xMax > 0) {
+    const px0 = toPxX(0);
+    c.beginPath();
+    c.moveTo(px0, y);
+    c.lineTo(px0, y + h);
+    c.stroke();
+  }
+  if (yMin < 0 && yMax > 0) {
+    const py0 = toPxY(0);
+    c.beginPath();
+    c.moveTo(x, py0);
+    c.lineTo(x + w, py0);
+    c.stroke();
+  }
+
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.5;
+  c.strokeRect(x, y, w, h);
+
+  // Tick labels
+  c.font = '500 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  for (const xt of xTicks) {
+    const px = toPxX(xt);
+    const lbl = typeof xt === 'number' ? (Number.isInteger(xt) ? String(xt) : xt.toFixed(1)) : String(xt);
+    c.fillText(lbl, px, y + h + 8);
+  }
+
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  for (const yt of yTicks) {
+    const py = toPxY(yt);
+    const lbl = typeof yt === 'number' ? (Number.isInteger(yt) ? String(yt) : yt.toFixed(1)) : String(yt);
+    c.fillText(lbl, x - 10, py);
+  }
+
+  if (xLabel) {
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    c.font = '600 17px Inter, sans-serif';
+    c.fillStyle = theme.text;
+    c.fillText(xLabel, x + w / 2, y + h + 32);
+  }
+  if (yLabel) {
+    c.save();
+    c.translate(x - 52, y + h / 2);
+    c.rotate(-Math.PI / 2);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = '600 17px Inter, sans-serif';
+    c.fillStyle = theme.text;
+    c.fillText(yLabel, 0, 0);
+    c.restore();
+  }
+
+  c.restore();
+  return { toPxX, toPxY };
+}
+
+// ---------------------------------------------------------------------------
+// MODEL 1: Photonic Time-Reflection Boundary
+// ---------------------------------------------------------------------------
+function computePhotonicQuantities() {
+  const { n2Ratio, k0, simTime, tJump } = state.photonic;
+  const n1 = 1.0;
+  const n2 = n2Ratio;
+  const c0 = 1.6;
+  const v1 = c0 / n1;
+  const v2 = c0 / n2;
+  const w1 = v1 * k0;
+  const w2 = v2 * k0;
+  const Tt = (n1 * (n1 + n2)) / (2 * n2 * n2);
+  const Rt = (n1 * (n1 - n2)) / (2 * n2 * n2);
+  const freqRatio = n1 / n2;
+  const residualD = Math.abs(n2 * n2 * (Tt + Rt) - n1 * n1);
+  const residualB = Math.abs(n2 * (Tt - Rt) - n1);
+  return { n1, n2, c0, v1, v2, k0, w1, w2, Tt, Rt, freqRatio, simTime, tJump, residual: residualD + residualB };
+}
+
+function renderPhotonic(c, theme) {
+  const q = computePhotonicQuantities();
+  const { n1, n2, v1, v2, k0, w1, w2, Tt, Rt, simTime, tJump } = q;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.photonic.tag,
+    'SymPy D & B Residual ||R|| = 0',
+    `Photonic Time-Reflection · n₁=${n1.toFixed(1)} → n₂=${n2.toFixed(2)} · k₂ = k₁ = ${k0.toFixed(1)} · ω± = ±(${freqRatioStr(n1, n2)})ω₁`
+  );
+
+  // Left Main Card: Electric Field E(x, t)
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    'Electric Field Wavepacket E(x, t)',
+    `t = ${simTime.toFixed(2)} | Jump @ t₀ = ${tJump.toFixed(1)}`,
+    theme.cyan
+  );
+
+  const yAmpLim = Math.max(1.3, Math.abs(Tt) + 0.35, Math.abs(Rt) + 0.35);
+  const yStep = yAmpLim > 1.7 ? 1.0 : 0.5;
+  const yTicks = [];
+  for (let yt = -Math.floor(yAmpLim / yStep) * yStep; yt <= yAmpLim + 1e-6; yt += yStep) {
+    yTicks.push(Number(yt.toFixed(1)));
+  }
+
+  const waveRect = { x: 142, y: 194, w: 850, h: 676 };
+  const waveMap = drawAxesBox(
+    c,
+    theme,
+    waveRect,
+    -9,
+    9,
+    -yAmpLim,
+    yAmpLim,
+    [-8, -4, 0, 4, 8],
+    yTicks,
+    'Spatial Position x (a.u.)',
+    'Electric Field E(x, t) (a.u.)'
+  );
+
+  const x0 = -6.4;
+  const xSw = x0 + v1 * tJump;
+  const sigma = 1.15;
+  const kCarrier = k0 * 1.18;
+  const dtAfter = Math.max(0, simTime - tJump);
+  const flash = Math.exp(-Math.pow((simTime - tJump) / 0.28, 2));
+
+  // Clip wave plot
+  c.save();
+  c.beginPath();
+  c.rect(waveRect.x, waveRect.y, waveRect.w, waveRect.h);
+  c.clip();
+
+  // Temporal boundary flash curtain
+  if (flash > 0.02) {
+    const fGrad = c.createLinearGradient(waveRect.x, waveRect.y, waveRect.x + waveRect.w, waveRect.y);
+    const alpha = Math.min(0.32, flash * 0.32);
+    fGrad.addColorStop(0, `rgba(56, 189, 248, ${alpha * 0.3})`);
+    fGrad.addColorStop(0.5, `rgba(56, 189, 248, ${alpha})`);
+    fGrad.addColorStop(1, `rgba(56, 189, 248, ${alpha * 0.3})`);
+    c.fillStyle = fGrad;
+    c.fillRect(waveRect.x, waveRect.y, waveRect.w, waveRect.h);
+  }
+
+  // Reference xSw marker
+  const pxSw = waveMap.toPxX(xSw);
+  c.strokeStyle = theme.isDark ? 'rgba(125,211,252,0.28)' : 'rgba(15,76,129,0.25)';
+  c.setLineDash([6, 6]);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(pxSw, waveRect.y);
+  c.lineTo(pxSw, waveRect.y + waveRect.h);
+  c.stroke();
+  c.setLineDash([]);
+
+  const N = 340;
+  if (simTime < tJump) {
+    const xc = x0 + v1 * simTime;
+    const pts = [];
+    for (let i = 0; i <= N; i += 1) {
+      const xv = -9 + (18 * i) / N;
+      const env = Math.exp(-((xv - xc) ** 2) / (2 * sigma * sigma));
+      const val = env * Math.cos(kCarrier * xv - w1 * simTime);
+      pts.push([waveMap.toPxX(xv), waveMap.toPxY(val)]);
+    }
+    drawGlowPath(c, pts, theme.cyanSoft, 3.6, theme.isDark);
+  } else {
+    const xFwd = xSw + v2 * dtAfter;
+    const xEcho = xSw - v2 * dtAfter;
+    const phiSw = kCarrier * xSw - w1 * tJump;
+    const fwdPts = [];
+    const echoPts = [];
+    for (let i = 0; i <= N; i += 1) {
+      const xv = -9 + (18 * i) / N;
+      const envF = Math.exp(-((xv - xFwd) ** 2) / (2 * sigma * sigma));
+      const envE = Math.exp(-((xv - xEcho) ** 2) / (2 * sigma * sigma));
+      const valF = Tt * envF * Math.cos(kCarrier * (xv - xSw) - w2 * dtAfter + phiSw);
+      const valE = Rt * envE * Math.cos(kCarrier * (xv - xSw) + w2 * dtAfter + phiSw);
+      fwdPts.push([waveMap.toPxX(xv), waveMap.toPxY(valF)]);
+      echoPts.push([waveMap.toPxX(xv), waveMap.toPxY(valE)]);
+    }
+    drawGlowPath(c, fwdPts, theme.cyan, 3.6, theme.isDark);
+    drawGlowPath(c, echoPts, theme.amber, 3.6, theme.isDark);
+  }
+  c.restore();
+
+  // Status pill inside wave plot
+  const statusText = simTime < tJump
+    ? `Incident Pulse (n₁ = ${n1.toFixed(1)}, v₁ = ${v1.toFixed(2)})`
+    : `Temporal Split! Forward Tₜ=${Tt.toFixed(3)} · Echo Rₜ=${Rt.toFixed(3)}`;
+  c.font = '600 17px Inter, sans-serif';
+  const stW = c.measureText(statusText).width + 36;
+  drawRoundRectPath(c, waveRect.x + 20, waveRect.y + 18, stW, 38, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  c.fill();
+  c.strokeStyle = simTime < tJump ? theme.cyanSoft : theme.amber;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textBaseline = 'middle';
+  c.fillText(statusText, waveRect.x + 38, waveRect.y + 37);
+
+  // Legend below wave plot
+  c.font = '600 16px Inter, sans-serif';
+  const legendItems = [
+    { color: theme.cyanSoft, label: `Incident E₁ (n₁=${n1.toFixed(1)})` },
+    { color: theme.cyan, label: `Forward Refracted (+v₂=${v2.toFixed(2)})` },
+    { color: theme.amber, label: `Time-Reversed Echo (-v₂)` }
+  ];
+  let lx = 152;
+  for (const item of legendItems) {
+    c.fillStyle = item.color;
+    c.fillRect(lx, 954, 24, 5);
+    c.fillStyle = theme.muted;
+    c.fillText(item.label, lx + 34, 957);
+    lx += c.measureText(item.label).width + 66;
+  }
+
+  // Top-Right Card: Spatiotemporal Worldline Cone (x, t)
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Spatiotemporal Worldline Cone',
+    '(x, t) Causal Trajectory',
+    theme.amber
+  );
+
+  const coneRect = { x: 1144, y: 186, w: 694, h: 294 };
+  const coneMap = drawAxesBox(
+    c,
+    theme,
+    coneRect,
+    -9,
+    9,
+    0,
+    9.2,
+    [-8, -4, 0, 4, 8],
+    [0, 2, 4, 6, 8],
+    'Position x (a.u.)',
+    'Time t'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(coneRect.x, coneRect.y, coneRect.w, coneRect.h);
+  c.clip();
+
+  // Horizontal temporal jump line at t = tJump
+  const pyJump = coneMap.toPxY(tJump);
+  c.strokeStyle = theme.isDark ? 'rgba(248, 250, 252, 0.75)' : 'rgba(15, 23, 42, 0.7)';
+  c.setLineDash([8, 6]);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(coneRect.x, pyJump);
+  c.lineTo(coneRect.x + coneRect.w, pyJump);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Past worldline
+  drawGlowPath(
+    c,
+    [
+      [coneMap.toPxX(x0), coneMap.toPxY(0)],
+      [coneMap.toPxX(xSw), coneMap.toPxY(tJump)]
+    ],
+    theme.cyanSoft,
+    3.5,
+    theme.isDark
+  );
+
+  // Future cones
+  const xEndFwd = xSw + v2 * (9.2 - tJump);
+  const xEndEcho = xSw - v2 * (9.2 - tJump);
+  drawGlowPath(
+    c,
+    [
+      [coneMap.toPxX(xSw), coneMap.toPxY(tJump)],
+      [coneMap.toPxX(xEndFwd), coneMap.toPxY(9.2)]
+    ],
+    theme.cyan,
+    3.2,
+    theme.isDark
+  );
+  drawGlowPath(
+    c,
+    [
+      [coneMap.toPxX(xSw), coneMap.toPxY(tJump)],
+      [coneMap.toPxX(xEndEcho), coneMap.toPxY(9.2)]
+    ],
+    theme.amber,
+    3.2,
+    theme.isDark
+  );
+
+  // Moving dots
+  if (simTime < tJump) {
+    drawGlowDot(c, coneMap.toPxX(x0 + v1 * simTime), coneMap.toPxY(simTime), 7, theme.cyanSoft, theme.isDark);
+  } else {
+    drawGlowDot(c, coneMap.toPxX(xSw + v2 * dtAfter), coneMap.toPxY(simTime), 7, theme.cyan, theme.isDark);
+    drawGlowDot(c, coneMap.toPxX(xSw - v2 * dtAfter), coneMap.toPxY(simTime), 7, theme.amber, theme.isDark);
+  }
+  c.restore();
+
+  c.font = '600 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.text;
+  c.fillText(`t = t₀ (${tJump.toFixed(1)})`, coneRect.x + 14, pyJump - 16);
+
+  // Bottom-Right Card: Dispersion Jump w(k) & Temporal Boundary Laws
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'Dispersion Jump ω(k)',
+    'k-Conserving Frequency Split',
+    theme.emerald
+  );
+
+  const dispRect = { x: 1144, y: 648, w: 416, h: 294 };
+  const dispMap = drawAxesBox(
+    c,
+    theme,
+    dispRect,
+    -8.5,
+    8.5,
+    -9.0,
+    13.0,
+    [-6, -3, 0, 3, 6],
+    [-6, 0, 6, 12],
+    'Wavevector k',
+    'Freq ω'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(dispRect.x, dispRect.y, dispRect.w, dispRect.h);
+  c.clip();
+
+  // Light cones before (dashed) & after (solid)
+  drawGlowPath(
+    c,
+    [
+      [dispMap.toPxX(-8.5), dispMap.toPxY(v1 * 8.5)],
+      [dispMap.toPxX(0), dispMap.toPxY(0)],
+      [dispMap.toPxX(8.5), dispMap.toPxY(v1 * 8.5)]
+    ],
+    theme.cyanSoft,
+    2,
+    false,
+    true
+  );
+  drawGlowPath(
+    c,
+    [
+      [dispMap.toPxX(-8.5), dispMap.toPxY(v2 * 8.5)],
+      [dispMap.toPxX(0), dispMap.toPxY(0)],
+      [dispMap.toPxX(8.5), dispMap.toPxY(v2 * 8.5)]
+    ],
+    theme.cyan,
+    3,
+    theme.isDark
+  );
+  drawGlowPath(
+    c,
+    [
+      [dispMap.toPxX(-8.5), dispMap.toPxY(-v2 * 8.5)],
+      [dispMap.toPxX(0), dispMap.toPxY(0)],
+      [dispMap.toPxX(8.5), dispMap.toPxY(-v2 * 8.5)]
+    ],
+    theme.amber,
+    3,
+    theme.isDark
+  );
+
+  // Vertical conserved k = k0 line
+  const pxK0 = dispMap.toPxX(k0);
+  c.strokeStyle = theme.muted;
+  c.setLineDash([5, 5]);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(pxK0, dispMap.toPxY(w1));
+  c.lineTo(pxK0, dispMap.toPxY(-w2));
+  c.stroke();
+  c.setLineDash([]);
+
+  drawGlowDot(c, pxK0, dispMap.toPxY(w1), 6, theme.cyanSoft, theme.isDark);
+  if (simTime >= tJump) {
+    drawGlowDot(c, pxK0, dispMap.toPxY(w2), 7, theme.cyan, theme.isDark);
+    drawGlowDot(c, pxK0, dispMap.toPxY(-w2), 7, theme.amber, theme.isDark);
+  }
+  c.restore();
+
+  // Right Law Summary Box
+  const lxBox = 1584;
+  const lyBox = 648;
+  drawRoundRectPath(c, lxBox, lyBox, 260, 326, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.stroke();
+
+  c.textBaseline = 'top';
+  c.font = '700 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.fillText('TEMPORAL LAWS', lxBox + 18, lyBox + 20);
+
+  c.font = '600 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.text;
+  c.fillText(`k₂ = k₁ = ${k0.toFixed(1)}`, lxBox + 18, lyBox + 56);
+
+  c.font = '500 15px Inter, sans-serif';
+  c.fillStyle = theme.muted;
+  c.fillText('Momentum conserved', lxBox + 18, lyBox + 84);
+
+  c.font = '600 17px "JetBrains Mono", monospace';
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`ω₁ = ${w1.toFixed(2)}`, lxBox + 18, lyBox + 122);
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`ω± = ±${w2.toFixed(2)}`, lxBox + 18, lyBox + 150);
+
+  c.fillStyle = theme.text;
+  c.fillText(`Tₜ = ${Tt >= 0 ? '+' : ''}${Tt.toFixed(3)}`, lxBox + 18, lyBox + 194);
+  c.fillStyle = theme.amber;
+  c.fillText(`Rₜ = ${Rt >= 0 ? '+' : ''}${Rt.toFixed(3)}`, lxBox + 18, lyBox + 224);
+
+  drawRoundRectPath(c, lxBox + 16, lyBox + 268, 228, 38, 8);
+  c.fillStyle = theme.isDark ? 'rgba(52,211,153,0.14)' : 'rgba(11,99,67,0.12)';
+  c.fill();
+  c.strokeStyle = theme.emerald;
+  c.stroke();
+  c.font = '600 14px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.fillText('D & B Continuity: 0.000', lxBox + 28, lyBox + 280);
+}
+
+function freqRatioStr(n1, n2) {
+  return (n1 / n2).toFixed(2);
+}
+
+// ---------------------------------------------------------------------------
+// MODEL 2: Joukowsky Airfoil Vortex Lift
+// ---------------------------------------------------------------------------
+const JOUK_U = 1.0;
+const JOUK_R = 1.15;
+const JOUK_X0 = -0.12;
+const JOUK_Y0 = 0.08;
+const JOUK_A = JOUK_X0 + Math.sqrt(JOUK_R * JOUK_R - JOUK_Y0 * JOUK_Y0);
+const JOUK_BETA = Math.atan2(-JOUK_Y0, JOUK_A - JOUK_X0);
+
+function joukMapZ(zr, zi) {
+  const r2 = zr * zr + zi * zi;
+  const a2 = JOUK_A * JOUK_A;
+  return [zr + (a2 * zr) / r2, zi - (a2 * zi) / r2];
+}
+
+function joukInverseZeta(zx, zy) {
+  // Solve zeta^2 - z*zeta + a^2 = 0 -> (z +/- sqrt(z^2 - 4a^2))/2
+  const a2x4 = 4 * JOUK_A * JOUK_A;
+  const u = zx * zx - zy * zy - a2x4;
+  const v = 2 * zx * zy;
+  const r = Math.hypot(u, v);
+  const sr = Math.sqrt(Math.max(0, (r + u) * 0.5));
+  const si = (v >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, (r - u) * 0.5));
+
+  const z1r = (zx + sr) * 0.5;
+  const z1i = (zy + si) * 0.5;
+  const z2r = (zx - sr) * 0.5;
+  const z2i = (zy - si) * 0.5;
+
+  const d1 = (z1r - JOUK_X0) ** 2 + (z1i - JOUK_Y0) ** 2;
+  const d2 = (z2r - JOUK_X0) ** 2 + (z2i - JOUK_Y0) ** 2;
+  return d1 >= d2 ? [z1r, z1i, Math.sqrt(d1)] : [z2r, z2i, Math.sqrt(d2)];
+}
+
+function joukVelocity(zx, zy, alphaRad, gamma) {
+  const [zr, zi, dist] = joukInverseZeta(zx, zy);
+  if (dist <= JOUK_R * 1.008) {
+    return { vx: 0, vy: 0, speed: 0, inside: true };
+  }
+  // dz/dzeta = 1 - a^2 / zeta^2
+  const zr2 = zr * zr - zi * zi;
+  const zi2 = 2 * zr * zi;
+  const mag4 = zr2 * zr2 + zi2 * zi2;
+  const a2 = JOUK_A * JOUK_A;
+  const dzr = 1 - (a2 * zr2) / mag4;
+  const dzi = (a2 * zi2) / mag4;
+  const dzMag2 = dzr * dzr + dzi * dzi;
+  if (dzMag2 < 1e-6) return { vx: 0, vy: 0, speed: 0, inside: false };
+
+  // zeta - zeta0
+  const dr = zr - JOUK_X0;
+  const di = zi - JOUK_Y0;
+  const dr2 = dr * dr - di * di;
+  const di2 = 2 * dr * di;
+  const dm2 = dr * dr + di * di;
+  const dm4 = dm2 * dm2;
+
+  const ca = Math.cos(alphaRad);
+  const sa = Math.sin(alphaRad);
+  const R2 = JOUK_R * JOUK_R;
+
+  // W'(zeta) = U*e^{-i a} - U*R^2*e^{i a}/(zeta-zeta0)^2 + i*Gamma/(2pi*(zeta-zeta0))
+  // Term 1: U*(ca - i sa)
+  let wr = JOUK_U * ca;
+  let wi = -JOUK_U * sa;
+
+  // Term 2: -U*R^2*(ca + i sa)*(dr2 - i di2)/dm4
+  const num2r = ca * dr2 + sa * di2;
+  const num2i = sa * dr2 - ca * di2;
+  wr -= (JOUK_U * R2 * num2r) / dm4;
+  wi -= (JOUK_U * R2 * num2i) / dm4;
+
+  // Term 3: i*Gamma/(2pi)*(dr - i di)/dm2 = Gamma/(2pi*dm2) * (di + i dr)
+  const gFactor = gamma / (2 * Math.PI * dm2);
+  wr += gFactor * di;
+  wi += gFactor * dr;
+
+  // dW/dz = W'(zeta) / (dz/dzeta)
+  const uComplexR = (wr * dzr + wi * dzi) / dzMag2;
+  const uComplexI = (wi * dzr - wr * dzi) / dzMag2;
+  const vx = uComplexR;
+  const vy = -uComplexI;
+  return { vx, vy, speed: Math.hypot(vx, vy), inside: false };
+}
+
+function initJoukParticles(count) {
+  const arr = [];
+  for (let i = 0; i < count; i += 1) {
+    const x = -3.8 + Math.random() * 8.0;
+    const y = -2.35 + ((i + 0.5) / count) * 4.7;
+    arr.push({ x, y, trail: [[x, y]] });
+  }
+  state.joukowsky.particles = arr;
+}
+
+function stepJoukParticles(dt) {
+  const { alphaDeg, gamma, particleCount, particles } = state.joukowsky;
+  if (particles.length !== particleCount) {
+    initJoukParticles(particleCount);
+  }
+  const alphaRad = (alphaDeg * Math.PI) / 180;
+  for (let i = 0; i < state.joukowsky.particles.length; i += 1) {
+    const p = state.joukowsky.particles[i];
+    const k1 = joukVelocity(p.x, p.y, alphaRad, gamma);
+    if (k1.inside || p.x > 4.35 || p.x < -4.0 || Math.abs(p.y) > 2.65) {
+      p.x = -3.85;
+      p.y = -2.35 + ((i + Math.random() * 0.6) / particleCount) * 4.7;
+      p.trail = [[p.x, p.y]];
+      continue;
+    }
+    const mx = p.x + 0.5 * dt * Math.min(2.8, k1.vx);
+    const my = p.y + 0.5 * dt * Math.min(2.8, k1.vy);
+    const k2 = joukVelocity(mx, my, alphaRad, gamma);
+    if (k2.inside) {
+      p.x = -3.85;
+      p.y = -2.35 + ((i + 0.5) / particleCount) * 4.7;
+      p.trail = [[p.x, p.y]];
+      continue;
+    }
+    p.x += dt * Math.max(-2.6, Math.min(2.8, k2.vx));
+    p.y += dt * Math.max(-2.6, Math.min(2.8, k2.vy));
+    p.trail.push([p.x, p.y]);
+    if (p.trail.length > 14) p.trail.shift();
+  }
+}
+
+function ensureJoukSpeedBackground(theme) {
+  const { alphaDeg, gamma } = state.joukowsky;
+  const key = `${theme.name}|${alphaDeg.toFixed(2)}|${gamma.toFixed(2)}`;
+  if (state.joukowsky.bgCanvas && state.joukowsky.bgCacheKey === key) {
+    return state.joukowsky.bgCanvas;
+  }
+  const gw = 160;
+  const gh = 110;
+  const off = state.joukowsky.bgCanvas || document.createElement('canvas');
+  off.width = gw;
+  off.height = gh;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(gw, gh);
+  const data = img.data;
+  const alphaRad = (alphaDeg * Math.PI) / 180;
+
+  for (let py = 0; py < gh; py += 1) {
+    const wy = 2.5 - (py / (gh - 1)) * 5.0;
+    for (let px = 0; px < gw; px += 1) {
+      const wx = -3.8 + (px / (gw - 1)) * 8.0;
+      const vel = joukVelocity(wx, wy, alphaRad, gamma);
+      const idx = (py * gw + px) * 4;
+      if (vel.inside) {
+        data[idx] = theme.isDark ? 5 : 22;
+        data[idx + 1] = theme.isDark ? 10 : 32;
+        data[idx + 2] = theme.isDark ? 24 : 52;
+        data[idx + 3] = 255;
+      } else {
+        const sNorm = Math.min(1, vel.speed / 2.1);
+        if (theme.isDark) {
+          data[idx] = Math.round(7 + 44 * sNorm * sNorm);
+          data[idx + 1] = Math.round(20 + 135 * Math.pow(sNorm, 1.3));
+          data[idx + 2] = Math.round(48 + 185 * sNorm);
+        } else {
+          data[idx] = Math.round(250 - 110 * Math.pow(sNorm, 1.2));
+          data[idx + 1] = Math.round(247 - 70 * sNorm);
+          data[idx + 2] = Math.round(240 - 15 * sNorm);
+        }
+        data[idx + 3] = 255;
+      }
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  state.joukowsky.bgCanvas = off;
+  state.joukowsky.bgCacheKey = key;
+  return off;
+}
+
+function computeJoukowskyQuantities() {
+  const { alphaDeg, gamma } = state.joukowsky;
+  const alphaRad = (alphaDeg * Math.PI) / 180;
+  const gammaKutta = 4 * Math.PI * JOUK_U * JOUK_R * Math.sin(alphaRad - JOUK_BETA);
+  const chord = 4 * JOUK_A;
+  const cl = (2 * gamma) / (JOUK_U * chord);
+  const clKutta = (2 * gammaKutta) / (JOUK_U * chord);
+  const kuttaResidual = Math.abs(gamma - gammaKutta) / (2 * Math.PI * JOUK_R * JOUK_U);
+  return { alphaDeg, alphaRad, gamma, gammaKutta, cl, clKutta, kuttaResidual, chord };
+}
+
+function renderJoukowsky(c, theme) {
+  const q = computeJoukowskyQuantities();
+  const kuttaMatched = q.kuttaResidual < 0.08;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.joukowsky.tag,
+    kuttaMatched ? 'Kutta TE Matched · |dW/dζ|_TE ≈ 0' : `Kutta Offset ΔΓ = ${(q.gamma - q.gammaKutta).toFixed(2)}`,
+    `z = ζ + a²/ζ · α = ${q.alphaDeg.toFixed(1)}° · Γ = ${q.gamma.toFixed(2)} (Γ_Kutta = ${q.gammaKutta.toFixed(2)}) · C_L = ${q.cl.toFixed(2)}`
+  );
+
+  // Left Wide Flow Card
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1260,
+    904,
+    'Aerodynamic Potential Flow & Vortex Streamlines',
+    `C_L = ${q.cl.toFixed(2)} | Particles: ${state.joukowsky.particleCount}`,
+    theme.cyan
+  );
+
+  const flowRect = { x: 122, y: 192, w: 1148, h: 716 };
+  const bgImg = ensureJoukSpeedBackground(theme);
+
+  const flowMap = drawAxesBox(
+    c,
+    theme,
+    flowRect,
+    -3.8,
+    4.2,
+    -2.5,
+    2.5,
+    [-3, -2, -1, 0, 1, 2, 3, 4],
+    [-2, -1, 0, 1, 2],
+    'x / a (Chord Coordinate)',
+    'y / a (Transverse Coordinate)'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(flowRect.x, flowRect.y, flowRect.w, flowRect.h);
+  c.clip();
+
+  // Draw speed heatmap
+  c.imageSmoothingEnabled = true;
+  c.drawImage(bgImg, flowRect.x, flowRect.y, flowRect.w, flowRect.h);
+
+  // Subtle horizontal flow direction arrow
+  c.strokeStyle = theme.text;
+  c.fillStyle = theme.text;
+  c.lineWidth = 2.5;
+  const uAx = flowMap.toPxX(-3.35);
+  const uAy = flowMap.toPxY(1.85);
+  c.beginPath();
+  c.moveTo(uAx, uAy);
+  c.lineTo(uAx + 64, uAy);
+  c.stroke();
+  c.beginPath();
+  c.moveTo(uAx + 64, uAy);
+  c.lineTo(uAx + 52, uAy - 7);
+  c.lineTo(uAx + 52, uAy + 7);
+  c.closePath();
+  c.fill();
+  c.font = '700 18px "JetBrains Mono", monospace';
+  c.fillText('U∞', uAx, uAy - 26);
+
+  // Particle ribbons
+  for (const p of state.joukowsky.particles) {
+    if (p.trail.length < 2) continue;
+    const tPts = p.trail.map(([px, py]) => [flowMap.toPxX(px), flowMap.toPxY(py)]);
+    c.beginPath();
+    c.moveTo(tPts[0][0], tPts[0][1]);
+    for (let k = 1; k < tPts.length; k += 1) {
+      c.lineTo(tPts[k][0], tPts[k][1]);
+    }
+    c.strokeStyle = theme.isDark ? 'rgba(125, 211, 252, 0.55)' : 'rgba(15, 76, 129, 0.55)';
+    c.lineWidth = 2.2;
+    c.stroke();
+
+    const head = tPts[tPts.length - 1];
+    c.fillStyle = theme.isDark ? '#f8fafc' : '#0f172a';
+    c.beginPath();
+    c.arc(head[0], head[1], 3.2, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Circulation ellipse ring around airfoil
+  if (Math.abs(q.gamma) > 0.15) {
+    const cx = flowMap.toPxX(0);
+    const cy = flowMap.toPxY(0.12);
+    c.save();
+    c.strokeStyle = theme.amber;
+    c.lineWidth = 2.5;
+    c.setLineDash([10, 6]);
+    c.beginPath();
+    c.ellipse(cx, cy, 320, 128, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+
+    c.font = '700 17px "JetBrains Mono", monospace';
+    c.fillStyle = theme.amberSoft;
+    c.fillText(`Γ = ${q.gamma.toFixed(2)}`, cx + 230, cy - 115);
+  }
+
+  // Draw Airfoil Shape
+  const airfoilPts = [];
+  for (let i = 0; i <= 180; i += 1) {
+    const th = (i / 180) * Math.PI * 2;
+    const zr = JOUK_X0 + JOUK_R * Math.cos(th);
+    const zi = JOUK_Y0 + JOUK_R * Math.sin(th);
+    const [zx, zy] = joukMapZ(zr, zi);
+    airfoilPts.push([flowMap.toPxX(zx), flowMap.toPxY(zy)]);
+  }
+  c.save();
+  c.beginPath();
+  c.moveTo(airfoilPts[0][0], airfoilPts[0][1]);
+  for (let i = 1; i < airfoilPts.length; i += 1) c.lineTo(airfoilPts[i][0], airfoilPts[i][1]);
+  c.closePath();
+  c.fillStyle = theme.isDark ? '#060c1c' : '#1e293b';
+  c.fill();
+  c.strokeStyle = theme.isDark ? '#e2e8f0' : '#0f172a';
+  c.lineWidth = 3;
+  c.stroke();
+  c.restore();
+
+  // Lift Arrow L = rho U Gamma
+  const liftLen = Math.max(-160, Math.min(160, q.gamma * 24));
+  if (Math.abs(liftLen) > 8) {
+    const lx0 = flowMap.toPxX(-0.2);
+    const ly0 = flowMap.toPxY(0.18);
+    const ly1 = ly0 - liftLen;
+    c.save();
+    c.strokeStyle = theme.emerald;
+    c.fillStyle = theme.emerald;
+    c.lineWidth = 5;
+    if (theme.isDark) {
+      c.shadowColor = theme.emerald;
+      c.shadowBlur = 14;
+    }
+    c.beginPath();
+    c.moveTo(lx0, ly0);
+    c.lineTo(lx0, ly1);
+    c.stroke();
+    const dir = liftLen > 0 ? -1 : 1;
+    c.beginPath();
+    c.moveTo(lx0, ly1);
+    c.lineTo(lx0 - 11, ly1 - dir * 16);
+    c.lineTo(lx0 + 11, ly1 - dir * 16);
+    c.closePath();
+    c.fill();
+    c.font = '700 18px "JetBrains Mono", monospace';
+    c.fillText('L = ρ∞ U∞ Γ', lx0 + 18, ly1 + (liftLen > 0 ? 12 : -18));
+    c.restore();
+  }
+
+  // Trailing edge Kutta point
+  const [teX, teY] = joukMapZ(JOUK_A, 0);
+  drawGlowDot(c, flowMap.toPxX(teX), flowMap.toPxY(teY), 7, kuttaMatched ? theme.emerald : theme.amber, theme.isDark);
+  c.restore();
+
+  // Right Telemetry & Kutta C_L(alpha) Card
+  drawCardPanel(
+    c,
+    theme,
+    1332,
+    102,
+    540,
+    904,
+    'Kutta Telemetry',
+    'Conformal Lift',
+    theme.emerald
+  );
+
+  // Kutta CL vs Alpha mini-chart
+  const clRect = { x: 1412, y: 204, w: 416, h: 310 };
+  const clMap = drawAxesBox(
+    c,
+    theme,
+    clRect,
+    -12,
+    24,
+    -1.6,
+    3.2,
+    [-10, 0, 10, 20],
+    [-1, 0, 1, 2, 3],
+    'Angle of Attack α (deg)',
+    'Lift Coeff C_L'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(clRect.x, clRect.y, clRect.w, clRect.h);
+  c.clip();
+
+  const kLinePts = [];
+  for (let a = -12; a <= 24; a += 1) {
+    const ar = (a * Math.PI) / 180;
+    const gk = 4 * Math.PI * JOUK_U * JOUK_R * Math.sin(ar - JOUK_BETA);
+    const clk = (2 * gk) / (JOUK_U * q.chord);
+    kLinePts.push([clMap.toPxX(a), clMap.toPxY(clk)]);
+  }
+  drawGlowPath(c, kLinePts, theme.cyan, 3, theme.isDark);
+  drawGlowDot(c, clMap.toPxX(q.alphaDeg), clMap.toPxY(q.cl), 8, kuttaMatched ? theme.emerald : theme.amber, theme.isDark);
+  c.restore();
+
+  // Metrics box
+  const mBoxY = 584;
+  drawRoundRectPath(c, 1368, mBoxY, 468, 384, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.stroke();
+
+  const rows = [
+    ['Angle of Attack α', `${q.alphaDeg.toFixed(1)}°`, theme.text],
+    ['Applied Circulation Γ', `${q.gamma.toFixed(2)}`, theme.amberSoft],
+    ['Kutta Circulation Γ_K', `${q.gammaKutta.toFixed(2)}`, theme.cyanSoft],
+    ['Lift Coefficient C_L', `${q.cl.toFixed(3)}`, theme.emerald],
+    ['Kutta Ideal C_L(α)', `${q.clKutta.toFixed(3)}`, theme.muted],
+    ['TE Singularity Check', kuttaMatched ? 'SMOOTH (Residual ≈ 0)' : `Offset (${q.kuttaResidual.toFixed(2)})`, kuttaMatched ? theme.emerald : theme.amber]
+  ];
+
+  c.textBaseline = 'middle';
+  rows.forEach(([lbl, val, col], idx) => {
+    const ry = mBoxY + 42 + idx * 54;
+    c.font = '500 17px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.fillText(lbl, 1392, ry);
+
+    c.font = '700 18px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.textAlign = 'right';
+    c.fillText(val, 1812, ry);
+  });
+  c.textAlign = 'left';
+}
+
+// ---------------------------------------------------------------------------
+// MODEL 3: Calculus Shifted Extrema & Conic Chord
+// ---------------------------------------------------------------------------
+function shiftedExtremaF(x, x0) {
+  const u = x - x0;
+  if (u <= -0.995) return null;
+  return u - Math.log(1 + u);
+}
+
+function solveRightBranchU(targetH) {
+  if (targetH <= 0) return 0;
+  let u = Math.max(0.1, targetH + 0.5);
+  for (let it = 0; it < 16; it += 1) {
+    const fVal = u - Math.log(1 + u) - targetH;
+    const fp = u / (1 + u);
+    if (Math.abs(fp) < 1e-8) break;
+    u -= fVal / fp;
+    if (u <= 0) u = 0.01;
+  }
+  return u;
+}
+
+function computeCalculusQuantities() {
+  const { x0, ecc, tangentT } = state.calculus;
+  const u1 = -0.18 - 0.58 * ((Math.sin(tangentT * 1.1) + 1) * 0.5);
+  const x1 = x0 + u1;
+  const h = shiftedExtremaF(x1, x0);
+  const u2 = solveRightBranchU(h);
+  const x2 = x0 + u2;
+  const xRefl = 2 * x0 - x1;
+
+  // Tangent point sweep
+  const uTan = -0.55 + (tangentT / 2.8) * 1.95;
+  const xTan = x0 + uTan;
+  const yTan = shiftedExtremaF(xTan, x0);
+  const slopeTan = uTan / (1 + uTan);
+
+  // Conic r(theta) = e*p / (1 + e cos theta)
+  const p = 1.65;
+  const thMaxSafe = ecc >= 1 ? Math.acos(-1 / ecc) - 0.24 : Math.PI;
+  const thetaA = Math.min(thMaxSafe, 0.25 + (tangentT / 2.8) * (ecc >= 1 ? thMaxSafe - 0.35 : 2.1));
+  const rA = (ecc * p) / (1 + ecc * Math.cos(thetaA));
+  const thetaB = thetaA + Math.PI;
+  const denomB = 1 + ecc * Math.cos(thetaB);
+  const rB = denomB > 0.05 ? (ecc * p) / denomB : null;
+  const harmonicSum = rB ? 1 / rA + 1 / rB : null;
+  const harmonicExpected = 2 / (ecc * p);
+
+  return {
+    x0, x1, x2, xRefl, h,
+    xTan, yTan, slopeTan,
+    ecc, p, thetaA, thetaB, rA, rB,
+    harmonicSum, harmonicExpected,
+    conicKind: ecc < 0.985 ? 'Ellipse (e < 1)' : (ecc <= 1.015 ? 'Parabola (e ≈ 1)' : 'Hyperbola (e > 1)')
+  };
+}
+
+function renderCalculus(c, theme) {
+  const q = computeCalculusQuantities();
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.calculus.tag,
+    `Symmetry: x₁ + x₂ = ${(q.x1 + q.x2).toFixed(2)} > 2x₀ = ${(2 * q.x0).toFixed(2)}`,
+    `f(x)=(x-x₀)-ln(1+x-x₀) · x₀=${q.x0.toFixed(2)} · Conic e=${q.ecc.toFixed(2)} · 1/|AF|+1/|BF|=2/(ep)=${q.harmonicExpected.toFixed(3)}`
+  );
+
+  // LEFT CARD: Shifted Extrema Symmetry Folding
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    892,
+    904,
+    'Shifted Extrema & Symmetry Folding',
+    `x₀ = ${q.x0.toFixed(2)} | f'(x₀) = 0`,
+    theme.cyan
+  );
+
+  const fRect = { x: 138, y: 194, w: 766, h: 634 };
+  const xMin = q.x0 - 1.15;
+  const xMax = q.x0 + 2.75;
+  const xTicks = [
+    Number((q.x0 - 1).toFixed(1)),
+    Number(q.x0.toFixed(1)),
+    Number((q.x0 + 1).toFixed(1)),
+    Number((q.x0 + 2).toFixed(1))
+  ];
+  const fMap = drawAxesBox(
+    c,
+    theme,
+    fRect,
+    xMin,
+    xMax,
+    -0.2,
+    2.2,
+    xTicks,
+    [0, 0.5, 1.0, 1.5, 2.0],
+    'x (Shifted by x₀)',
+    'f(x) = (x - x₀) - ln(1 + x - x₀)'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(fRect.x, fRect.y, fRect.w, fRect.h);
+  c.clip();
+
+  // Plot f(x)
+  const fPts = [];
+  for (let i = 0; i <= 260; i += 1) {
+    const xv = xMin + ((xMax - xMin) * i) / 260;
+    const fv = shiftedExtremaF(xv, q.x0);
+    if (fv !== null && fv <= 2.35) {
+      fPts.push([fMap.toPxX(xv), fMap.toPxY(fv)]);
+    }
+  }
+  drawGlowPath(c, fPts, theme.cyan, 4, theme.isDark);
+
+  // Plot symmetric reflection F_refl(x) = f(2x0 - x) for x > x0
+  const reflPts = [];
+  for (let i = 0; i <= 160; i += 1) {
+    const xv = q.x0 + (0.98 * i) / 160;
+    const fv = shiftedExtremaF(2 * q.x0 - xv, q.x0);
+    if (fv !== null && fv <= 2.35) {
+      reflPts.push([fMap.toPxX(xv), fMap.toPxY(fv)]);
+    }
+  }
+  drawGlowPath(c, reflPts, theme.amber, 2.6, theme.isDark, true);
+
+  // Tangent line at xTan
+  const tPts = [
+    [fMap.toPxX(q.xTan - 0.8), fMap.toPxY(q.yTan - 0.8 * q.slopeTan)],
+    [fMap.toPxX(q.xTan + 0.8), fMap.toPxY(q.yTan + 0.8 * q.slopeTan)]
+  ];
+  drawGlowPath(c, tPts, theme.emerald, 2.8, theme.isDark);
+  drawGlowDot(c, fMap.toPxX(q.xTan), fMap.toPxY(q.yTan), 6, theme.emerald, theme.isDark);
+
+  // Horizontal level line y = h intersecting x1, xRefl, x2
+  c.strokeStyle = theme.isDark ? 'rgba(248, 250, 252, 0.5)' : 'rgba(15, 23, 42, 0.45)';
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(fMap.toPxX(q.x1), fMap.toPxY(q.h));
+  c.lineTo(fMap.toPxX(q.x2), fMap.toPxY(q.h));
+  c.stroke();
+
+  // Drop verticals
+  c.setLineDash([5, 5]);
+  for (const [xv, col] of [[q.x1, theme.cyanSoft], [q.xRefl, theme.amber], [q.x2, theme.cyan]]) {
+    c.strokeStyle = col;
+    c.beginPath();
+    c.moveTo(fMap.toPxX(xv), fMap.toPxY(q.h));
+    c.lineTo(fMap.toPxX(xv), fMap.toPxY(0));
+    c.stroke();
+  }
+  c.setLineDash([]);
+
+  drawGlowDot(c, fMap.toPxX(q.x0), fMap.toPxY(0), 7, theme.text, theme.isDark);
+  drawGlowDot(c, fMap.toPxX(q.x1), fMap.toPxY(q.h), 7, theme.cyanSoft, theme.isDark);
+  drawGlowDot(c, fMap.toPxX(q.xRefl), fMap.toPxY(q.h), 6, theme.amber, theme.isDark);
+  drawGlowDot(c, fMap.toPxX(q.x2), fMap.toPxY(q.h), 7, theme.cyan, theme.isDark);
+  c.restore();
+
+  // Shifted Extrema Proof Readout Bar
+  drawRoundRectPath(c, 84, 894, 820, 86, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+  c.font = '600 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`x₁ = ${q.x1.toFixed(2)}   |   2x₀−x₁ = ${q.xRefl.toFixed(2)}   |   x₂ = ${q.x2.toFixed(2)}`, 112, 922);
+  c.fillStyle = theme.emerald;
+  c.fillText(`Verified: (x₁ + x₂)/2 = ${((q.x1 + q.x2) * 0.5).toFixed(3)} > x₀ = ${q.x0.toFixed(2)}   ·   Slope f'(xₜ) = ${q.slopeTan.toFixed(2)}`, 112, 954);
+
+  // RIGHT CARD: Conic Focal Chord & Optical Harmonic Law
+  drawCardPanel(
+    c,
+    theme,
+    980,
+    102,
+    892,
+    904,
+    'Conic Focal Chord & Optical Harmonic Law',
+    q.conicKind,
+    theme.amber
+  );
+
+  const viewSpan = q.ecc < 0.92 ? Math.max(3.6, (q.ecc * q.p) / (1 - q.ecc) * 0.62 + 1.8) : 4.6;
+  const cRect = { x: 1068, y: 194, w: 766, h: 634 };
+  const cxMin = -viewSpan * 1.15;
+  const cxMax = Math.max(2.3, viewSpan * 0.65);
+  const cySpan = ((cxMax - cxMin) * cRect.h) / cRect.w * 0.5;
+  const cMap = drawAxesBox(
+    c,
+    theme,
+    cRect,
+    cxMin,
+    cxMax,
+    -cySpan,
+    cySpan,
+    [-4, -2, 0, 2],
+    [-2, 0, 2],
+    'Horizontal Optical Axis',
+    'Transverse Axis'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(cRect.x, cRect.y, cRect.w, cRect.h);
+  c.clip();
+
+  // Directrix line x = p
+  const pxDir = cMap.toPxX(q.p);
+  c.strokeStyle = theme.amber;
+  c.setLineDash([8, 6]);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(pxDir, cRect.y);
+  c.lineTo(pxDir, cRect.y + cRect.h);
+  c.stroke();
+  c.setLineDash([]);
+  c.font = '600 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'right';
+  c.fillText('Directrix x = p', pxDir - 10, cRect.y + 24);
+  c.textAlign = 'left';
+
+  // Plot Conic curve r(theta)
+  let seg = [];
+  for (let i = 0; i <= 360; i += 1) {
+    const th = (i / 360) * Math.PI * 2;
+    const denom = 1 + q.ecc * Math.cos(th);
+    if (denom > 0.08) {
+      const rv = (q.ecc * q.p) / denom;
+      if (rv > 0 && rv < 25) {
+        seg.push([cMap.toPxX(rv * Math.cos(th)), cMap.toPxY(rv * Math.sin(th))]);
+        continue;
+      }
+    }
+    if (seg.length > 1) drawGlowPath(c, seg, theme.cyan, 3.6, theme.isDark);
+    seg = [];
+  }
+  if (seg.length > 1) drawGlowPath(c, seg, theme.cyan, 3.6, theme.isDark);
+
+  // Focus F(0, 0) & Endpoint A
+  const ax = q.rA * Math.cos(q.thetaA);
+  const ay = q.rA * Math.sin(q.thetaA);
+  const pF = [cMap.toPxX(0), cMap.toPxY(0)];
+  const pA = [cMap.toPxX(ax), cMap.toPxY(ay)];
+
+  if (q.rB !== null) {
+    const bx = q.rB * Math.cos(q.thetaB);
+    const by = q.rB * Math.sin(q.thetaB);
+    const pB = [cMap.toPxX(bx), cMap.toPxY(by)];
+    drawGlowPath(c, [pA, pB], theme.amber, 3.2, theme.isDark);
+
+    // Animated optical pulse along F -> A -> B
+    const pulse = (state.elapsed * 0.85) % 1;
+    const pxRay = pF[0] + (pA[0] - pF[0]) * pulse;
+    const pyRay = pF[1] + (pA[1] - pF[1]) * pulse;
+    drawGlowDot(c, pxRay, pyRay, 5, theme.emerald, theme.isDark);
+    drawGlowDot(c, pB[0], pB[1], 7, theme.amberSoft, theme.isDark);
+  } else {
+    drawGlowPath(c, [pF, pA], theme.amber, 3.2, theme.isDark);
+  }
+
+  drawGlowDot(c, pF[0], pF[1], 7, theme.emerald, theme.isDark);
+  drawGlowDot(c, pA[0], pA[1], 7, theme.cyanSoft, theme.isDark);
+
+  c.font = '700 16px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.fillText('F', pF[0] - 24, pF[1] + 22);
+  c.fillStyle = theme.cyanSoft;
+  c.fillText('A', pA[0] + 14, pA[1] - 12);
+  c.restore();
+
+  // Conic Readout Bar
+  drawRoundRectPath(c, 1016, 894, 820, 86, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+  c.font = '600 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(
+    q.rB !== null
+      ? `|AF| = ${q.rA.toFixed(3)}   |   |BF| = ${q.rB.toFixed(3)}   |   θ = ${(q.thetaA * 180 / Math.PI).toFixed(1)}°`
+      : `|AF| = ${q.rA.toFixed(3)}   |   Hyperbolic Open Ray (θ = ${(q.thetaA * 180 / Math.PI).toFixed(1)}°)`,
+    1044,
+    922
+  );
+  c.fillStyle = theme.emerald;
+  c.fillText(
+    q.harmonicSum !== null
+      ? `Harmonic Law: 1/|AF| + 1/|BF| = ${q.harmonicSum.toFixed(4)} = 2/(ep) (${q.harmonicExpected.toFixed(4)})`
+      : `Conic Polar Invariant: 2/(ep) = ${q.harmonicExpected.toFixed(4)}`,
+    1044,
+    954
+  );
+}
+
+// ---------------------------------------------------------------------------
+// MODEL 4: 8x8 2D Cosine Basis (JPEG Wave Explorer)
+// ---------------------------------------------------------------------------
+const ZIGZAG_64 = (() => {
+  const order = [];
+  for (let s = 0; s <= 14; s += 1) {
+    if (s % 2 === 0) {
+      for (let u = Math.min(s, 7); u >= Math.max(0, s - 7); u -= 1) {
+        order.push([u, s - u]);
+      }
+    } else {
+      for (let u = Math.max(0, s - 7); u <= Math.min(s, 7); u += 1) {
+        order.push([u, s - u]);
+      }
+    }
+  }
+  return order;
+})();
+
+const DCT_BASIS_8X8 = (() => {
+  // 8x8 orthonormal 1D matrix C[u][x]
+  const c1d = [];
+  for (let u = 0; u < 8; u += 1) {
+    const row = [];
+    const alpha = u === 0 ? Math.sqrt(1 / 8) : Math.sqrt(2 / 8);
+    for (let x = 0; x < 8; x += 1) {
+      row.push(alpha * Math.cos(((2 * x + 1) * u * Math.PI) / 16));
+    }
+    c1d.push(row);
+  }
+  const basis2d = [];
+  for (let u = 0; u < 8; u += 1) {
+    for (let v = 0; v < 8; v += 1) {
+      const mat = new Float32Array(64);
+      for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 8; x += 1) {
+          mat[y * 8 + x] = c1d[u][x] * c1d[v][y];
+        }
+      }
+      basis2d.push(mat);
+    }
+  }
+  return { c1d, basis2d };
+})();
+
+function buildPattern32x32(patternKey) {
+  const N = 32;
+  const img = new Float32Array(N * N);
+  for (let y = 0; y < N; y += 1) {
+    const yn = (y / (N - 1)) * 2 - 1;
+    for (let x = 0; x < N; x += 1) {
+      const xn = (x / (N - 1)) * 2 - 1;
+      let val = 0;
+      if (patternKey === 'interferogram') {
+        const r1 = Math.hypot(xn + 0.35, yn + 0.15);
+        const r2 = Math.hypot(xn - 0.35, yn - 0.15);
+        const ring = 0.5 + 0.5 * Math.cos(10.5 * r1 - 9.0 * r2);
+        const env = Math.exp(-0.9 * (xn * xn + yn * yn));
+        val = 0.15 + 0.85 * env * ring;
+      } else if (patternKey === 'airfoil') {
+        const dx = xn - 0.05;
+        const dy = yn;
+        const camber = 0.12 * (1 - dx * dx);
+        const halfThick = dx > -0.75 && dx < 0.85
+          ? 0.32 * Math.sqrt(Math.max(0, (dx + 0.75) / 1.6)) * (0.85 - dx)
+          : -1;
+        const inside = Math.abs(dy - camber) < halfThick;
+        val = inside ? 0.92 : (0.22 + 0.18 * Math.sin(3.2 * yn) * Math.cos(2.5 * xn));
+      } else {
+        // Quantum Crest
+        const r = Math.hypot(xn, yn);
+        const th = Math.atan2(yn, xn);
+        const crest = Math.cos(4 * th) * Math.exp(-2.8 * (r - 0.52) ** 2);
+        const core = Math.exp(-12 * r * r);
+        val = Math.max(0, Math.min(1, 0.25 + 0.55 * core + 0.45 * crest));
+      }
+      img[y * N + x] = Math.max(0, Math.min(1, val));
+    }
+  }
+  return img;
+}
+
+function getDctPatternData(patternKey) {
+  if (state.dct.cache && state.dct.cacheKey === patternKey) {
+    return state.dct.cache;
+  }
+  const N = 32;
+  const target = buildPattern32x32(patternKey);
+  const blockCoeffs = []; // 16 blocks, each 64 coeffs indexed u*8+v
+
+  const modeEnergy = new Float32Array(64);
+  let totalEnergy = 0;
+
+  for (let by = 0; by < 4; by += 1) {
+    for (let bx = 0; bx < 4; bx += 1) {
+      const coeffs = new Float32Array(64);
+      for (let u = 0; u < 8; u += 1) {
+        for (let v = 0; v < 8; v += 1) {
+          const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
+          let sum = 0;
+          for (let y = 0; y < 8; y += 1) {
+            const gy = by * 8 + y;
+            for (let x = 0; x < 8; x += 1) {
+              sum += target[gy * N + (bx * 8 + x)] * basis[y * 8 + x];
+            }
+          }
+          coeffs[u * 8 + v] = sum;
+          totalEnergy += sum * sum;
+        }
+      }
+      blockCoeffs.push(coeffs);
+    }
+  }
+
+  // Accumulate incremental reconstructions for K = 1..64
+  const reconByK = [];
+  const energyPctByK = [];
+  const psnrByK = [];
+  const running = new Float32Array(N * N);
+  let cumEnergy = 0;
+
+  for (let k = 0; k < 64; k += 1) {
+    const [u, v] = ZIGZAG_64[k];
+    const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
+    let kEnergy = 0;
+
+    let bIdx = 0;
+    for (let by = 0; by < 4; by += 1) {
+      for (let bx = 0; bx < 4; bx += 1) {
+        const cVal = blockCoeffs[bIdx][u * 8 + v];
+        kEnergy += cVal * cVal;
+        for (let y = 0; y < 8; y += 1) {
+          const gy = by * 8 + y;
+          for (let x = 0; x < 8; x += 1) {
+            running[gy * N + (bx * 8 + x)] += cVal * basis[y * 8 + x];
+          }
+        }
+        bIdx += 1;
+      }
+    }
+
+    modeEnergy[k] = kEnergy;
+    cumEnergy += kEnergy;
+
+    const snap = new Float32Array(running);
+    reconByK.push(snap);
+    energyPctByK.push((cumEnergy / Math.max(1e-9, totalEnergy)) * 100);
+
+    let mse = 0;
+    for (let p = 0; p < N * N; p += 1) {
+      const clamped = Math.max(0, Math.min(1, snap[p]));
+      const diff = target[p] - clamped;
+      mse += diff * diff;
+    }
+    mse /= N * N;
+    psnrByK.push(mse < 1e-10 ? 99.9 : 10 * Math.log10(1.0 / mse));
+  }
+
+  let spatialEnergy = 0;
+  for (let p = 0; p < N * N; p += 1) spatialEnergy += target[p] * target[p];
+  const parsevalResidual = Math.abs(totalEnergy - spatialEnergy);
+
+  const cache = { target, reconByK, energyPctByK, psnrByK, modeEnergy, totalEnergy, parsevalResidual };
+  state.dct.cache = cache;
+  state.dct.cacheKey = patternKey;
+  return cache;
+}
+
+function ensureDctTileBitmaps(theme) {
+  const existing = theme.isDark ? state.dct.tileCanvasesDark : state.dct.tileCanvasesPaper;
+  if (existing) return existing;
+
+  const tiles = [];
+  for (let u = 0; u < 8; u += 1) {
+    for (let v = 0; v < 8; v += 1) {
+      const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
+      const off = document.createElement('canvas');
+      off.width = 48;
+      off.height = 48;
+      const oc = off.getContext('2d');
+      const cell = 6;
+      for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 8; x += 1) {
+          const val = basis[y * 8 + x] * 4.0; // scale [-0.25..0.25] -> [-1..1]
+          const t = Math.max(0, Math.min(1, 0.5 + 0.5 * val));
+          if (theme.isDark) {
+            const r = Math.round(8 + 240 * Math.max(0, t - 0.5) * 1.4);
+            const g = Math.round(25 + 175 * t);
+            const b = Math.round(60 + 195 * Math.min(1, t * 1.2));
+            oc.fillStyle = `rgb(${r},${g},${b})`;
+          } else {
+            const lum = Math.round(25 + 222 * t);
+            oc.fillStyle = `rgb(${lum},${lum},${Math.min(255, lum + 6)})`;
+          }
+          oc.fillRect(x * cell, y * cell, cell, cell);
+        }
+      }
+      tiles.push(off);
+    }
+  }
+  if (theme.isDark) state.dct.tileCanvasesDark = tiles;
+  else state.dct.tileCanvasesPaper = tiles;
+  return tiles;
+}
+
+function draw32x32Image(c, theme, data32, x, y, size) {
+  const N = 32;
+  const cell = size / N;
+  for (let py = 0; py < N; py += 1) {
+    for (let px = 0; px < N; px += 1) {
+      const v = Math.max(0, Math.min(1, data32[py * N + px]));
+      if (theme.isDark) {
+        const r = Math.round(8 + 240 * Math.pow(v, 1.5));
+        const g = Math.round(20 + 190 * v);
+        const b = Math.round(45 + 210 * Math.sqrt(v));
+        c.fillStyle = `rgb(${r},${g},${b})`;
+      } else {
+        const r = Math.round(250 - 220 * v);
+        const g = Math.round(247 - 175 * v);
+        const b = Math.round(240 - 115 * v);
+        c.fillStyle = `rgb(${r},${g},${b})`;
+      }
+      c.fillRect(x + px * cell, y + py * cell, Math.ceil(cell), Math.ceil(cell));
+    }
+  }
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.strokeRect(x, y, size, size);
+}
+
+function computeDctQuantities() {
+  const k = Math.max(1, Math.min(64, Math.round(state.dct.kWaves)));
+  const data = getDctPatternData(state.dct.pattern);
+  const [activeU, activeV] = ZIGZAG_64[k - 1];
+  return {
+    k,
+    activeU,
+    activeV,
+    energyPct: data.energyPctByK[k - 1],
+    psnr: data.psnrByK[k - 1],
+    compressionRatio: 64 / k,
+    parsevalResidual: data.parsevalResidual,
+    data
+  };
+}
+
+function renderDct(c, theme) {
+  const q = computeDctQuantities();
+  const tiles = ensureDctTileBitmaps(theme);
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.dct.tag,
+    `Parseval Residual ||R|| = ${q.parsevalResidual.toExponential(1)}`,
+    `8×8 2D Orthonormal DCT-II · K = ${q.k}/64 Waves · Active Mode (u=${q.activeU}, v=${q.activeV}) · Energy = ${q.energyPct.toFixed(1)}%`
+  );
+
+  // LEFT CARD: 8x8 Basis Matrix Gallery
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    892,
+    904,
+    '8×8 Orthonormal 2D Cosine Basis Matrix',
+    `Retained: ${q.k} / 64 Zig-Zag Waves`,
+    theme.cyan
+  );
+
+  const gridX = 114;
+  const gridY = 200;
+  const cellPitch = 96;
+  const tileSz = 82;
+
+  // Map (u, v) -> zig-zag rank 1..64
+  const rankGrid = new Int32Array(64);
+  for (let i = 0; i < 64; i += 1) {
+    const [u, v] = ZIGZAG_64[i];
+    rankGrid[v * 8 + u] = i + 1; // col u, row v
+  }
+
+  for (let v = 0; v < 8; v += 1) {
+    for (let u = 0; u < 8; u += 1) {
+      const rank = rankGrid[v * 8 + u];
+      const tx = gridX + u * cellPitch;
+      const ty = gridY + v * cellPitch;
+      const isActive = rank <= q.k;
+      const isCurrent = rank === q.k;
+
+      c.save();
+      c.globalAlpha = isActive ? 1.0 : 0.24;
+      c.drawImage(tiles[u * 8 + v], tx, ty, tileSz, tileSz);
+      c.restore();
+
+      c.save();
+      c.strokeStyle = isCurrent ? theme.amber : (isActive ? theme.cyan : theme.border);
+      c.lineWidth = isCurrent ? 4 : (isActive ? 2 : 1);
+      c.strokeRect(tx, ty, tileSz, tileSz);
+
+      // Rank pill
+      const rankStr = String(rank);
+      c.font = '700 12px "JetBrains Mono", monospace';
+      const rw = c.measureText(rankStr).width + 8;
+      c.fillStyle = theme.isDark ? 'rgba(5, 8, 20, 0.78)' : 'rgba(255, 255, 255, 0.85)';
+      c.fillRect(tx + 2, ty + 2, rw, 16);
+      c.fillStyle = isCurrent ? theme.amberSoft : (isActive ? theme.cyanSoft : theme.muted);
+      c.textBaseline = 'top';
+      c.fillText(rankStr, tx + 6, ty + 4);
+      c.restore();
+    }
+  }
+
+  // Zig-zag path line connecting 1..K
+  if (q.k > 1) {
+    const zzPts = [];
+    for (let i = 0; i < q.k; i += 1) {
+      const [u, v] = ZIGZAG_64[i];
+      zzPts.push([gridX + u * cellPitch + tileSz * 0.5, gridY + v * cellPitch + tileSz * 0.5]);
+    }
+    c.save();
+    c.strokeStyle = theme.amberSoft;
+    c.globalAlpha = 0.72;
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(zzPts[0][0], zzPts[0][1]);
+    for (let i = 1; i < zzPts.length; i += 1) c.lineTo(zzPts[i][0], zzPts[i][1]);
+    c.stroke();
+    c.restore();
+  }
+
+  // RIGHT-TOP CARD: Target vs K-Wave Partial Reconstruction
+  drawCardPanel(
+    c,
+    theme,
+    972,
+    102,
+    900,
+    476,
+    'Target Signal vs K-Wave Reconstruction',
+    `PSNR: ${q.k === 64 ? '∞' : q.psnr.toFixed(1)} dB · ${q.compressionRatio.toFixed(1)}×`,
+    theme.amber
+  );
+
+  const reconData = q.data.reconByK[q.k - 1];
+  const imgSize = 272;
+  draw32x32Image(c, theme, q.data.target, 1018, 218, imgSize);
+  draw32x32Image(c, theme, reconData, 1326, 218, imgSize);
+
+  // Active Basis Tile Preview
+  const activeTile = tiles[q.activeU * 8 + q.activeV];
+  c.drawImage(activeTile, 1644, 240, 176, 176);
+  c.strokeStyle = theme.amber;
+  c.lineWidth = 3;
+  c.strokeRect(1644, 240, 176, 176);
+
+  c.font = '600 17px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.textBaseline = 'top';
+  c.fillText('Reference Target (64/64)', 1046, 504);
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`Reconstructed (${q.k}/64)`, 1356, 504);
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`Mode (u=${q.activeU}, v=${q.activeV})`, 1656, 434);
+
+  // RIGHT-BOTTOM CARD: Spectral Energy Spectrum
+  drawCardPanel(
+    c,
+    theme,
+    972,
+    602,
+    900,
+    404,
+    'Zig-Zag Spectral Energy Capture',
+    `${q.energyPct.toFixed(2)}% Captured`,
+    theme.emerald
+  );
+
+  const barBox = { x: 1032, y: 694, w: 790, h: 196 };
+  c.fillStyle = theme.cardWell;
+  c.fillRect(barBox.x, barBox.y, barBox.w, barBox.h);
+  c.strokeStyle = theme.border;
+  c.strokeRect(barBox.x, barBox.y, barBox.w, barBox.h);
+
+  const maxModeE = Math.max(1e-6, ...q.data.modeEnergy.slice(1)); // exclude DC domination so AC peaks show
+  const bw = (barBox.w - 20) / 64;
+  for (let i = 0; i < 64; i += 1) {
+    const norm = i === 0 ? 1.0 : Math.min(1.0, Math.sqrt(q.data.modeEnergy[i] / maxModeE));
+    const bh = Math.max(4, norm * (barBox.h - 24));
+    const bx = barBox.x + 10 + i * bw;
+    const by = barBox.y + barBox.h - 8 - bh;
+    const isCur = i === q.k - 1;
+    const isRetained = i < q.k;
+    c.fillStyle = isCur ? theme.amber : (isRetained ? theme.emerald : (theme.isDark ? '#1e293b' : '#cbd5e1'));
+    c.fillRect(bx, by, Math.max(3, bw - 3), bh);
+  }
+
+  c.font = '700 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.fillText(`Energy Retained: ${q.energyPct.toFixed(2)}%   |   PSNR: ${q.k === 64 ? '∞' : q.psnr.toFixed(1)} dB   |   Ratio: ${(64 / q.k).toFixed(1)} : 1`, 1032, 922);
+}
+
+// ---------------------------------------------------------------------------
+// Controls & Telemetry Synchronization
+// ---------------------------------------------------------------------------
+function renderControlsAndTelemetry() {
+  const meta = MODEL_META[state.activeModel];
+  document.getElementById('model-title').textContent = meta.title;
+  document.getElementById('model-desc').textContent = meta.desc;
+  document.getElementById('btn-sim-action').textContent = meta.actionLabel;
+  document.getElementById('btn-sim-play').textContent = state.playing ? 'Pause' : 'Play';
+
+  const offerCta = document.getElementById('sandbox-offer-cta');
+  const offer = OFFER_CATALOG[meta.offerKey] || OFFER_CATALOG.pack01;
+  if (offerCta && offer) {
+    offerCta.href = offer.url;
+    offerCta.dataset.offer = meta.offerKey;
+    offerCta.textContent = offer.cta;
+  }
+
+  const container = document.getElementById('controls-sliders');
+  container.innerHTML = '';
+
+  const addRange = (id, label, min, max, step, val, fmt, onChange) => {
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', id);
+    lbl.textContent = label;
+    const valSpan = document.createElement('span');
+    valSpan.className = 'slider-val';
+    valSpan.id = `${id}-val`;
+    valSpan.textContent = fmt(val);
+    head.append(lbl, valSpan);
+
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.id = id;
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(val);
+    input.addEventListener('input', () => {
+      const num = Number(input.value);
+      valSpan.textContent = fmt(num);
+      onChange(num);
+      updateTelemetryOnly();
+    });
+
+    item.append(head, input);
+    container.appendChild(item);
+  };
+
+  if (state.activeModel === 'photonic') {
+    addRange('ctrl-n2', 'Index Ratio n₂ / n₁', 0.5, 3.0, 0.05, state.photonic.n2Ratio, (v) => v.toFixed(2), (v) => {
+      state.photonic.n2Ratio = v;
+    });
+    addRange('ctrl-k0', 'Conserved Wavevector k₀', 1.5, 8.0, 0.1, state.photonic.k0, (v) => v.toFixed(1), (v) => {
+      state.photonic.k0 = v;
+    });
+  } else if (state.activeModel === 'joukowsky') {
+    addRange('ctrl-alpha', 'Angle of Attack α', -10, 22, 0.5, state.joukowsky.alphaDeg, (v) => `${v.toFixed(1)}°`, (v) => {
+      state.joukowsky.alphaDeg = v;
+    });
+    addRange('ctrl-gamma', 'Circulation Γ', -6.0, 8.0, 0.05, state.joukowsky.gamma, (v) => v.toFixed(2), (v) => {
+      state.joukowsky.gamma = v;
+    });
+    addRange('ctrl-particles', 'Particle Streamlines', 40, 240, 10, state.joukowsky.particleCount, (v) => `${Math.round(v)}`, (v) => {
+      state.joukowsky.particleCount = Math.round(v);
+      initJoukParticles(state.joukowsky.particleCount);
+    });
+  } else if (state.activeModel === 'calculus') {
+    addRange('ctrl-x0', 'Extrema Shift x₀', -1.5, 2.0, 0.05, state.calculus.x0, (v) => v.toFixed(2), (v) => {
+      state.calculus.x0 = v;
+    });
+    addRange('ctrl-ecc', 'Conic Eccentricity e', 0.25, 1.4, 0.01, state.calculus.ecc, (v) => v.toFixed(2), (v) => {
+      state.calculus.ecc = v;
+    });
+    addRange('ctrl-tan', 'Tangent & Chord Sweep', 0.15, 2.8, 0.02, state.calculus.tangentT, (v) => v.toFixed(2), (v) => {
+      state.calculus.tangentT = v;
+      state.calculus.sweeping = false;
+    });
+  } else if (state.activeModel === 'dct') {
+    addRange('ctrl-k-waves', 'Retained DCT Waves K', 1, 64, 1, state.dct.kWaves, (v) => `${Math.round(v)} / 64`, (v) => {
+      state.dct.kWaves = Math.round(v);
+    });
+
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-dct-pattern');
+    lbl.textContent = 'Target Signal Pattern';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-dct-pattern';
+    sel.className = 'slider-select';
+    for (const [val, text] of [['interferogram', 'Optical Interferogram'], ['airfoil', 'Airfoil Silhouette'], ['quantum', 'Quantum Crest']]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.dct.pattern === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      state.dct.pattern = sel.value;
+      updateTelemetryOnly();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
+  }
+
+  updateTelemetryOnly();
+}
+
+function updateTelemetryOnly() {
+  const list = document.getElementById('telemetry-list');
+  let items = [];
+
+  if (state.activeModel === 'photonic') {
+    const q = computePhotonicQuantities();
+    items = [
+      ['Transmission Tₜ', `${q.Tt >= 0 ? '+' : ''}${q.Tt.toFixed(3)}`],
+      ['Time-Echo Rₜ', `${q.Rt >= 0 ? '+' : ''}${q.Rt.toFixed(3)}`],
+      ['Frequency Split ω₂/ω₁', `${q.freqRatio.toFixed(3)}`],
+      ['D & B Continuity Residual', `${q.residual.toFixed(4)}`]
+    ];
+  } else if (state.activeModel === 'joukowsky') {
+    const q = computeJoukowskyQuantities();
+    items = [
+      ['Lift Coefficient C_L', q.cl.toFixed(3)],
+      ['Kutta Target Γ_K', q.gammaKutta.toFixed(2)],
+      ['TE Residual |W\'|/U', q.kuttaResidual.toFixed(3)],
+      ['Active Streamlines', String(state.joukowsky.particleCount)]
+    ];
+  } else if (state.activeModel === 'calculus') {
+    const q = computeCalculusQuantities();
+    items = [
+      ['Midpoint (x₁+x₂)/2', `${((q.x1 + q.x2) * 0.5).toFixed(3)} (> ${q.x0.toFixed(2)})`],
+      ['Tangent Slope f\'(xₜ)', q.slopeTan.toFixed(3)],
+      ['Conic Regime', q.conicKind],
+      ['Harmonic 2/(ep)', q.harmonicExpected.toFixed(4)]
+    ];
+  } else if (state.activeModel === 'dct') {
+    const q = computeDctQuantities();
+    items = [
+      ['Active Basis (u, v)', `(${q.activeU}, ${q.activeV})`],
+      ['Spectral Energy', `${q.energyPct.toFixed(2)}%`],
+      ['Signal PSNR', q.k === 64 ? '∞ dB' : `${q.psnr.toFixed(1)} dB`],
+      ['Compression Ratio', `${q.compressionRatio.toFixed(1)} : 1`]
+    ];
+  }
+
+  list.innerHTML = '';
+  for (const [label, val] of items) {
+    const box = document.createElement('div');
+    box.className = 'telemetry-box';
+    const l = document.createElement('div');
+    l.className = 'telemetry-lbl';
+    l.textContent = label;
+    const v = document.createElement('div');
+    v.className = 'telemetry-val';
+    v.textContent = val;
+    box.append(l, v);
+    list.appendChild(box);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Animation Loop
+// ---------------------------------------------------------------------------
+function tick(ts) {
+  if (!state.lastTs) state.lastTs = ts;
+  const dt = Math.min(0.05, (ts - state.lastTs) / 1000);
+  state.lastTs = ts;
+
+  if (state.playing && state.activeTab === 'sandbox') {
+    state.elapsed += dt;
+    if (state.activeModel === 'photonic') {
+      state.photonic.simTime += dt * 1.15;
+      if (state.photonic.simTime > state.photonic.tMax) {
+        state.photonic.simTime = 0.6;
+      }
+    } else if (state.activeModel === 'joukowsky') {
+      stepJoukParticles(dt * 1.45);
+    } else if (state.activeModel === 'calculus' && state.calculus.sweeping) {
+      state.calculus.tangentT += dt * 0.75;
+      if (state.calculus.tangentT > 2.8) state.calculus.tangentT = 0.15;
+      const tanSlider = document.getElementById('ctrl-tan');
+      const tanVal = document.getElementById('ctrl-tan-val');
+      if (tanSlider) tanSlider.value = String(state.calculus.tangentT);
+      if (tanVal) tanVal.textContent = state.calculus.tangentT.toFixed(2);
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'dct') {
+      state.dct.sweepAccum += dt;
+      if (state.dct.sweepAccum >= 0.13) {
+        state.dct.sweepAccum = 0;
+        state.dct.kWaves = state.dct.kWaves >= 64 ? 1 : state.dct.kWaves + 1;
+        const kSlider = document.getElementById('ctrl-k-waves');
+        const kVal = document.getElementById('ctrl-k-waves-val');
+        if (kSlider) kSlider.value = String(state.dct.kWaves);
+        if (kVal) kVal.textContent = `${state.dct.kWaves} / 64`;
+        updateTelemetryOnly();
+      }
+    }
+  }
+
+  const theme = THEMES[state.themeKey];
+  if (state.activeModel === 'photonic') renderPhotonic(ctx, theme);
+  else if (state.activeModel === 'joukowsky') renderJoukowsky(ctx, theme);
+  else if (state.activeModel === 'calculus') renderCalculus(ctx, theme);
+  else if (state.activeModel === 'dct') renderDct(ctx, theme);
+
+  window.requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------------------
+// 8-Check Browser Fallback Audit Engine (mirrors lib/latex-audit.mjs)
+// ---------------------------------------------------------------------------
+function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscript' } = {}) {
+  const cleanTitle = String(title || 'Physics Manuscript').trim().slice(0, 120) || 'Physics Manuscript';
+  const raw = String(latexText || '').replace(/\r\n?/g, '\n');
+  const stripped = raw
+    .split('\n')
+    .map((line) => {
+      for (let i = 0; i < line.length; i += 1) {
+        if (line[i] === '%') {
+          let bs = 0;
+          for (let j = i - 1; j >= 0 && line[j] === '\\'; j -= 1) bs += 1;
+          if (bs % 2 === 0) return line.slice(0, i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
+
+  if (!stripped.trim()) {
+    return {
+      title: cleanTitle,
+      score: 10,
+      equationCount: 0,
+      symbolCount: 0,
+      symbols: [],
+      checks: [
+        {
+          id: 'MATH_DELIMITERS',
+          severity: 'critical',
+          title: 'Empty LaTeX Manuscript Input',
+          detail: 'No LaTeX equations or prose provided to audit.',
+          fix: 'Paste a LaTeX section or click "Load Topological Hamiltonian Sample".'
+        }
+      ],
+      recommendedPack: {
+        id: 'pack02',
+        name: 'Pack 02 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
+        price: '$24',
+        offerKey: 'pack02',
+        reason: 'Paste equations to run all 8 consistency & SymPy checks.'
+      }
+    };
+  }
+
+  const displayEnvs = new Set(['equation', 'equation*', 'align', 'align*', 'alignat', 'alignat*', 'gather', 'gather*', 'multline', 'multline*', 'flalign', 'flalign*', 'eqnarray', 'eqnarray*', 'displaymath']);
+  const numberedEnvs = new Set(['equation', 'align', 'alignat', 'gather', 'multline', 'flalign', 'eqnarray']);
+  const envStack = [];
+  const delimIssues = [];
+  const displayBlocks = [];
+  const inlineBlocks = [];
+  let activeDelim = null;
+  let activeEnv = null;
+  let line = 1;
+  let i = 0;
+
+  while (i < stripped.length) {
+    const ch = stripped[i];
+    if (ch === '\n') { line += 1; i += 1; continue; }
+    if (ch === '\\') {
+      const next = stripped[i + 1];
+      if (!next) { i += 1; continue; }
+      if (next === '\\' || '$%{}&_#'.includes(next)) { i += 2; continue; }
+      if (next === '(') {
+        if (activeDelim || activeEnv) delimIssues.push(`Line ${line}: Nested \\(`);
+        else activeDelim = { type: '\\(', line, start: i + 2 };
+        i += 2; continue;
+      }
+      if (next === ')') {
+        if (activeDelim && activeDelim.type === '\\(') {
+          inlineBlocks.push({ line: activeDelim.line, content: stripped.slice(activeDelim.start, i) });
+          activeDelim = null;
+        } else delimIssues.push(`Line ${line}: Unmatched \\)`);
+        i += 2; continue;
+      }
+      if (next === '[') {
+        if (activeDelim || activeEnv) delimIssues.push(`Line ${line}: Nested \\[`);
+        else activeDelim = { type: '\\[', line, start: i + 2 };
+        i += 2; continue;
+      }
+      if (next === ']') {
+        if (activeDelim && activeDelim.type === '\\[') {
+          displayBlocks.push({ env: null, numbered: false, line: activeDelim.line, content: stripped.slice(activeDelim.start, i) });
+          activeDelim = null;
+        } else delimIssues.push(`Line ${line}: Unmatched \\]`);
+        i += 2; continue;
+      }
+      const bm = stripped.slice(i).match(/^\\begin\{([a-zA-Z0-9*_-]+)\}/);
+      if (bm) {
+        const env = bm[1];
+        envStack.push({ env, line });
+        if (displayEnvs.has(env) && !activeEnv && !activeDelim) {
+          activeEnv = { env, line, start: i + bm[0].length };
+        }
+        i += bm[0].length; continue;
+      }
+      const em = stripped.slice(i).match(/^\\end\{([a-zA-Z0-9*_-]+)\}/);
+      if (em) {
+        const env = em[1];
+        if (!envStack.length) delimIssues.push(`Line ${line}: Unexpected \\end{${env}}`);
+        else {
+          const top = envStack.pop();
+          if (top.env !== env) delimIssues.push(`Line ${line}: Mismatched \\begin{${top.env}} closed by \\end{${env}}`);
+        }
+        if (activeEnv && activeEnv.env === env) {
+          displayBlocks.push({ env, numbered: numberedEnvs.has(env), line: activeEnv.line, content: stripped.slice(activeEnv.start, i) });
+          activeEnv = null;
+        }
+        i += em[0].length; continue;
+      }
+      i += 1; continue;
+    }
+    if (ch === '$') {
+      const dbl = stripped[i + 1] === '$';
+      if (activeEnv) {
+        delimIssues.push(`Line ${line}: Unexpected ${dbl ? '$$' : '$'} inside \\begin{${activeEnv.env}}`);
+        i += dbl ? 2 : 1; continue;
+      }
+      if (dbl) {
+        if (activeDelim && activeDelim.type === '$$') {
+          displayBlocks.push({ env: null, numbered: false, line: activeDelim.line, content: stripped.slice(activeDelim.start, i) });
+          activeDelim = null;
+        } else if (activeDelim) delimIssues.push(`Line ${line}: $$ collides with ${activeDelim.type}`);
+        else activeDelim = { type: '$$', line, start: i + 2 };
+        i += 2; continue;
+      } else {
+        if (activeDelim && activeDelim.type === '$') {
+          inlineBlocks.push({ line: activeDelim.line, content: stripped.slice(activeDelim.start, i) });
+          activeDelim = null;
+        } else if (activeDelim) delimIssues.push(`Line ${line}: $ collides with ${activeDelim.type}`);
+        else activeDelim = { type: '$', line, start: i + 1 };
+        i += 1; continue;
+      }
+    }
+    i += 1;
+  }
+  if (activeDelim) delimIssues.push(`Line ${activeDelim.line}: Unclosed ${activeDelim.type}`);
+  while (envStack.length) {
+    const u = envStack.pop();
+    delimIssues.push(`Line ${u.line}: Unclosed \\begin{${u.env}}`);
+  }
+
+  const allBlocks = [...displayBlocks, ...inlineBlocks];
+  const allMath = allBlocks.map((b) => b.content).join('\n');
+
+  // Check 1
+  const checks = [];
+  checks.push(delimIssues.length
+    ? { id: 'MATH_DELIMITERS', severity: 'critical', title: `Unbalanced Math Delimiters or Environments (${delimIssues.length})`, detail: delimIssues.slice(0, 3).join(' | '), fix: 'Balance every $...$, \\(...\\), \\[...\\], and \\begin/\\end pair.' }
+    : { id: 'MATH_DELIMITERS', severity: 'pass', title: 'Math Delimiters & Environments Balanced', detail: `Verified ${displayBlocks.length} display and ${inlineBlocks.length} inline math regions.`, fix: 'No action needed.' });
+
+  // Check 2: symbols & subscript drift
+  const greekSet = new Set(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'theta', 'vartheta', 'lambda', 'mu', 'nu', 'pi', 'rho', 'sigma', 'tau', 'phi', 'varphi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Sigma', 'Phi', 'Psi', 'Omega']);
+  const symCounts = new Map();
+  const subCollision = [];
+  const subMap = new Map();
+  const subRegex = /(?:^|[^\\a-zA-Z])([A-Za-z]|\\(?:alpha|beta|gamma|delta|theta|lambda|mu|nu|sigma|phi|varphi|psi|omega))\s*_\s*(\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|[A-Za-z0-9])/g;
+  let sm;
+  while ((sm = subRegex.exec(allMath)) !== null) {
+    const base = sm[1];
+    const inner = sm[2].startsWith('{') ? sm[2].slice(1, -1).trim() : sm[2];
+    const norm = inner.replace(/^\\(?:mathrm|text)\{([^{}]+)\}$/, '$1').toLowerCase();
+    const style = /^\\mathrm\{/.test(inner) ? 'mathrm' : (/^\\text/.test(inner) ? 'text' : (/^[a-zA-Z]{2,}$/.test(inner) ? 'italic' : 'char'));
+    const k = `${base}::${norm}`;
+    if (!subMap.has(k)) subMap.set(k, new Map());
+    subMap.get(k).set(style, `${base}_${sm[2]}`);
+  }
+  for (const [k, m] of subMap.entries()) {
+    if (m.size > 1) subCollision.push(`${k.split('::')[0]}: ${Array.from(m.values()).join(' vs ')}`);
+  }
+  const hasPhiMix = /\\phi\b/.test(allMath) && /\\varphi\b/.test(allMath);
+  const symTokenRe = /\\([a-zA-Z]+)|(?<![\\a-zA-Z])([A-Za-z])(?![a-zA-Z])/g;
+  const cleanedMath = allMath.replace(/\\(?:label|ref|eqref|text|mathrm|begin|end)\{[^{}]*\}/g, ' ');
+  while ((sm = symTokenRe.exec(cleanedMath)) !== null) {
+    const tok = sm[1] ? (greekSet.has(sm[1]) ? `\\${sm[1]}` : null) : sm[2];
+    if (tok) symCounts.set(tok, (symCounts.get(tok) || 0) + 1);
+  }
+  const symbols = Array.from(symCounts.entries()).map(([symbol, count]) => ({ symbol, count })).sort((a, b) => b.count - a.count);
+
+  checks.push(subCollision.length || hasPhiMix
+    ? { id: 'SYMBOL_DRIFT', severity: 'critical', title: 'Symbol Variant or Subscript Style Drift Detected', detail: [...subCollision, hasPhiMix ? '\\phi vs \\varphi mixed' : ''].filter(Boolean).join(' | '), fix: 'Standardize subscripts to \\mathrm{...} and unify Greek glyphs.' }
+    : { id: 'SYMBOL_DRIFT', severity: 'pass', title: 'Physics Symbols & Subscript Styles Consistent', detail: `Audited ${symbols.length} distinct symbol(s).`, fix: 'No action needed.' });
+
+  // Check 3: Vector notation
+  const vecSyms = new Set();
+  const boldSyms = new Set();
+  let vm;
+  const vr = /\\vec\{([^{}]+)\}/g;
+  while ((vm = vr.exec(allMath)) !== null) vecSyms.add(vm[1].trim());
+  const br = /\\(?:mathbf|bm|boldsymbol)\{([^{}]+)\}/g;
+  while ((vm = br.exec(allMath)) !== null) boldSyms.add(vm[1].trim());
+  const overlapVec = Array.from(vecSyms).filter((x) => boldSyms.has(x));
+  checks.push(overlapVec.length
+    ? { id: 'VECTOR_NOTATION', severity: 'critical', title: `Vector Notation Drift on Symbol(s): ${overlapVec.join(', ')}`, detail: `Mixed \\vec{${overlapVec[0]}} and \\mathbf{${overlapVec[0]}}.`, fix: 'Use \\mathbf{...} consistently.' }
+    : (vecSyms.size && boldSyms.size
+      ? { id: 'VECTOR_NOTATION', severity: 'warning', title: 'Mixed \\vec and \\mathbf Vector Styles', detail: 'Both arrow and boldface vectors appear.', fix: 'Unify vector styling.' }
+      : { id: 'VECTOR_NOTATION', severity: 'pass', title: 'Vector Notation Consistent', detail: 'No conflicting \\vec vs \\mathbf notation found.', fix: 'No action needed.' }));
+
+  // Check 4: Differentials
+  const uprightD = (allMath.match(/\\(?:mathrm|text|operatorname)\{d\}/g) || []).length;
+  const italicDiff = /\b(?:d[xytzk]|\\frac\{d[^}]*\}\{d[^}]*\})/g.test(allMath.replace(/\\(?:mathrm|text)\{d[a-zA-Z]*\}/g, ' '));
+  checks.push(italicDiff
+    ? { id: 'DIFFERENTIAL_OPERATOR', severity: uprightD ? 'critical' : 'warning', title: 'Italic Differential Operator(s) Detected', detail: 'Found italic dx/dt inside integrals or derivatives.', fix: 'Replace with upright \\,\\mathrm{d}x and \\frac{\\mathrm{d}}{\\mathrm{d}t}.' }
+    : { id: 'DIFFERENTIAL_OPERATOR', severity: 'pass', title: 'Differential Formatting Clean', detail: 'No unformatted italic dx/dt found.', fix: 'No action needed.' });
+
+  // Check 5: \left/\right and [A, B]
+  let lrImbalance = 0;
+  let brImbalance = 0;
+  for (const b of allBlocks) {
+    const lefts = (b.content.match(/\\left\b/g) || []).length;
+    const rights = (b.content.match(/\\right\b/g) || []).length;
+    if (lefts !== rights) lrImbalance += 1;
+    const cleanedBr = b.content.replace(/\\(?:left|right|middle)\s*(?:\\[a-zA-Z]+|[()[\]|.])/g, ' ');
+    const opens = (cleanedBr.match(/[([\[]/g) || []).length;
+    const closes = (cleanedBr.match(/[)\]]/g) || []).length;
+    if (opens !== closes) brImbalance += 1;
+  }
+  checks.push(lrImbalance || brImbalance
+    ? { id: 'BRACKET_COMMUTATOR', severity: 'critical', title: 'Unclosed \\left/\\right or Commutator Bracket Imbalance', detail: `Found ${lrImbalance} \\left/\\right and ${brImbalance} bracket mismatch(es).`, fix: 'Balance every \\left/\\right and close all [A, B] commutators.' }
+    : { id: 'BRACKET_COMMUTATOR', severity: 'pass', title: 'All \\left/\\right & Commutator Brackets Balanced', detail: `Verified ${allBlocks.length} math block(s).`, fix: 'No action needed.' });
+
+  // Check 6: Missing \label{eq:...}
+  const allLabels = new Set((stripped.match(/\\label\{([^}]+)\}/g) || []).map((x) => x.slice(7, -1).trim()));
+  const missingLbl = displayBlocks.filter((b) => b.numbered && !/\\label\{/.test(b.content)).length;
+  const missingRef = (stripped.match(/\\(?:eq)?ref\{([^}]+)\}/g) || []).filter((x) => !allLabels.has(x.replace(/\\(?:eq)?ref\{|\}/g, '').trim())).length;
+  checks.push(missingLbl || missingRef
+    ? { id: 'EQUATION_LABELS', severity: 'critical', title: 'Missing Equation Label(s) or Broken Reference', detail: `${missingLbl} numbered environment(s) lack \\label{eq:...}, ${missingRef} unresolved \\ref/\\eqref.`, fix: 'Add \\label{eq:name} to numbered equation/align blocks.' }
+    : { id: 'EQUATION_LABELS', severity: 'pass', title: 'Equation Labels & Cross-References Clean', detail: `Verified ${allLabels.size} label(s).`, fix: 'No action needed.' });
+
+  // Check 7: Two-column overflow (>75 tokens)
+  let maxTok = 0;
+  let over75 = 0;
+  for (const b of displayBlocks) {
+    for (const row of b.content.split('\\\\')) {
+      const toks = (row.replace(/\\label\{[^{}]*\}/g, '').match(/\\[a-zA-Z]+|[A-Za-z0-9]+|[=+\-*/<>|()[\],.;:^_]/g) || []).length;
+      if (toks > maxTok) maxTok = toks;
+      if (toks > 75) over75 += 1;
+    }
+  }
+  checks.push(over75
+    ? { id: 'COLUMN_OVERFLOW', severity: 'critical', title: `Two-Column (PRB/APS) Equation Overflow Risk (${over75})`, detail: `Max single-row width ${maxTok} tokens exceeds 75-token narrow column budget.`, fix: 'Break long expressions using \\begin{split} or \\begin{multline}.' }
+    : { id: 'COLUMN_OVERFLOW', severity: 'pass', title: 'Two-Column (PRB/APS) Width Budget OK', detail: `Max single-row width: ${maxTok} tokens (<= 75).`, fix: 'No action needed.' });
+
+  // Check 8: Units
+  const unitIssues = [];
+  if ((/e\^\{-E\/T\}|i\\partial_t/.test(allMath)) && !/\\hbar\s*=/.test(stripped)) unitIssues.push('Dropped \\hbar or k_B without natural-unit statement');
+  if (/\b\d+\s*(?:meV|eV|THz|nm)\b/.test(allMath)) unitIssues.push('Bare italic physical unit inside math mode');
+  checks.push(unitIssues.length
+    ? { id: 'PHYSICAL_UNITS', severity: 'warning', title: 'Physical Constant / Dimensionless Sanity Hint', detail: unitIssues.join('; '), fix: 'Keep \\hbar and k_B explicit and wrap units in \\mathrm{...}.' }
+    : { id: 'PHYSICAL_UNITS', severity: 'pass', title: 'Physical Constants & Dimensional Sanity Clean', detail: 'No unit or natural-constant mismatches found.', fix: 'No action needed.' });
+
+  let score = 100;
+  for (const cItem of checks) {
+    if (cItem.severity === 'critical') score -= 16;
+    else if (cItem.severity === 'warning') score -= 6;
+  }
+  score = Math.max(10, Math.min(100, score));
+  const critCount = checks.filter((x) => x.severity === 'critical').length;
+
+  return {
+    title: cleanTitle,
+    score,
+    equationCount: displayBlocks.length,
+    symbolCount: symbols.length,
+    symbols,
+    checks,
+    recommendedPack: critCount > 0
+      ? {
+          id: 'pack02',
+          name: 'Pack 02 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
+          price: '$24',
+          offerKey: 'pack02',
+          reason: `Caught ${critCount} critical issue(s). Run local SymPy Hamiltonian & Berry curvature verification.`
+        }
+      : {
+          id: 'bundle_all',
+          name: 'All-Access Creator Bundle ($45 w/ BUNDLE45)',
+          price: '$45 w/ BUNDLE45',
+          offerKey: 'bundle_all',
+          reason: 'Equations look crisp! Pair symbolic checks with all 5 Python visual & curriculum packs.'
+        }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Linter UI Logic
+// ---------------------------------------------------------------------------
+function renderLatexAuditReport(data, modeLabel) {
+  document.getElementById('latex-empty').classList.add('hidden');
+  document.getElementById('latex-results').classList.remove('hidden');
+
+  const engineBadge = document.getElementById('audit-engine-badge');
+  engineBadge.textContent = modeLabel;
+  engineBadge.className = `badge ${modeLabel.includes('Server') ? 'badge-pass' : 'badge-info'}`;
+
+  document.getElementById('latex-score').textContent = `${data.score} / 100`;
+  document.getElementById('latex-summary-meta').textContent =
+    `${data.equationCount} display equation(s) · ${data.symbolCount} unique symbol(s)`;
+
+  const strip = document.getElementById('latex-symbols-strip');
+  strip.innerHTML = '';
+  for (const s of (data.symbols || []).slice(0, 14)) {
+    const chip = document.createElement('span');
+    chip.className = 'tool-chip';
+    chip.textContent = `${s.symbol} ×${s.count}`;
+    strip.appendChild(chip);
+  }
+
+  const list = document.getElementById('latex-checks-list');
+  list.innerHTML = '';
+  for (const chk of data.checks || []) {
+    const item = document.createElement('div');
+    item.className = 'check-item';
+
+    const top = document.createElement('div');
+    top.className = 'check-top';
+    const badge = document.createElement('span');
+    badge.className = `badge badge-${chk.severity || 'info'}`;
+    badge.textContent = chk.severity || 'info';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'check-title';
+    titleEl.textContent = chk.title;
+    top.append(badge, titleEl);
+
+    const detail = document.createElement('p');
+    detail.className = 'check-detail';
+    detail.textContent = chk.detail;
+
+    const fix = document.createElement('p');
+    fix.className = 'check-fix';
+    fix.textContent = `Fix: ${chk.fix}`;
+
+    item.append(top, detail, fix);
+    list.appendChild(item);
+  }
+
+  if (data.recommendedPack) {
+    document.getElementById('rec-pack-title').textContent = data.recommendedPack.name;
+    document.getElementById('rec-pack-price').textContent = data.recommendedPack.price;
+    document.getElementById('rec-pack-reason').textContent = data.recommendedPack.reason;
+    const recKey = data.recommendedPack.offerKey || data.recommendedPack.id || 'pack02';
+    const recOffer = OFFER_CATALOG[recKey] || OFFER_CATALOG.pack02;
+    const recCta = document.getElementById('rec-pack-cta');
+    if (recCta && recOffer) {
+      recCta.href = recOffer.url;
+      recCta.dataset.offer = recKey;
+      recCta.textContent = recOffer.cta;
+    }
+  }
+}
+
+async function runLatexAudit() {
+  const title = document.getElementById('latex-title').value.trim() || 'Physics Manuscript';
+  const latexText = document.getElementById('latex-input').value;
+  const btn = document.getElementById('btn-run-latex-audit');
+  const alertBox = document.getElementById('linter-alert');
+  alertBox.classList.add('hidden');
+
+  btn.disabled = true;
+  btn.textContent = 'Auditing 8 Checks...';
+
+  try {
+    const resp = await fetch('/api/latex-audit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, latexText })
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && Array.isArray(data.checks)) {
+        renderLatexAuditReport(data, 'Verified Server Audit');
+        return;
+      }
+    }
+    const localData = runLocalLatexAuditFallback({ title, latexText });
+    renderLatexAuditReport(localData, 'Local Browser Engine');
+  } catch {
+    const localData = runLocalLatexAuditFallback({ title, latexText });
+    renderLatexAuditReport(localData, 'Local Browser Engine');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Run 8-Check Equation Audit';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wire UI Events & Initialization
+// ---------------------------------------------------------------------------
+function switchTab(tabKey) {
+  state.activeTab = tabKey;
+  const isSandbox = tabKey === 'sandbox';
+  document.getElementById('panel-sandbox').classList.toggle('hidden', !isSandbox);
+  document.getElementById('panel-linter').classList.toggle('hidden', isSandbox);
+
+  const btnSandbox = document.getElementById('tab-btn-sandbox');
+  const btnLinter = document.getElementById('tab-btn-linter');
+  btnSandbox.classList.toggle('active', isSandbox);
+  btnLinter.classList.toggle('active', !isSandbox);
+  btnSandbox.setAttribute('aria-selected', String(isSandbox));
+  btnLinter.setAttribute('aria-selected', String(!isSandbox));
+}
+
+function selectModel(modelKey) {
+  if (!MODEL_META[modelKey]) return;
+  state.activeModel = modelKey;
+  document.querySelectorAll('.model-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.model === modelKey);
+  });
+  renderControlsAndTelemetry();
+}
+
+function toggleTheme() {
+  state.themeKey = state.themeKey === 'dark' ? 'paper' : 'dark';
+  const isPaper = state.themeKey === 'paper';
+  document.getElementById('studio-shell').classList.toggle('paper-mode', isPaper);
+  const btn = document.getElementById('btn-theme-toggle');
+  btn.setAttribute('aria-pressed', String(isPaper));
+  btn.textContent = isPaper ? 'Theme: Lecture Paper ↔ Dark Cinema' : 'Theme: Dark Cinema ↔ Lecture Paper';
+}
+
+function downloadCanvasPng() {
+  const filename = `yibai-lab-${state.activeModel}-${state.themeKey}-1080p.png`;
+  const triggerDownload = (url) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+  if (canvas.toBlob) {
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const objUrl = URL.createObjectURL(blob);
+      triggerDownload(objUrl);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+    }, 'image/png');
+  } else {
+    triggerDownload(canvas.toDataURL('image/png'));
+  }
+}
+
+function handleModelAction() {
+  if (state.activeModel === 'photonic') {
+    state.photonic.simTime = state.photonic.tJump - 0.14;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+  } else if (state.activeModel === 'joukowsky') {
+    const q = computeJoukowskyQuantities();
+    state.joukowsky.gamma = Number(q.gammaKutta.toFixed(2));
+    const gSlider = document.getElementById('ctrl-gamma');
+    const gVal = document.getElementById('ctrl-gamma-val');
+    if (gSlider) gSlider.value = String(state.joukowsky.gamma);
+    if (gVal) gVal.textContent = state.joukowsky.gamma.toFixed(2);
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'calculus') {
+    state.calculus.sweeping = !state.calculus.sweeping;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+  } else if (state.activeModel === 'dct') {
+    state.dct.kWaves = 1;
+    state.dct.sweepAccum = 0;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    renderControlsAndTelemetry();
+  }
+}
+
+function resetCurrentModel() {
+  if (state.activeModel === 'photonic') {
+    state.photonic.n2Ratio = 2.0;
+    state.photonic.k0 = 4.6;
+    state.photonic.simTime = 2.4;
+  } else if (state.activeModel === 'joukowsky') {
+    state.joukowsky.alphaDeg = 10.0;
+    state.joukowsky.gamma = 4.15;
+    state.joukowsky.particleCount = 140;
+    initJoukParticles(140);
+  } else if (state.activeModel === 'calculus') {
+    state.calculus.x0 = 0.5;
+    state.calculus.ecc = 0.72;
+    state.calculus.tangentT = 1.1;
+    state.calculus.sweeping = false;
+  } else if (state.activeModel === 'dct') {
+    state.dct.kWaves = 14;
+    state.dct.pattern = 'interferogram';
+  }
+  state.playing = true;
+  renderControlsAndTelemetry();
+}
+
+function initLab() {
+  initJoukParticles(state.joukowsky.particleCount);
+
+  document.querySelectorAll('.lab-tab').forEach((tab) => {
+    tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+  });
+
+  document.querySelectorAll('.model-pill').forEach((pill) => {
+    pill.addEventListener('click', () => selectModel(pill.dataset.model));
+  });
+
+  document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
+  document.getElementById('btn-download-png').addEventListener('click', downloadCanvasPng);
+  document.getElementById('btn-sim-action').addEventListener('click', handleModelAction);
+  document.getElementById('btn-sim-reset').addEventListener('click', resetCurrentModel);
+  document.getElementById('btn-sim-play').addEventListener('click', () => {
+    state.playing = !state.playing;
+    document.getElementById('btn-sim-play').textContent = state.playing ? 'Pause' : 'Play';
+  });
+  document.getElementById('btn-jump-linter').addEventListener('click', () => {
+    switchTab('linter');
+    if (!document.getElementById('latex-input').value.trim()) {
+      document.getElementById('latex-input').value = SAMPLE_TOPOLOGICAL_LATEX;
+    }
+  });
+
+  // Panel 2 Linter controls
+  document.getElementById('btn-load-sample').addEventListener('click', () => {
+    document.getElementById('latex-title').value = 'SSH & Haldane Topological Hamiltonian Draft';
+    document.getElementById('latex-input').value = SAMPLE_TOPOLOGICAL_LATEX;
+    runLatexAudit();
+  });
+
+  document.getElementById('btn-load-clean-sample').addEventListener('click', () => {
+    document.getElementById('latex-title').value = 'Clean SSH Topological Winding Paper (APS/PRB)';
+    document.getElementById('latex-input').value = SAMPLE_CLEAN_LATEX;
+    runLatexAudit();
+  });
+
+  document.getElementById('btn-run-latex-audit').addEventListener('click', runLatexAudit);
+  document.getElementById('btn-clear-latex').addEventListener('click', () => {
+    document.getElementById('latex-input').value = '';
+    document.getElementById('latex-results').classList.add('hidden');
+    document.getElementById('latex-empty').classList.remove('hidden');
+    document.getElementById('audit-engine-badge').textContent = 'Ready';
+    document.getElementById('audit-engine-badge').className = 'badge badge-info';
+  });
+
+  // Deep link support (?tab=linter or #linter, ?model=dct)
+  const params = new URLSearchParams(window.location.search);
+  const reqModel = params.get('model');
+  if (reqModel && MODEL_META[reqModel]) {
+    selectModel(reqModel);
+  } else {
+    renderControlsAndTelemetry();
+  }
+
+  if (params.get('tab') === 'linter' || window.location.hash === '#linter') {
+    switchTab('linter');
+  }
+
+  window.requestAnimationFrame(tick);
+}
+
+initLab();

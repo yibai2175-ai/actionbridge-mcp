@@ -4,8 +4,105 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Yibai Studio × ActionBridge Labs — STEM Visual Kits, SymPy Physics Audits &amp; MCP Migration</title>
-  <meta name="description" content="Equation-accurate 1080p Python STEM animation kits, SymPy physics verification suites, 48h custom physics animations, and OAuth 2.1 MCP migration tools." />
+  <meta name="description" content="Equation-accurate 1080p pure-Python STEM animation kits, SymPy physics verification suites, AP/IB/Olympiad LaTeX modules, 72-animation PPTX motion decks, 48h custom animations, and OAuth 2.1 MCP migration tools." />
   <link rel="stylesheet" href="/index.css" />
+  <style>
+    .nav-links a.active {
+      color: var(--accent-primary);
+      font-weight: 700;
+      position: relative;
+    }
+
+    .nav-links a.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -6px;
+      height: 2px;
+      background: var(--accent-primary);
+      border-radius: 2px;
+    }
+
+    .teasers-header {
+      margin-top: 34px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .teasers-header h3 {
+      margin: 0;
+      font-size: 19px;
+      letter-spacing: -0.01em;
+    }
+
+    .teaser-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+    }
+
+    .teaser-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .teaser-card h4 {
+      margin: 6px 0 4px;
+      font-size: 15.5px;
+      line-height: 1.35;
+    }
+
+    .teaser-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .lab-callout {
+      margin-top: 24px;
+      background: linear-gradient(135deg, #071022 0%, #0d1d3b 100%);
+      color: #f8fafc;
+      border: 1px solid #1e3a5f;
+      border-radius: var(--radius-md);
+      padding: 22px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .lab-callout p {
+      color: #cbd5e1;
+      margin: 4px 0 0;
+      font-size: 14px;
+    }
+
+    .offers-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 20px;
+    }
+
+    .offer-card.mega {
+      border-color: var(--accent-secondary);
+      box-shadow: 0 4px 20px rgba(15, 118, 110, 0.12);
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -14,15 +111,15 @@
         <a href="/showcase" class="brand-mark">Yibai Studio × ActionBridge Labs</a>
         <span class="brand-sub">Sci-Viz · SymPy · MCP</span>
       </div>
-      <nav class="nav-links">
-        <a href="#demos">Video Demos</a>
-        <a href="#stem-offers">STEM Kits &amp; Custom</a>
-        <a href="#mcp-offers">MCP Migration</a>
-        <a href="/">Diagnostic Workbench</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Workbench</a>
+        <a href="/showcase" class="active" aria-current="page">Showcase</a>
+        <a href="/lab">Interactive Lab</a>
         <a href="/claim">Claim Order</a>
       </nav>
       <div class="auth-bar">
-        <a href="/claim" class="btn btn-primary btn-sm">Claim Download / Submit Brief</a>
+        <a href="/lab" class="btn btn-secondary btn-sm">Open Interactive Lab</a>
+        <a href="/claim" class="btn btn-primary btn-sm">Claim Order / Brief</a>
       </div>
     </div>
   </header>
@@ -33,12 +130,13 @@
         <p class="hero-kicker">Yibai Studio (Applied Physics &amp; Sci-Viz) · ActionBridge Labs (MCP &amp; BYOK Tooling)</p>
         <h1>Equation-accurate STEM motion kits, symbolic physics audits, and portable AI tool bridges.</h1>
         <p class="hero-lead">
-          Deterministic Python visualization pipelines built for educators, technical creators, and physics authors—paired with developer migration tools for converting retired Custom GPT Actions and Gemini Gems into portable OAuth 2.1 endpoints.
+          Deterministic pure-Python visualization pipelines, SymPy verification suites, AP/IB/Olympiad LaTeX workbooks, and 72-animation lecture decks—paired with developer migration tools for converting retired Custom GPT Actions and Gemini Gems into portable OAuth 2.1 endpoints.
         </p>
         <div class="action-row" style="margin-top:20px;">
           <a href="#demos" class="btn btn-primary">Watch 1080p Previews</a>
-          <a href="#stem-offers" class="btn btn-secondary">Browse Kits &amp; Custom Reels</a>
-          <a href="/claim" class="btn btn-accent">Already Purchased? Claim Order</a>
+          <a href="/lab" class="btn btn-accent">Try 60fps Interactive Lab</a>
+          <a href="#stem-offers" class="btn btn-secondary">Browse All 9 Products</a>
+          <a href="/claim" class="btn btn-secondary">Claim Order / Submit Brief</a>
         </div>
         <div class="hero-metrics">
           <div class="metric-item">
@@ -48,6 +146,10 @@
           <div class="metric-item">
             <span class="metric-val">SymPy Cross-Audit</span>
             <span class="metric-lbl">Catch factor-of-2 &amp; gauge slips fast</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">Free Browser Lab</span>
+            <span class="metric-lbl">60fps simulations &amp; 8-check LaTeX linter</span>
           </div>
           <div class="metric-item">
             <span class="metric-val">48h Custom Turnaround</span>
@@ -62,29 +164,58 @@
         <div class="section-header">
           <div>
             <h2>1080p Live Product Previews</h2>
-            <p class="section-sub">Rendered directly from our production pipelines. Click play to inspect visual clarity, pacing, and workflow UX.</p>
+            <p class="section-sub">Rendered directly from our production pipelines. Click play on any reel or bespoke clip to inspect equation clarity, motion pacing, and workflow UX.</p>
           </div>
+          <a href="/lab" class="btn btn-primary btn-sm">Try Live 60fps Sandbox &rarr;</a>
         </div>
 
         <div class="demo-grid">
           <article class="video-card">
             <div class="panel-head" style="margin-bottom:0;">
-              <h3 class="panel-title">Yibai Studio — STEM Visual Animation Reel (15s)</h3>
-              <span class="badge badge-pass">1080p H.264</span>
+              <h3 class="panel-title">Yibai Studio — STEM Visual Animation Reel (15.6s)</h3>
+              <span class="badge badge-pass">Pack 01 · 1080p</span>
             </div>
             <video class="video-frame" controls playsinline preload="metadata">
               <source src="/demos/stem-sample-15s.mp4" type="video/mp4" />
               Your browser does not support HTML5 video playback.
             </video>
             <p class="section-sub">
-              4 broadcast-grade pure-Python scenes (15.6s): photonic time-reflection wave splitting, 2D Brillouin dispersion &amp; Hofstadter butterfly fractal spectrum, aerodynamic vortex streamlines with live Dark Cinema ↔ Print Paper wipe, and quantum crossover with real-time SymPy symbolic audit.
+              4 broadcast-grade pure-Python scenes: photonic time-reflection wave splitting, 2D Brillouin dispersion &amp; Hofstadter butterfly fractal spectrum, aerodynamic vortex streamlines with live Dark Cinema ↔ Print Paper wipe, and quantum crossover with real-time SymPy symbolic audit.
+            </p>
+          </article>
+
+          <article class="video-card">
+            <div class="panel-head" style="margin-bottom:0;">
+              <h3 class="panel-title">Pack 03 — Visual Algorithms &amp; Quantum Wave Reel (16s)</h3>
+              <span class="badge badge-info">Pack 03 · 1080p</span>
+            </div>
+            <video class="video-frame" controls playsinline preload="metadata">
+              <source src="/demos/Pack03_Visual_Algorithms_Reel_16s.mp4" type="video/mp4" />
+              Your browser does not support HTML5 video playback.
+            </video>
+            <p class="section-sub">
+              5 standalone algorithm &amp; quantum visualizers: 8×8 JPEG 2D DCT zig-zag synthesis, RANDU Marsaglia hyperplanes vs. Xoshiro256** 2D FFT spectra, 24fps 180° shutter motion blur vs. aliasing, Bloch sphere + complex phasor superposition, and 5-layer depth parallax rig.
+            </p>
+          </article>
+
+          <article class="video-card">
+            <div class="panel-head" style="margin-bottom:0;">
+              <h3 class="panel-title">Pack 05 — 72-Animation Dual-Theme PPTX Decks (12s)</h3>
+              <span class="badge badge-pass">Pack 05 · 1080p</span>
+            </div>
+            <video class="video-frame" controls playsinline preload="metadata">
+              <source src="/demos/pack05_deck_preview_12s.mp4" type="video/mp4" />
+              Your browser does not support HTML5 video playback.
+            </video>
+            <p class="section-sub">
+              British Editorial Ivory &amp; Obsidian Neon Cinema 8-slide motion decks with 90 native F5 effects per deck, Morph transitions, editable grouped vectors, native charts, and structured comparison tables.
             </p>
           </article>
 
           <article class="video-card">
             <div class="panel-head" style="margin-bottom:0;">
               <h3 class="panel-title">ActionBridge Labs — MCP &amp; BYOK Portal Demo (16s)</h3>
-              <span class="badge badge-info">1080p H.264</span>
+              <span class="badge badge-info">Pass / Pro · 1080p</span>
             </div>
             <video class="video-frame" controls playsinline preload="metadata">
               <source src="/demos/actionbridge-demo-16s.mp4" type="video/mp4" />
@@ -95,6 +226,118 @@
             </p>
           </article>
         </div>
+
+        <div class="teasers-header">
+          <div>
+            <h3>48h Custom Equation-Driven Clips — 5 Bespoke 6s–8s Teasers</h3>
+            <p class="section-sub">Every custom clip combines Computer Modern equations, Dark Cinema neon bloom, and SymPy-verified physical invariants (<code>||R|| = 0</code>).</p>
+          </div>
+          <a href="https://yibai4.gumroad.com/l/kodakm" class="btn btn-accent btn-sm" target="_blank" rel="noopener noreferrer">Order 48h Custom Clip ($79 / $149)</a>
+        </div>
+
+        <div class="teaser-grid">
+          <article class="teaser-card">
+            <div>
+              <div class="teaser-meta">
+                <span class="badge badge-warning">6s · 1080p</span>
+                <span class="promo-pill">SymPy Verified</span>
+              </div>
+              <h4>Mohr's Circle Stress Tensor &amp; Euler Buckling</h4>
+              <video class="video-frame" controls playsinline preload="metadata">
+                <source src="/demos/mohr_buckling_stress_6s.mp4" type="video/mp4" />
+                Your browser does not support HTML5 video playback.
+              </video>
+              <p class="section-sub" style="margin-top:10px;">
+                Rotating stress element θ ∈ [0, π/2], principal stress Mohr locus invariants, and n = 1, 2, 3 Euler column critical buckling pitchfork bifurcation.
+              </p>
+            </div>
+            <a href="https://yibai4.gumroad.com/l/kodakm" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">Commission Mechanics Clip ($79)</a>
+          </article>
+
+          <article class="teaser-card">
+            <div>
+              <div class="teaser-meta">
+                <span class="badge badge-warning">6s · 1080p</span>
+                <span class="promo-pill">Hessian Audit</span>
+              </div>
+              <h4>Neural Saddle Trap vs. Momentum Escape</h4>
+              <video class="video-frame" controls playsinline preload="metadata">
+                <source src="/demos/neural_saddle_phase_6s.mp4" type="video/mp4" />
+                Your browser does not support HTML5 video playback.
+              </video>
+              <p class="section-sub" style="margin-top:10px;">
+                Phase-portrait contrast showing gradient descent stalling near a hyperbolic saddle while Momentum (β = 0.90) escapes via complex characteristic phasors.
+              </p>
+            </div>
+            <a href="https://yibai4.gumroad.com/l/kodakm" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">Commission ML/Math Clip ($79)</a>
+          </article>
+
+          <article class="teaser-card">
+            <div>
+              <div class="teaser-meta">
+                <span class="badge badge-warning">6s · 1080p</span>
+                <span class="promo-pill">Pack 04 Companion</span>
+              </div>
+              <h4>Shifted Extrema &amp; Conic Focal Chord Optics</h4>
+              <video class="video-frame" controls playsinline preload="metadata">
+                <source src="/demos/shifted_extrema_conic_6s.mp4" type="video/mp4" />
+                Your browser does not support HTML5 video playback.
+              </video>
+              <p class="section-sub" style="margin-top:10px;">
+                Asymmetric curve folding proving x₁ + x₂ &gt; 2x₀ paired with sweeping conic focal chords maintaining harmonic invariance 1/|AF| + 1/|BF| = 2/(ep).
+              </p>
+            </div>
+            <a href="/lab?model=calculus" class="btn btn-secondary btn-sm">Interact Live in /lab &rarr;</a>
+          </article>
+
+          <article class="teaser-card">
+            <div>
+              <div class="teaser-meta">
+                <span class="badge badge-info">6s · 1080p</span>
+                <span class="promo-pill">Lindblad Trace = 0</span>
+              </div>
+              <h4>Quantum Bloch Sphere &amp; Lindblad Decoherence</h4>
+              <video class="video-frame" controls playsinline preload="metadata">
+                <source src="/demos/bloch_lindblad_decoherence_6s.mp4" type="video/mp4" />
+                Your browser does not support HTML5 video playback.
+              </video>
+              <p class="section-sub" style="margin-top:10px;">
+                3D Bloch vector spiral trajectory under T₁ relaxation and T₂ dephasing (1/T₂ = 1/(2T₁) + 1/T_φ) with verified Lindblad trace preservation.
+              </p>
+            </div>
+            <a href="https://yibai4.gumroad.com/l/nvhfdx" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">Get Quantum Source (Pack 03 · $14)</a>
+          </article>
+
+          <article class="teaser-card">
+            <div>
+              <div class="teaser-meta">
+                <span class="badge badge-info">8s · 1080p</span>
+                <span class="promo-pill">Parseval Exact</span>
+              </div>
+              <h4>JPEG 64-Wave 2D DCT Basis Synthesis</h4>
+              <video class="video-frame" controls playsinline preload="metadata">
+                <source src="/demos/jpeg_64_dct_synthesis_8s.mp4" type="video/mp4" />
+                Your browser does not support HTML5 video playback.
+              </video>
+              <p class="section-sub" style="margin-top:10px;">
+                Zig-zag accumulation of orthonormal 8×8 cosine basis modes reconstructing high-contrast patterns with live spectral energy capture and PSNR telemetry.
+              </p>
+            </div>
+            <a href="/lab?model=dct" class="btn btn-secondary btn-sm">Interact Live in /lab &rarr;</a>
+          </article>
+        </div>
+
+        <div class="lab-callout">
+          <div>
+            <span class="badge badge-pass">Free Browser Workbench</span>
+            <h3 style="margin:8px 0 0;font-size:19px;color:#f8fafc;">Test 4 Physics &amp; Algorithm Simulations Live at 60fps + Free 8-Check LaTeX Audit</h3>
+            <p>Toggle Dark Cinema ↔ Lecture Paper palettes, export free 1920×1080 PNG frames, or lint your physics manuscript equations in 30 seconds.</p>
+          </div>
+          <div class="action-row">
+            <a href="/lab" class="btn btn-primary">Launch Interactive Lab</a>
+            <a href="/lab?tab=linter" class="btn btn-accent">Audit LaTeX Equations</a>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -102,12 +345,33 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <h2>Yibai Studio — Physics &amp; Math Creator Suite</h2>
-            <p class="section-sub">Instant digital delivery or bespoke 48-hour equation-driven animation production. Support: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a></p>
+            <h2>Yibai Studio — Physics, Math &amp; Creator Suite (7 Live Offers)</h2>
+            <p class="section-sub">Instant self-serve ZIP downloads via <a href="/claim">/claim</a> or bespoke 48-hour equation-driven animation production. Support: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a></p>
           </div>
+          <a href="https://yibai4.gumroad.com/l/hrtmnw" class="btn btn-accent btn-sm" target="_blank" rel="noopener noreferrer">Save w/ All-Access Bundle ($45 · BUNDLE45)</a>
         </div>
 
-        <div class="offers-grid">
+        <div class="offers-grid-3">
+          <article class="offer-card mega">
+            <div>
+              <div class="panel-head" style="margin-bottom:8px;">
+                <span class="badge badge-pass">All-Access · Packs 01–05</span>
+                <span class="promo-pill">Use Code BUNDLE45</span>
+              </div>
+              <h3 style="margin:0 0 6px;font-size:19px;">All-Access STEM Creator Mega-Bundle</h3>
+              <div class="price-amt">$45 <span>w/ BUNDLE45 (reg. $59)</span></div>
+              <p class="section-sub">Every downloadable Yibai Studio kit in one commercial-ready archive—saving 58% over buying Packs 01–05 individually.</p>
+              <ul class="feature-list">
+                <li><strong>Pack 01:</strong> 5 STEM Visual Explainer Python Scenes (16:9 + 9:16)</li>
+                <li><strong>Pack 02:</strong> AI Physics Referee SymPy Cross-Audit Suite</li>
+                <li><strong>Pack 03:</strong> 5 Visual Algorithms &amp; Quantum Wave Python Scripts</li>
+                <li><strong>Pack 04:</strong> 4 AP/IB/Olympiad Math &amp; Physics LaTeX + Python Modules</li>
+                <li><strong>Pack 05:</strong> Dual 72-Animation Ivory &amp; Obsidian PPTX Motion Decks</li>
+              </ul>
+            </div>
+            <a class="btn btn-accent" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">Get All-Access Bundle ($45 w/ BUNDLE45)</a>
+          </article>
+
           <article class="offer-card featured">
             <div>
               <div class="panel-head" style="margin-bottom:8px;">
@@ -151,6 +415,66 @@
           <article class="offer-card">
             <div>
               <div class="panel-head" style="margin-bottom:8px;">
+                <span class="badge badge-info">Pack 03 · CS &amp; Quantum</span>
+                <span class="promo-pill">Use Code ALGO14</span>
+              </div>
+              <h3 style="margin:0 0 6px;font-size:19px;">Visual Algorithms &amp; Quantum Wave Python Suite</h3>
+              <div class="price-amt">$14 <span>w/ ALGO14 (reg. $19)</span></div>
+              <p class="section-sub">5 standalone pure-Python visual explainers with dual <code>16:9</code>/<code>9:16</code> &amp; Dark/Paper CLI modes plus batch demo runner.</p>
+              <ul class="feature-list">
+                <li>8×8 Orthonormal 2D DCT Basis &amp; JPEG Zig-Zag Synthesis</li>
+                <li>RANDU Marsaglia Hyperplanes vs. Xoshiro256** 2D FFT</li>
+                <li>24fps 180° Shutter Motion Blur vs. Stroboscopic Aliasing</li>
+                <li>Quantum Superposition Bloch Vector &amp; Phasor Wheels</li>
+                <li>5-Layer 2.5D Parallax Rig + Thin-Lens Bokeh Focus</li>
+              </ul>
+            </div>
+            <a class="btn btn-primary" href="https://yibai4.gumroad.com/l/nvhfdx" target="_blank" rel="noopener noreferrer">Get Pack 03 ($14 w/ ALGO14)</a>
+          </article>
+
+          <article class="offer-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:8px;">
+                <span class="badge badge-info">Pack 04 · AP/IB/Olympiad</span>
+                <span class="promo-pill">Use Code CALC14</span>
+              </div>
+              <h3 style="margin:0 0 6px;font-size:19px;">AP/IB/Olympiad Math &amp; Physics LaTeX + Python Kit</h3>
+              <div class="price-amt">$14 <span>w/ CALC14 (reg. $19)</span></div>
+              <p class="section-sub">4 classroom-ready editable LaTeX workbooks, compiled study PDFs, teacher grading rubrics, and runnable Python visualizers.</p>
+              <ul class="feature-list">
+                <li>Module 01: Shifted Extrema &amp; ALG Mean Inequalities</li>
+                <li>Module 02: Conic Focal Chords &amp; Harmonic Reflection Optics</li>
+                <li>Module 03: Block-Plank Friction + 60-Pt Teacher Rubric &amp; Sim</li>
+                <li>Module 04: Planar Vectors, Rhombus Bisectors &amp; Apollonius Loci</li>
+                <li>Editable <code>.tex</code> Sources + Curriculum Guide PDF</li>
+              </ul>
+            </div>
+            <a class="btn btn-primary" href="https://yibai4.gumroad.com/l/evgdqu" target="_blank" rel="noopener noreferrer">Get Pack 04 ($14 w/ CALC14)</a>
+          </article>
+
+          <article class="offer-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:8px;">
+                <span class="badge badge-pass">Pack 05 · 72-Anim PPTX</span>
+                <span class="promo-pill">Use Code DECK9</span>
+              </div>
+              <h3 style="margin:0 0 6px;font-size:19px;">72-Animation British-Editorial &amp; Neon PPTX Pack</h3>
+              <div class="price-amt">$9 <span>w/ DECK9 (reg. $15)</span></div>
+              <p class="section-sub">Two complete 8-slide <code>16:9</code> native PowerPoint motion decks engineered for technical keynotes, university lectures, and video titles.</p>
+              <ul class="feature-list">
+                <li>Deck 01: British Editorial Ivory (<code>#FAF7F0</code> + Brass Gold)</li>
+                <li>Deck 02: Obsidian Neon Cinema (<code>#050814</code> Glassmorphic)</li>
+                <li>90 Native F5 Entrance, Emphasis &amp; Motion Effects per Deck</li>
+                <li>Morph Transitions + Editable Vector Charts &amp; 5×4 Table</li>
+                <li>12s Reference Preview Video + Customization Guide PDF</li>
+              </ul>
+            </div>
+            <a class="btn btn-primary" href="https://yibai4.gumroad.com/l/gngmvv" target="_blank" rel="noopener noreferrer">Get Pack 05 ($9 w/ DECK9)</a>
+          </article>
+
+          <article class="offer-card">
+            <div>
+              <div class="panel-head" style="margin-bottom:8px;">
                 <span class="badge badge-warning">Custom Service · 48h</span>
                 <span class="promo-pill">Equation-Verified</span>
               </div>
@@ -175,7 +499,7 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <h2>ActionBridge Labs — Custom GPT &amp; Gemini Gem Migration</h2>
+            <h2>ActionBridge Labs — Custom GPT &amp; Gemini Gem Migration (2 Live Offers)</h2>
             <p class="section-sub">Replace broken share links and static API key schemas with OAuth 2.1 Remote MCP servers and zero-key-storage BYOK portals.</p>
           </div>
           <a href="/" class="btn btn-secondary btn-sm">Try Free 30s Diagnostic</a>
@@ -222,7 +546,7 @@
         <div class="cta-banner">
           <div>
             <h2 style="margin:0 0 6px;font-size:20px;">Already purchased on Gumroad?</h2>
-            <p class="section-sub" style="margin:0;">Verify your Sale ID + Checkout Email or License Key to download Pack 01/02 ZIP archives, submit your custom animation brief, or activate your Pass/Pro license.</p>
+            <p class="section-sub" style="margin:0;">Verify your Sale ID + Checkout Email or License Key to download Pack 01–05 or All-Access Bundle ZIP archives, submit your 48h custom animation brief, or activate your Pass/Pro license.</p>
           </div>
           <a href="/claim" class="btn btn-primary">Claim Download / Submit Brief &rarr;</a>
         </div>
@@ -237,7 +561,9 @@
         <br />Support &amp; Custom Inquiries: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
       </div>
       <div class="footer-links">
-        <a href="/">Diagnostic Workbench</a>
+        <a href="/">Workbench</a>
+        <a href="/showcase">Showcase</a>
+        <a href="/lab">Interactive Lab</a>
         <a href="/claim">Claim Order</a>
         <a href="https://yibai4.gumroad.com" target="_blank" rel="noopener noreferrer">Storefront</a>
       </div>

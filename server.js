@@ -7,6 +7,7 @@ import { initializeApp as initializeAdminApp, getApps as getAdminApps } from 'fi
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { diagnoseMigration, generateExportBundle, isSafePublicHttpsUrl } from './lib/diagnose.mjs';
+import { auditPhysicsLatex } from './lib/latex-audit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const configPath = path.join(__dirname, 'firebase-applet-config.json');
@@ -20,6 +21,15 @@ const adminDb = getAdminFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
 
 const PRIVATE_VAULT_DIR = path.resolve(__dirname, 'private_vault');
 const DEFAULT_GUMROAD_SELLER_ID = 'FpKkXkV6BZ8k9po1NXuLGA==';
+
+const DOWNLOADABLE_PRODUCT_KEYS = new Set([
+  'pack01',
+  'pack02',
+  'pack03',
+  'pack04',
+  'pack05',
+  'bundle_all'
+]);
 
 const GUMROAD_PRODUCTS = {
   pass: {
@@ -55,6 +65,38 @@ const GUMROAD_PRODUCTS = {
     file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v1.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/lekie',
     label: 'AI Physics Referee Cross-Audit & SymPy Suite ($24)'
+  },
+  pack03: {
+    key: 'pack03',
+    id: process.env.GUMROAD_PACK03_PRODUCT_ID || 'nyDGmFZYIn5jFoN8lrgLXw==',
+    kind: 'download',
+    file: 'Pack03_Visual_Algorithms_Quantum_Python_Suite_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/nvhfdx',
+    label: 'Visual Algorithms & Quantum Wave Python Source Suite v1.0 (Pack 03)'
+  },
+  pack04: {
+    key: 'pack04',
+    id: process.env.GUMROAD_PACK04_PRODUCT_ID || 'P8RbxPjFFwpwf7fzOMmdCA==',
+    kind: 'download',
+    file: 'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/evgdqu',
+    label: 'AP/IB/Olympiad Physics & Calculus LaTeX + Python Visual Kit v1.0 (Pack 04)'
+  },
+  pack05: {
+    key: 'pack05',
+    id: process.env.GUMROAD_PACK05_PRODUCT_ID || 'CgPdiC0fX_0FhPp7l1J4_A==',
+    kind: 'download',
+    file: 'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/gngmvv',
+    label: '72-Animation British-Editorial & Neon Cinema PPTX Motion Deck Pack v1.0 (Pack 05)'
+  },
+  bundle_all: {
+    key: 'bundle_all',
+    id: process.env.GUMROAD_BUNDLE_ALL_PRODUCT_ID || 'vJZNGHQfZDR_9YvlYqAmXw==',
+    kind: 'download',
+    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/hrtmnw',
+    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle (Packs 01-05)'
   },
   custom_anim: {
     key: 'custom_anim',
@@ -144,11 +186,25 @@ function signDownloadToken({ saleId = '', productKey, filename, exp }) {
     err.status = 503;
     throw err;
   }
+  const key = String(productKey || '');
+  const product = DOWNLOADABLE_PRODUCT_KEYS.has(key) ? GUMROAD_PRODUCTS[key] : null;
+  if (!product || product.kind !== 'download' || !product.file || product.file !== String(filename || '')) {
+    const err = new Error('Unauthorized downloadable product.');
+    err.status = 400;
+    throw err;
+  }
+  const safeName = path.basename(String(product.file));
+  const resolvedPath = path.resolve(PRIVATE_VAULT_DIR, safeName);
+  if (!safeName || safeName !== product.file || safeName.includes('..') || !resolvedPath.startsWith(PRIVATE_VAULT_DIR + path.sep) || !fs.existsSync(resolvedPath)) {
+    const err = new Error('Requested archive is unavailable on server.');
+    err.status = 404;
+    throw err;
+  }
   const expiresAt = Number.isFinite(exp) ? Number(exp) : Date.now() + 15 * 60 * 1000;
   const payload = {
     saleId: String(saleId || ''),
-    productKey: String(productKey || ''),
-    filename: String(filename || ''),
+    productKey: key,
+    filename: safeName,
     exp: expiresAt
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -186,9 +242,15 @@ function verifyDownloadToken(token) {
   if (Date.now() > payload.exp) {
     return { valid: false, reason: 'Download link has expired. Re-verify your order to generate a fresh link.' };
   }
-  const product = GUMROAD_PRODUCTS[String(payload.productKey || '')];
+  const key = String(payload.productKey || '');
+  const product = DOWNLOADABLE_PRODUCT_KEYS.has(key) ? GUMROAD_PRODUCTS[key] : null;
   if (!product || product.kind !== 'download' || !product.file || product.file !== payload.filename) {
     return { valid: false, reason: 'Unauthorized product download token.' };
+  }
+  const safeName = path.basename(String(product.file));
+  const resolvedPath = path.resolve(PRIVATE_VAULT_DIR, safeName);
+  if (!safeName || safeName !== product.file || safeName.includes('..') || !resolvedPath.startsWith(PRIVATE_VAULT_DIR + path.sep) || !fs.existsSync(resolvedPath)) {
+    return { valid: false, reason: 'Archive not found on server.' };
   }
   return { valid: true, payload, product };
 }
@@ -320,6 +382,10 @@ async function verifyPurchaseClaim({ email = '', saleId = '', licenseKey = '', p
     GUMROAD_PRODUCTS.pass,
     GUMROAD_PRODUCTS.pack01,
     GUMROAD_PRODUCTS.pack02,
+    GUMROAD_PRODUCTS.pack03,
+    GUMROAD_PRODUCTS.pack04,
+    GUMROAD_PRODUCTS.pack05,
+    GUMROAD_PRODUCTS.bundle_all,
     GUMROAD_PRODUCTS.custom_anim
   ];
   const candidates = productFilter ? allProducts.filter(productFilter) : allProducts;
@@ -465,6 +531,10 @@ app.get('/firebase-config.json', (_req, res) => {
       proUrl: GUMROAD_PRODUCTS.pro.checkoutUrl,
       pack01Url: GUMROAD_PRODUCTS.pack01.checkoutUrl,
       pack02Url: GUMROAD_PRODUCTS.pack02.checkoutUrl,
+      pack03Url: GUMROAD_PRODUCTS.pack03.checkoutUrl,
+      pack04Url: GUMROAD_PRODUCTS.pack04.checkoutUrl,
+      pack05Url: GUMROAD_PRODUCTS.pack05.checkoutUrl,
+      bundleAllUrl: GUMROAD_PRODUCTS.bundle_all.checkoutUrl,
       customAnimUrl: GUMROAD_PRODUCTS.custom_anim.checkoutUrl
     }
   });
@@ -492,6 +562,21 @@ app.post('/api/diagnose', (req, res) => {
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ error: err.message || 'Diagnostic failed' });
+  }
+});
+
+// Free 30-second Physics LaTeX & Equation Drift Linter endpoint (no login required)
+app.post('/api/latex-audit', (req, res) => {
+  try {
+    const rawLatex = String(req.body?.latexText || '');
+    if (rawLatex.length > 60000) {
+      return res.status(400).json({ error: 'LaTeX input exceeds maximum allowed length of 60000 characters.' });
+    }
+    const title = String(req.body?.title || 'Physics Manuscript').slice(0, 120);
+    const result = auditPhysicsLatex({ latexText: rawLatex, title });
+    return res.json(result);
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'LaTeX audit failed' });
   }
 });
 
@@ -1432,9 +1517,13 @@ app.post('/api/claim/custom-brief', async (req, res) => {
   }
 });
 
-// Public Showcase & Self-Serve Claim routes
+// Public Showcase, Interactive Lab & Self-Serve Claim routes
 app.get(['/showcase', '/showcase/'], (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'showcase.html'));
+});
+
+app.get(['/lab', '/lab/'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'lab.html'));
 });
 
 app.get(['/claim', '/claim/'], (_req, res) => {

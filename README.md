@@ -1,11 +1,12 @@
 # ActionBridge MCP
 
-Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals**.
+Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 60fps Interactive STEM Lab**, **8-Check Physics LaTeX Drift Linter**, and **1080p Broadcast Showcase**.
 
 - **Live Web Workbench (Cloud Run):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
-- **Live 1080p Video Showcase:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
-- **Order Claim & License Vault:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-- **GitHub Repository:** https://github.com/yibai2175-ai/actionbridge-mcp
+- **Interactive 60fps STEM Lab & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
+- **Live 1080p Video Showcase (`/showcase`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
+- **Self-Serve Order Claim & License Vault (`/claim`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
+- **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md)
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
 
 ![ActionBridge MCP Demo](docs/actionbridge_demo.gif)
@@ -29,6 +30,7 @@ git clone https://github.com/yibai2175-ai/actionbridge-mcp
 cd actionbridge-mcp
 npm install
 node bin/actionbridge-lint.mjs --self-test
+node lib/latex-audit.mjs --self-test
 node bin/actionbridge-lint.mjs ./your-gpt-openapi.json --title "My Assistant"
 ```
 
@@ -44,6 +46,15 @@ The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs)) evaluates:
 
 ---
 
+## Interactive Browser Lab (`/lab`) & Physics LaTeX Drift Linter (`POST /api/latex-audit`)
+
+The live Cloud Run deployment also hosts the **Interactive STEM Lab** ([`public/lab.html`](public/lab.html), [`public/lab.js`](public/lab.js)):
+
+- **60fps HTML5 Canvas Physics & Visual Algorithm Sandbox:** Interactive real-time explorers for **1. Photonic Time-Reflection**, **2. Joukowsky Airfoil Lift**, **3. Shifted Extrema & Conic Focal Chords**, and **4. 8×8 2D Cosine Basis Reconstruction**, with **Dark Cinema ↔ Lecture Paper** theme switching and 1-click **1920×1080 PNG export**.
+- **Deterministic 8-Check Physics LaTeX Linter (`POST /api/latex-audit`, [`lib/latex-audit.mjs`](lib/latex-audit.mjs)):** Zero-GenAI equation referee checking balanced math delimiters/environments, symbol & subscript drift, `\vec` vs. `\mathbf` vector mixing, italic `dx/dt` differentials, unclosed `\left`/`\right` & commutators, missing `\label{eq:...}` tags, narrow two-column PRB/APS overflow (`>75` tokens), and dropped physical constants (`\hbar`, $k_B$, $c$).
+
+---
+
 ## Server-Verified BYOK & `/api/bridges` Architecture
 
 1. **Free 30-Second Compliance Diagnostic (`POST /api/diagnose`)**  
@@ -53,7 +64,7 @@ The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs)) evaluates:
    Authenticated via Google Sign-In (Firebase Auth Bearer ID token). The Express backend re-runs `diagnoseMigration` and `isSafePublicHttpsUrl` checks server-side, computes a user-scoped slug (`<base>-<sha256_uid_8>`), and executes Firestore transactions (`actionbridge-db`) via Firebase Admin SDK to enforce ownership, active license entitlements, and plan bridge quotas. Direct client `create`/`update` writes on `/bridges` and all client writes on `/entitlements`, `/gumroad_sales`, and `/custom_orders` are denied in `firestore.rules`.
 
 3. **Self-Serve Gumroad Claim Vault & Licensing (`POST /api/claim/verify`, `POST /api/license/verify`, `/claim`)**  
-   Verifies Gumroad orders by `Sale ID + Checkout Email` or `License Key` server-side (`https://api.gumroad.com/v2/licenses/verify` + webhook-synced `gumroad_sales`), activates `entitlements/{uid}` for Pass/Pro plans, issues short-lived HMAC-signed ZIP downloads (`GET /api/claim/download`), and accepts custom brief submissions (`POST /api/claim/custom-brief`).
+   Verifies Gumroad orders by `Sale ID + Checkout Email` or `License Key` server-side (`https://api.gumroad.com/v2/licenses/verify` + webhook-synced `gumroad_sales`), activates `entitlements/{uid}` for Pass/Pro plans, issues short-lived HMAC-signed ZIP downloads (`GET /api/claim/download`) across **Packs 01–05 & the All-Access Bundle**, and accepts custom brief submissions (`POST /api/claim/custom-brief`).
 
 4. **Portable `SKILL.md` + Cloudflare Worker OAuth 2.1 Exporter (`POST /api/export-bundle`)**  
    Generates `SKILL.md`, `.mcp.json`, and a ready-to-deploy `@cloudflare/workers-oauth-provider` TypeScript Worker (`cloudflare-worker/package.json`, `cloudflare-worker/wrangler.toml`, `cloudflare-worker/src/index.ts`) implementing Streamable HTTP `/mcp` and `/.well-known/oauth-protected-resource`.
@@ -63,6 +74,29 @@ The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs)) evaluates:
 
 6. **Streamable HTTP Remote MCP (`GET/POST /mcp/:slug`)**  
    Managed JSON-RPC endpoint (`protocolVersion: "2026-06-18"`) supporting `initialize`, `notifications/initialized`, `ping`, `tools/list`, `prompts/list`, `prompts/get`, and `tools/call` for Pro plan holders, gated by server-side `verifyOwnerServingAllowance`.
+
+---
+
+## Live 9-Product Storefront & Companion STEM Repositories
+
+All 9 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcase`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase)** and verified instantaneously via **[`/claim`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim)**:
+
+| Product | Details & Promo Code | Gumroad Link |
+| :--- | :--- | :--- |
+| **ActionBridge Migration & BYOK Portal Pass** | Complete `SKILL.md`, `.mcp.json`, Cloudflare Worker OAuth 2.1 PKCE export + 1 permanent `/p/:slug` BYOK portal — **$29 one-time** | **[Get $29 Pass](https://yibai4.gumroad.com/l/axmezq)** |
+| **ActionBridge Hosted Remote MCP Pro** | Up to 10 live Streamable HTTP `/mcp/:slug` endpoints + 10 BYOK portals — **$19/month** | **[Get $19/mo Pro](https://yibai4.gumroad.com/l/yjrbd)** |
+| **All-Access STEM Creator Mega-Bundle (Packs 01–05)** | All 5 downloadable Yibai Studio kits in one commercial archive — **$45 w/ `BUNDLE45`** (reg. `$59`) | **[Get Bundle ($45)](https://yibai4.gumroad.com/l/hrtmnw)** |
+| **Pack 01 — STEM Visual Explainer Kit v1.0** | 5 pure-Python 1080p physics & math scenes (`16:9` + `9:16`, Dark & Paper) — **$19 w/ `EARLY19`** (reg. `$29`) | **[Get Pack 01 ($19)](https://yibai4.gumroad.com/l/zndgil)** |
+| **Pack 02 — AI Physics Referee SymPy Suite** | 1D SSH winding, Haldane FHS Chern number, LaTeX linter & referee SOP — **$24 one-time** | **[Get Pack 02 ($24)](https://yibai4.gumroad.com/l/lekie)** |
+| **Pack 03 — Visual Algorithms & Quantum Wave Suite** | 5 pure-Python scripts: 64-wave 2D DCT, RANDU vs. Xoshiro256** FFT, 180° shutter, Bloch phasors, 2.5D parallax — **$14 w/ `ALGO14`** (reg. `$19`) | **[Get Pack 03 ($14)](https://yibai4.gumroad.com/l/nvhfdx)** |
+| **Pack 04 — AP/IB/Olympiad Math & Physics Kit** | 4 editable `.tex` workbooks, compiled study PDFs, teacher grading rubrics & Python visualizers — **$14 w/ `CALC14`** (reg. `$19`) | **[Get Pack 04 ($14)](https://yibai4.gumroad.com/l/evgdqu)** |
+| **Pack 05 — 72-Animation Dual-Theme PPTX Pack** | Ivory Editorial + Obsidian Neon Cinema 8-slide motion decks (90 F5 animations/deck) — **$9 w/ `DECK9`** (reg. `$15`) | **[Get Pack 05 ($9)](https://yibai4.gumroad.com/l/gngmvv)** |
+| **48h Custom Equation-Driven STEM Animation** | Bespoke SymPy-verified 1080p reel (`16:9` and/or `9:16`): **$79 Starter** (15s) / **$149 Lecture Cut** (30–45s) | **[Commission Reel ($79/$149)](https://yibai4.gumroad.com/l/kodakm)** |
+
+### Companion Open-Source Repositories
+
+- **Pure-Python Physics & Math Animations:** [`yibai2175-ai/python-stem-physics-animations`](https://github.com/yibai2175-ai/python-stem-physics-animations)
+- **Visual Algorithms & 8×8 2D DCT Python Teasers:** [`yibai2175-ai/visual-algorithms-python`](https://github.com/yibai2175-ai/visual-algorithms-python)
 
 ---
 
@@ -77,6 +111,7 @@ cp firebase-applet-config.example.json firebase-applet-config.json
 npm install
 npm run build   # Bundles src/client.js -> public/client.bundle.js via Bun
 npm run lint    # Runs node bin/actionbridge-lint.mjs --self-test
+node lib/latex-audit.mjs --self-test
 npm start       # Starts Express server (127.0.0.1:8080 locally, 0.0.0.0:$PORT on Cloud Run)
 ```
 
@@ -84,12 +119,10 @@ npm start       # Starts Express server (127.0.0.1:8080 locally, 0.0.0.0:$PORT o
 
 ## Licensing & Support
 
-- **Built by:** ActionBridge Labs (`yibai2175@gmail.com`)
-- **Open-Source License:** MIT License for the CLI linter and starter templates.
-- **Live Links & Storefront:**
-  - **Live Workbench:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
+- **Built by:** **ActionBridge Labs × Yibai Studio** (`yibai2175@gmail.com`)
+- **Open-Source License:** MIT License for the CLI linter, LaTeX audit module, and starter templates.
+- **Live Links:**
+  - **Workbench:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
+  - **Interactive Lab:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
   - **1080p Showcase:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
-  - **Order Claim & License Activation Vault:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-  - **Migration & BYOK Portal Pass ($29 one-time):** https://yibai4.gumroad.com/l/axmezq
-  - **Hosted Remote MCP Pro ($19/month):** https://yibai4.gumroad.com/l/yjrbd
-
+  - **Order Claim Vault:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
