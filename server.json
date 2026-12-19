@@ -2,13 +2,20 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.yibai2175-ai/actionbridge-mcp",
   "title": "ActionBridge & SymReferee MCP",
-  "description": "Deterministic OpenAPI-to-MCP OAuth 2.1 linter and physics LaTeX auditor & auto-fixer.",
+  "description": "Deterministic OpenAPI-to-MCP OAuth 2.1 linter and physics LaTeX auditor & auto-fixer. Try the live lab: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab",
   "websiteUrl": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app",
+  "icons": [
+    {
+      "src": "https://avatars.githubusercontent.com/u/370748952?v=4&size=512",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/yibai2175-ai/actionbridge-mcp",
     "source": "github"
   },
-  "version": "1.3.1",
+  "version": "1.3.2",
   "remotes": [
     {
       "type": "streamable-http",
