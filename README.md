@@ -6,7 +6,7 @@ Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-co
 - **Interactive 60fps STEM Lab v3.0 & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
 - **Live 1080p Video Showcase (`/showcase`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
 - **Self-Serve Order Claim & License Vault (`/claim`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-- **SEO & GEO Hub (21 routes, `/jp/`, `/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [RFC 9728 Generator](https://yibai2175-ai.github.io/tools/rfc9728-generator/) · [`llms.txt`](https://yibai2175-ai.github.io/llms.txt)
+- **SEO & GEO Hub (28 routes, 5 free `/tools/`, `/jp/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [5 Free Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [`llms.txt`](https://yibai2175-ai.github.io/llms.txt)
 - **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md) · **[Read on Dev.to](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)**
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
 
@@ -87,12 +87,12 @@ All 12 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showca
 
 | Product | Details & Promo Code | Gumroad Link |
 | :--- | :--- | :--- |
-| **Pack 06 v2.0 — Production MCP OAuth 2.1 Server Kit (8 Templates)** | 8 zero-dependency Node 22 + Cloudflare Worker MCP templates (Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot — 24 tools) with 8/8 self-tests — **$19 w/ `MCP19`** (reg. `$29`) | **[Get Pack 06 v2.0 ($19)](https://yibai4.gumroad.com/l/wzhtph)** |
+| **Pack 06 v3.0 — Production MCP OAuth 2.1 Server Kit (12 Templates / 36 Tools)** | 12 zero-dependency Node 22 + Cloudflare Worker MCP templates (Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase) — **$19 w/ `MCP19`** (reg. `$29`) | **[Get Pack 06 v3.0 ($19)](https://yibai4.gumroad.com/l/wzhtph)** |
 | **48h Custom GPT / Gemini Gem → MCP Migration Sprint** | Done-for-you migration of 1 retired GPT/Gem into OAuth 2.1 Remote MCP + `SKILL.md` + RFC 9728 verification — **$149 fixed** | **[Book $149 Sprint](https://yibai4.gumroad.com/l/tzjabr)** |
 | **ActionBridge Migration & BYOK Portal Pass** | Complete `SKILL.md`, `.mcp.json`, Cloudflare Worker OAuth 2.1 PKCE export + 1 permanent `/p/:slug` BYOK portal — **$29 one-time** | **[Get $29 Pass](https://yibai4.gumroad.com/l/axmezq)** |
 | **ActionBridge Hosted Remote MCP Pro** | Up to 10 live Streamable HTTP `/mcp/:slug` endpoints + 10 BYOK portals — **$19/month** | **[Get $19/mo Pro](https://yibai4.gumroad.com/l/yjrbd)** |
-| **All-Access STEM Creator Mega-Bundle v2.0 (Packs 01–05)** | All 5 downloadable Yibai Studio STEM kits (now incl. Pack 02 v2.0) — **$45 w/ `BUNDLE45`** (reg. `$59`) | **[Get Bundle v2.0 ($45)](https://yibai4.gumroad.com/l/hrtmnw)** |
-| **Pack 01 — STEM Visual Explainer Kit v1.0** | 5 pure-Python 1080p physics & math scenes (`16:9` + `9:16`, Dark & Paper) — **$19 w/ `EARLY19`** (reg. `$29`) | **[Get Pack 01 ($19)](https://yibai4.gumroad.com/l/zndgil)** |
+| **All-Access STEM Creator Mega-Bundle v3.0 (Packs 01–05)** | All 5 downloadable Yibai Studio STEM kits (incl. Pack 01 v2.0 & Pack 02 v2.0) — **$45 w/ `BUNDLE45`** (reg. `$59`) | **[Get Bundle v3.0 ($45)](https://yibai4.gumroad.com/l/hrtmnw)** |
+| **Pack 01 v2.0 — STEM Visual Explainer Kit (8 Dual-Theme Scenes)** | 8 pure-Python 1080p physics & math scenes (`16:9` + `9:16`, Dark & Paper) — **$19 w/ `EARLY19`** (reg. `$29`) | **[Get Pack 01 v2.0 ($19)](https://yibai4.gumroad.com/l/zndgil)** |
 | **Pack 02 v2.0 — AI Physics Referee SymPy Suite** | 5 SymPy verifiers (SSH, Haldane, Bloch/Lindblad CPTP, Mohr/Euler) + offline 9-check LaTeX referee CLI — **$24 one-time** | **[Get Pack 02 v2.0 ($24)](https://yibai4.gumroad.com/l/lekie)** |
 | **Pack 03 — Visual Algorithms & Quantum Wave Suite** | 5 pure-Python scripts: 64-wave 2D DCT, RANDU vs. Xoshiro256** FFT, 180° shutter, Bloch phasors, 2.5D parallax — **$14 w/ `ALGO14`** (reg. `$19`) | **[Get Pack 03 ($14)](https://yibai4.gumroad.com/l/nvhfdx)** |
 | **Pack 04 — AP/IB/Olympiad Math & Physics Kit** | 4 editable `.tex` workbooks, compiled study PDFs, teacher grading rubrics & Python visualizers — **$14 w/ `CALC14`** (reg. `$19`) | **[Get Pack 04 ($14)](https://yibai4.gumroad.com/l/evgdqu)** |
@@ -100,7 +100,7 @@ All 12 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showca
 | **Free Python STEM & OAuth 2.1 MCP Starter Pack v2.0** | 4-scene Google Colab sampler (DCT, Photonic, Hofstadter, Neural Saddle), offline LaTeX linter, RFC 9728 cheat sheet & 6 promo codes — **$0+ (Pay what you want)** | **[Get Free Pack v2.0 ($0+)](https://yibai4.gumroad.com/l/adsbb)** |
 | **48h Custom Equation-Driven STEM Animation** | Bespoke SymPy-verified 1080p reel (`16:9` and/or `9:16`): **$79 Starter** (15s) / **$149 Lecture Cut** (30–45s) | **[Commission Reel ($79/$149)](https://yibai4.gumroad.com/l/kodakm)** |
 
-### Live Public Streamable HTTP MCP Server (`v1.5.1`)
+### Live Public Streamable HTTP MCP Server (`v1.5.2`)
 
 Registered under **`io.github.yibai2175-ai/actionbridge-mcp`** (zero API key required):
 
@@ -110,8 +110,9 @@ claude mcp add --transport http actionbridge https://actionbridge-mcp-hf3mflzhvq
 
 Exposes **4** deterministic read-only tools: `diagnose_openapi_mcp_migration`, `audit_physics_latex`, `autofix_physics_latex`, and **`generate_mcp_migration_plan`**. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
 
-### Companion Open-Source Repositories (5 MIT Repos)
+### Companion Open-Source Repositories (6 MIT Repos)
 
+- **RFC 9728 & OAuth 2.1 Remote MCP Probe CLI & GitHub Action:** [`yibai2175-ai/mcp-rfc9728-probe`](https://github.com/yibai2175-ai/mcp-rfc9728-probe)
 - **OAuth 2.1 + RFC 9728 MCP Starter (Node 22 & CF Workers, Live HN Reader):** [`yibai2175-ai/mcp-oauth21-starter`](https://github.com/yibai2175-ai/mcp-oauth21-starter)
 - **9-Check 3-State Physics LaTeX Referee CLI & GitHub Action:** [`yibai2175-ai/physics-latex-referee`](https://github.com/yibai2175-ai/physics-latex-referee)
 - **Pure-Python Physics & Math Animations (`v1.2.0`):** [`yibai2175-ai/python-stem-physics-animations`](https://github.com/yibai2175-ai/python-stem-physics-animations)

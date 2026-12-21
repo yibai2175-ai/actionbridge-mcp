@@ -56,9 +56,9 @@ const GUMROAD_PRODUCTS = {
     key: 'pack01',
     id: process.env.GUMROAD_PACK01_PRODUCT_ID || 'ElUWO4hyK1BDCh7FZZyFLQ==',
     kind: 'download',
-    file: 'STEM_Visual_Explainer_Kit_v1.0.zip',
+    file: 'STEM_Visual_Explainer_Kit_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/zndgil',
-    label: 'STEM Visual Explainer Kit v1.0 ($29 / $19 w/ EARLY19)'
+    label: 'STEM Visual Explainer Kit v2.0 — 8 Dual-Theme Scenes ($29 / $19 w/ EARLY19)'
   },
   pack02: {
     key: 'pack02',
@@ -96,9 +96,9 @@ const GUMROAD_PRODUCTS = {
     key: 'bundle_all',
     id: process.env.GUMROAD_BUNDLE_ALL_PRODUCT_ID || 'vJZNGHQfZDR_9YvlYqAmXw==',
     kind: 'download',
-    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v2.0.zip',
+    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v3.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/hrtmnw',
-    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle v2.0 (Packs 01-05)'
+    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle v3.0 (Packs 01-05)'
   },
   custom_anim: {
     key: 'custom_anim',
@@ -119,9 +119,9 @@ const GUMROAD_PRODUCTS = {
     key: 'pack06_mcp_kit',
     id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
     kind: 'download',
-    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v2.0.zip',
+    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v3.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
-    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v2.0 (8 Templates — Pack 06)'
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v3.0 (12 Templates / 36 Tools — Pack 06)'
   },
   mcp_migration_sprint: {
     key: 'mcp_migration_sprint',
@@ -1224,7 +1224,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.5.1'
+            version: '1.5.2'
           },
           instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, generate_mcp_migration_plan for a step-by-step OAuth 2.1 RFC 9728 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
@@ -1400,7 +1400,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.5.1',
+      version: '1.5.2',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
