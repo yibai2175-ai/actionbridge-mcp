@@ -119,9 +119,9 @@ const GUMROAD_PRODUCTS = {
     key: 'pack06_mcp_kit',
     id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
     kind: 'download',
-    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v4.0.zip',
+    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v5.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
-    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v4.0 (16 Templates / 48 Tools — Pack 06)'
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v5.0 (20 Templates / 60 Tools — Pack 06)'
   },
   mcp_migration_sprint: {
     key: 'mcp_migration_sprint',
@@ -1268,8 +1268,175 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'audit_mcp_token_budget',
+    description: 'Deterministically audit MCP tools/list JSON and/or .mcp.json configs across 8 token-budget checks: total context-window footprint, verbose descriptions, deep/wide schemas, missing pagination, unbounded strings/arrays, duplicate verbs, redundant enum/example bloat, and multi-server tool overload (zero network/LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        toolsJson: { type: 'string', description: 'Optional JSON string of an MCP tools/list array or { tools: [...] } object (max 60000 chars).' },
+        mcpConfigJson: { type: 'string', description: 'Optional JSON string of a .mcp.json / client MCP config (max 40000 chars).' },
+        contextWindow: { type: 'number', description: 'Target model context window in tokens (default 200000; common values: 128000, 200000).' }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit MCP Tool Token Budget & Bloat',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
+  const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
+  const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
+  if (!rawTools && !rawCfg) {
+    throw new Error('Provide at least one of toolsJson or mcpConfigJson.');
+  }
+  const parsedCtx = Number(contextWindow);
+  const ctxWindow = Number.isFinite(parsedCtx) && parsedCtx >= 4000 ? Math.min(2000000, Math.round(parsedCtx)) : 200000;
+  const estTokens = (val) => {
+    const s = typeof val === 'string' ? val : JSON.stringify(val || '');
+    return Math.ceil(s.length / 4);
+  };
+  const schemaDepth = (node, depth = 0) => {
+    if (!node || typeof node !== 'object' || depth > 10) return depth;
+    let maxD = depth;
+    if (node.properties && typeof node.properties === 'object') {
+      for (const v of Object.values(node.properties)) {
+        maxD = Math.max(maxD, schemaDepth(v, depth + 1));
+      }
+    }
+    if (node.items && typeof node.items === 'object') {
+      maxD = Math.max(maxD, schemaDepth(node.items, depth + 1));
+    }
+    return maxD;
+  };
+
+  const tools = [];
+  let serverCount = 0;
+  if (rawTools) {
+    let parsed;
+    try { parsed = JSON.parse(rawTools); } catch { throw new Error('toolsJson is not valid JSON.'); }
+    const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.tools) ? parsed.tools : null);
+    if (!arr) throw new Error('toolsJson must be a JSON array or an object with a "tools" array.');
+    for (const t of arr.slice(0, 200)) tools.push(t);
+    serverCount = Math.max(serverCount, 1);
+  }
+  if (rawCfg) {
+    let cfg;
+    try { cfg = JSON.parse(rawCfg); } catch { throw new Error('mcpConfigJson is not valid JSON.'); }
+    const servers = cfg?.mcpServers && typeof cfg.mcpServers === 'object' ? cfg.mcpServers : {};
+    const entries = Object.entries(servers);
+    serverCount = Math.max(serverCount, entries.length);
+    for (const [slug, def] of entries) {
+      if (Array.isArray(def?.tools)) {
+        for (const t of def.tools.slice(0, 100)) {
+          tools.push(typeof t === 'string' ? { name: `${slug}:${t}`, description: '', inputSchema: { type: 'object' } } : { ...t, name: String(t?.name || slug) });
+        }
+      }
+    }
+  }
+
+  const findings = [];
+  const addFinding = (check, severity, target, message, fix) => {
+    findings.push({ check, severity, target, message, fix });
+  };
+  let estimatedTokens = 0;
+  let saveableTokens = 0;
+  const verbGroups = new Map();
+  const LIST_RE = /(?:^|_|-)(list|search|find|fetch|query|browse)(?:$|_|-)/i;
+  const PAGE_KEYS = new Set(['limit', 'cursor', 'page', 'offset', 'pagesize', 'page_size', 'per_page', 'maxresults', 'max_results', 'nexttoken']);
+
+  for (const tool of tools) {
+    const name = String(tool?.name || 'unnamed_tool').slice(0, 80);
+    const desc = String(tool?.description || '');
+    const schema = tool?.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : {};
+    const props = schema.properties && typeof schema.properties === 'object' ? schema.properties : {};
+    const propKeys = Object.keys(props);
+    const tTok = estTokens(tool);
+    estimatedTokens += tTok;
+
+    if (desc.length > 300) {
+      addFinding('VERBOSE_DESCRIPTION', 'medium', name, `Description is ${desc.length} chars (recommended <= 300).`, 'Trim prose to one crisp sentence plus constraints; move tutorials to SKILL.md.');
+      saveableTokens += Math.ceil((desc.length - 160) / 4);
+    }
+    const depth = schemaDepth(schema, 0);
+    if (propKeys.length > 12 || depth > 3) {
+      addFinding('OVERSIZED_SCHEMA', 'high', name, `Schema has ${propKeys.length} top-level properties and depth ${depth}.`, 'Split multi-purpose tools into focused operations (<=12 props, depth <=3).');
+      saveableTokens += Math.ceil(tTok * 0.35);
+    }
+    if (LIST_RE.test(name)) {
+      const hasPage = propKeys.some((k) => PAGE_KEYS.has(k.toLowerCase()));
+      if (!hasPage) {
+        addFinding('MISSING_PAGINATION', 'medium', name, 'Collection/search tool lacks pagination parameter (limit/cursor/page/offset).', 'Add bounded limit (e.g. max 50) and cursor parameters to avoid huge result payloads.');
+      }
+    }
+    const unbounded = [];
+    let enumBloat = false;
+    for (const [pk, pv] of Object.entries(props)) {
+      if (!pv || typeof pv !== 'object') continue;
+      if (pv.type === 'string' && typeof pv.maxLength !== 'number') unbounded.push(pk);
+      if (pv.type === 'array' && typeof pv.maxItems !== 'number') unbounded.push(pk);
+      if (Array.isArray(pv.enum) && pv.enum.length > 20) enumBloat = true;
+      if (Array.isArray(pv.examples) && JSON.stringify(pv.examples).length > 300) enumBloat = true;
+    }
+    if (unbounded.length > 0) {
+      addFinding('UNBOUNDED_FIELDS', 'low', name, `Unbounded string/array fields missing maxLength/maxItems: ${unbounded.slice(0, 6).join(', ')}.`, 'Add explicit maxLength on strings and maxItems on arrays to cap runtime and schema ambiguity.');
+    }
+    if (enumBloat) {
+      addFinding('REDUNDANT_BLOAT', 'medium', name, 'Property contains an oversized enum (>20 items) or large inline examples.', 'Replace giant static enums with validated lookup endpoints or concise documentation.');
+      saveableTokens += Math.ceil(tTok * 0.25);
+    }
+    const verb = name.toLowerCase().split(/[_:\-.]/)[0] || name.toLowerCase();
+    if (verb.length >= 3) {
+      const bucket = verbGroups.get(verb) || [];
+      bucket.push(name);
+      verbGroups.set(verb, bucket);
+    }
+  }
+
+  for (const [verb, list] of verbGroups.entries()) {
+    if (list.length >= 4) {
+      addFinding('DUPLICATE_TOOL_VERBS', 'low', verb, `${list.length} tools share verb prefix "${verb}" (${list.slice(0, 5).join(', ')}).`, 'Consolidate overlapping verb variants or route via a discriminated parameter.');
+    }
+  }
+  if (tools.length > 40) {
+    addFinding('MULTI_SERVER_OVERLOAD', 'high', 'workspace', `${tools.length} total tools exposed across ${serverCount} server(s) (recommended <= 40).`, 'Disable unused MCP servers per project or shard into scoped task profiles.');
+    saveableTokens += Math.ceil(estimatedTokens * 0.25);
+  }
+  const contextPercent = Number(((estimatedTokens / ctxWindow) * 100).toFixed(2));
+  if (contextPercent > 10) {
+    addFinding('CONTEXT_BUDGET_EXCEEDED', 'high', 'context_window', `Tool schemas consume ~${estimatedTokens} tokens (${contextPercent}% of ${ctxWindow}).`, 'Target <5% of context window for tool definitions to preserve reasoning headroom.');
+    saveableTokens = Math.max(saveableTokens, Math.ceil(estimatedTokens * 0.4));
+  }
+
+  const high = findings.filter((f) => f.severity === 'high').length;
+  const medium = findings.filter((f) => f.severity === 'medium').length;
+  const low = findings.filter((f) => f.severity === 'low').length;
+  const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
+  const verdict = high === 0 && score >= 80 ? 'PASS' : (high === 0 && score >= 60 ? 'WARN' : 'FAIL');
+  const potentialSavingsPercent = estimatedTokens > 0 ? Math.min(95, Math.round((saveableTokens / estimatedTokens) * 100)) : 0;
+
+  return {
+    score,
+    verdict,
+    toolCount: tools.length,
+    serverCount,
+    contextWindow: ctxWindow,
+    estimatedTokens,
+    contextPercent,
+    potentialSavingsPercent,
+    counts: { high, medium, low, total: findings.length },
+    findings,
+    cliRepo: 'https://github.com/yibai2175-ai/mcp-token-budget-guard',
+    browserToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-token-budget-calculator/'
+  };
+}
 
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
@@ -1717,9 +1884,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.8.0'
+            version: '1.9.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
       }
     };
@@ -1809,6 +1976,13 @@ function handlePublicMcpRpc(rpc, baseUrl) {
         if (mcpConfigJson.length > 20000) throw new Error('mcpConfigJson exceeds maximum length of 20000 characters.');
         const res = auditMcpToolSecurity({ toolsJson, mcpConfigJson });
         out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_mcp_token_budget') {
+        const toolsJson = String(args.toolsJson || '');
+        const mcpConfigJson = String(args.mcpConfigJson || '');
+        if (toolsJson.length > 60000) throw new Error('toolsJson exceeds maximum length of 60000 characters.');
+        if (mcpConfigJson.length > 40000) throw new Error('mcpConfigJson exceeds maximum length of 40000 characters.');
+        const res = auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow: args.contextWindow });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
         if (!assistantName) throw new Error('assistantName is required.');
@@ -1848,14 +2022,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
               tier: 'DIY (Free MIT)',
               price: '$0',
               effort: `~${estimatedDiyHours}h engineering`,
-              includes: 'ActionBridge 9-check CLI linter + mcp-oauth21-starter + custom-gpt-to-skill-md + openapi-to-mcp-ts + mcp-security-audit.',
+              includes: 'ActionBridge 9-check CLI linter + mcp-oauth21-starter + custom-gpt-to-skill-md + openapi-to-mcp-ts + mcp-security-audit + mcp-token-budget-guard.',
               url: 'https://github.com/yibai2175-ai/mcp-oauth21-starter'
             },
             {
-              tier: 'Pack 06 v4.0 (16 Production Templates)',
+              tier: 'Pack 06 v5.0 (20 Production Templates)',
               price: '$19 w/ MCP19 (reg. $29)',
               effort: '~1-2h customization',
-              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase, Google Calendar, Salesforce, Discord & Sentry MCP servers (48 tools, 16/16 self-tests).',
+              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase, Google Calendar, Salesforce, Discord, Sentry, AWS S3, Cloudflare Workers/KV, BigQuery & Gmail Read-Only Triage MCP servers (60 tools, 20/20 self-tests).',
               url: 'https://yibai4.gumroad.com/l/wzhtph'
             },
             {
@@ -1927,7 +2101,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.8.0',
+      version: '1.9.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
@@ -2449,23 +2623,23 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v1.8.0 — 9-check RFC 9728 OpenAPI-to-MCP linter, 10-check MCP tool security scanner, SKILL.md converter, 16-model 60fps STEM Lab v4.5, and 12-SKU storefront.',
+    '> ActionBridge MCP v1.9.0 — 9-check RFC 9728 OpenAPI-to-MCP linter, 10-check MCP tool security scanner, 8-check token-budget auditor, SKILL.md converter, 18-model 60fps STEM Lab v5.0, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
-    '- Interactive Lab v4.5 (16 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
+    '- Interactive Lab v5.0 (18 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
     '- 1080p Showcase: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v1.8.0, 7 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex',
-    '- 50-Route EN/JP GEO Hub & 11 Free Browser Tools: https://yibai2175-ai.github.io/',
+    '- Streamable HTTP Public MCP (v1.9.0, 8 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex',
+    '- 58-Route EN/JP GEO Hub & 13 Free Browser Tools: https://yibai2175-ai.github.io/',
     '- Japanese Hub & Free Tools: https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '',
-    '## 10 MIT Open-Source Repositories (github.com/yibai2175-ai)',
-    '- actionbridge-mcp (v1.8.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
+    '## 12 MIT Open-Source Repositories (github.com/yibai2175-ai)',
+    '- actionbridge-mcp (v1.9.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
     '',
     '## Storefront (yibai4.gumroad.com)',
-    '- Pack 06 v4.0 (16 MCP OAuth 2.1 Templates / 48 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
+    '- Pack 06 v5.0 (20 MCP OAuth 2.1 Templates / 60 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
     '- 48h Done-For-You MCP Migration Sprint: $149 fixed — https://yibai4.gumroad.com/l/tzjabr',
     '- All-Access STEM Creator Mega-Bundle v4.0 (Packs 01-05 v2.0, $106 value): $45 w/ BUNDLE45 (reg. $59) — https://yibai4.gumroad.com/l/hrtmnw',
     '- Free Python STEM & OAuth 2.1 MCP Starter Pack v3.0 (6-Scene Colab): $0+ — https://yibai4.gumroad.com/l/adsbb',

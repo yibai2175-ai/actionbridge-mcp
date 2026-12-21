@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v4.5 (16-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v5.0 (18-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -226,6 +226,20 @@ const MODEL_META = {
     desc: 'Real-time RK4 two-mass, three-spring rig with spring constant k, coupling stiffness k_c, damping γ, and initial mode mix α (−1 anti-phase, 0 single-mass beat, +1 in-phase), displaying physical x₁/x₂ beat envelopes alongside decoupled normal modes q₊, q₋.',
     actionLabel: 'Cycle Mode: Beat → In-Phase → Anti-Phase',
     offerKey: 'pack01'
+  },
+  maxwell_em_wave: {
+    title: '1D Maxwell EM Wave Propagation (Yee-Grid FDTD)',
+    tag: '17 · MAXWELL FDTD & FRESNEL OPTICS',
+    desc: 'Real-time 1D staggered Yee-grid FDTD solver (E_z, H_y leapfrog) with 1st-order Mur absorbing boundary conditions and a TFSF source launching CW or Gaussian pulses across a dielectric slab (n₂, width d), paired with exact Fresnel R, T, R+T energy checks and Snell critical/Brewster angles.',
+    actionLabel: 'Toggle CW ↔ Gaussian Pulse',
+    offerKey: 'pack01'
+  },
+  quantum_harmonic_oscillator: {
+    title: 'Quantum Harmonic Oscillator & Coherent Wavepacket',
+    tag: '18 · QUANTUM HERMITE & COHERENT STATES',
+    desc: 'Exact analytical eigenstates ψ_n(x,t) (n = 0..6 Hermite-Gaussian) and Glauber coherent wavepackets |α(t)⟩ inside V(x) = ½mω²x² (ħ = m = 1), displaying |ψ(x,t)|², Re/Im phase waves, Fock occupation spectrum, phase-space 1-σ ellipse, and live Δx·Δp/ħ Heisenberg uncertainty check.',
+    actionLabel: 'Toggle Eigenstate |n⟩ ↔ Coherent |α⟩',
+    offerKey: 'pack03'
   }
 };
 
@@ -393,6 +407,31 @@ const state = {
     x2: 0.0,
     v2: 0.0,
     history: []
+  },
+  maxwell_em_wave: {
+    n2: 2.0,
+    lambdaCells: 34,
+    slabWidth: 64,
+    sourceMode: 'cw',
+    gridN: 360,
+    courant: 0.5,
+    srcIdx: 48,
+    stepCount: 0,
+    ez: new Float64Array(360),
+    hy: new Float64Array(360),
+    ezPrevL1: 0.0,
+    ezPrevL0: 0.0,
+    ezPrevRN2: 0.0,
+    ezPrevRN1: 0.0,
+    reflEnergy: 0.0,
+    transEnergy: 0.0
+  },
+  quantum_harmonic_oscillator: {
+    mode: 'coherent',
+    n: 2,
+    alphaAbs: 1.6,
+    omega: 1.2,
+    simTime: 0.65
   }
 };
 
@@ -7614,6 +7653,985 @@ function renderCoupledOscillators(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 17: 1D Maxwell EM Wave Propagation (Yee-Grid FDTD + Fresnel & Snell)
+// ---------------------------------------------------------------------------
+function getMaxwellSlabBounds(em = state.maxwell_em_wave) {
+  const half = Math.round(em.slabWidth * 0.5);
+  const center = 192;
+  const start = Math.max(96, center - half);
+  const end = Math.min(em.gridN - 64, start + Math.round(em.slabWidth));
+  return { start, end, width: end - start };
+}
+
+function maxwellSourceEval(tau, em) {
+  const omega = (2.0 * Math.PI) / em.lambdaCells;
+  if (em.sourceMode === 'pulse') {
+    const tau0 = 56.0;
+    const sigma = Math.max(14.0, em.lambdaCells * 0.68);
+    const arg = (tau - tau0) / sigma;
+    return Math.exp(-0.5 * arg * arg) * Math.sin(omega * (tau - tau0));
+  }
+  const ramp = 28.0;
+  const env = tau <= 0.0 ? 0.0 : (tau < ramp ? 0.5 * (1.0 - Math.cos((Math.PI * tau) / ramp)) : 1.0);
+  return env * Math.sin(omega * tau);
+}
+
+function stepMaxwellEm(numSteps) {
+  const em = state.maxwell_em_wave;
+  const N = em.gridN;
+  const S = em.courant;
+  const src = em.srcIdx;
+  const ez = em.ez;
+  const hy = em.hy;
+  const { start, end } = getMaxwellSlabBounds(em);
+  const epsSlab = em.n2 * em.n2;
+  const cMur = (S - 1.0) / (S + 1.0);
+
+  for (let s = 0; s < numSteps; s += 1) {
+    // 1. Leapfrog H_y update (half-integer positions i + 1/2)
+    for (let i = 0; i < N - 1; i += 1) {
+      hy[i] += S * (ez[i + 1] - ez[i]);
+    }
+    // TFSF magnetic-field correction at left source boundary (src - 1/2)
+    const eIncAtSrc = maxwellSourceEval(em.stepCount * S, em);
+    hy[src - 1] -= S * eIncAtSrc;
+
+    // 2. Store boundary values for 1st-order Mur ABC
+    const prevL0 = ez[0];
+    const prevL1 = ez[1];
+    const prevRN2 = ez[N - 2];
+    const prevRN1 = ez[N - 1];
+
+    // 3. Leapfrog E_z update (integer positions i)
+    for (let i = 1; i < N - 1; i += 1) {
+      const eps = (i >= start && i < end) ? epsSlab : 1.0;
+      ez[i] += (S / eps) * (hy[i] - hy[i - 1]);
+    }
+    // TFSF electric-field correction at source node (right-going wave: H_inc = -E_inc)
+    const eIncForE = maxwellSourceEval((em.stepCount + 0.5) * S + 0.5, em);
+    ez[src] += S * eIncForE;
+
+    // 4. 1st-order Mur Absorbing Boundary Conditions (left & right vacuum ends)
+    ez[0] = prevL1 + cMur * (ez[1] - prevL0);
+    ez[N - 1] = prevRN2 + cMur * (ez[N - 2] - prevRN1);
+
+    em.stepCount += 1;
+  }
+
+  // Compute instantaneous field energies in left (reflected + incident) and right (transmitted) vacuum regions
+  let eLeft = 0.0;
+  let eRight = 0.0;
+  for (let i = 1; i < src - 2; i += 1) {
+    eLeft += 0.5 * (ez[i] * ez[i] + hy[i] * hy[i]);
+  }
+  for (let i = end + 1; i < N - 1; i += 1) {
+    eRight += 0.5 * (ez[i] * ez[i] + hy[i] * hy[i]);
+  }
+  em.reflEnergy = eLeft;
+  em.transEnergy = eRight;
+}
+
+function resetMaxwellEm(prewarm = true) {
+  const em = state.maxwell_em_wave;
+  em.ez.fill(0.0);
+  em.hy.fill(0.0);
+  em.stepCount = 0;
+  em.reflEnergy = 0.0;
+  em.transEnergy = 0.0;
+  if (prewarm) {
+    stepMaxwellEm(em.sourceMode === 'pulse' ? 420 : 620);
+  }
+}
+
+function computeFresnelSlab(n1, n2, d, lambda) {
+  const r1 = (n1 - n2) / (n1 + n2);
+  const R1 = r1 * r1;
+  const T1 = (4.0 * n1 * n2) / ((n1 + n2) * (n1 + n2));
+  const delta = (2.0 * Math.PI * n2 * d) / lambda;
+  const sinD = Math.sin(delta);
+  const sin2D = sinD * sinD;
+  const oneMinusR = 1.0 - R1;
+  const denom = oneMinusR * oneMinusR + 4.0 * R1 * sin2D;
+  const Rslab = denom > 1e-12 ? (4.0 * R1 * sin2D) / denom : 0.0;
+  const Tslab = denom > 1e-12 ? (oneMinusR * oneMinusR) / denom : 1.0;
+  return { r1, R1, T1, Rslab, Tslab, delta };
+}
+
+function computeFresnelAngles(n1, n2, thetaRad) {
+  const sinT = (n1 / n2) * Math.sin(thetaRad);
+  if (Math.abs(sinT) >= 1.0) {
+    return { rs: 1.0, rp: 1.0, Rs: 1.0, Rp: 1.0, tir: true };
+  }
+  const cosI = Math.cos(thetaRad);
+  const cosT = Math.sqrt(Math.max(0.0, 1.0 - sinT * sinT));
+  const rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+  const rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+  return { rs, rp, Rs: rs * rs, Rp: rp * rp, tir: false };
+}
+
+function computeMaxwellMetrics() {
+  const em = state.maxwell_em_wave;
+  const n1 = 1.0;
+  const n2 = em.n2;
+  const slab = getMaxwellSlabBounds(em);
+  const fr = computeFresnelSlab(n1, n2, slab.width, em.lambdaCells);
+  const thetaBrewsterDeg = (Math.atan(n2 / n1) * 180.0) / Math.PI;
+  const thetaCritDeg = n2 > n1 + 1e-6 ? (Math.asin(n1 / n2) * 180.0) / Math.PI : null;
+  const lambdaSlab = em.lambdaCells / n2;
+  return {
+    n1,
+    n2,
+    slab,
+    R1: fr.R1,
+    T1: fr.T1,
+    Rslab: fr.Rslab,
+    Tslab: fr.Tslab,
+    rtSumSingle: fr.R1 + fr.T1,
+    rtSumSlab: fr.Rslab + fr.Tslab,
+    thetaBrewsterDeg,
+    thetaCritDeg,
+    lambdaSlab,
+    simT: em.stepCount * em.courant
+  };
+}
+
+function renderMaxwellEmWave(c, theme) {
+  const em = state.maxwell_em_wave;
+  const m = computeMaxwellMetrics();
+  const isDark = theme.isDark;
+  const N = em.gridN;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.maxwell_em_wave.tag,
+    `R = ${(m.Rslab * 100).toFixed(1)}%  ·  T = ${(m.Tslab * 100).toFixed(1)}%  ·  R+T = ${m.rtSumSlab.toFixed(4)}`,
+    `1D Yee FDTD (S = ${em.courant.toFixed(2)}, 1st-Order Mur ABC) · n₂ = ${m.n2.toFixed(2)} · λ₀ = ${em.lambdaCells} · λ₂ = λ₀/n₂ = ${m.lambdaSlab.toFixed(1)} · θ_B = ${m.thetaBrewsterDeg.toFixed(1)}°`
+  );
+
+  // TOP FULL-WIDTH CARD: Live 1D Yee-Grid FDTD Wave Field
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1824,
+    436,
+    `Live 1D Yee-Grid FDTD Electromagnetic Field  (${em.sourceMode === 'cw' ? 'Continuous Wave' : 'Gaussian Pulse'})`,
+    `t = ${m.simT.toFixed(1)} Δx/c  ·  d = ${m.slab.width} cells  ·  n₂ = ${m.n2.toFixed(2)}  ·  Mur ABC Active`,
+    theme.cyan
+  );
+
+  const wRect = { x: 108, y: 186, w: 1708, h: 286 };
+  const xToPx = (idx) => wRect.x + (idx / (N - 1)) * wRect.w;
+  const yMid = wRect.y + wRect.h * 0.52;
+  const yScale = 100.0;
+
+  // Plot well background
+  c.save();
+  c.fillStyle = theme.cardWell;
+  c.fillRect(wRect.x, wRect.y, wRect.w, wRect.h);
+
+  // Dielectric slab shaded region
+  const sx1 = xToPx(m.slab.start);
+  const sx2 = xToPx(m.slab.end);
+  const slabAlpha = Math.min(0.42, 0.08 + (m.n2 - 1.0) * 0.12);
+  c.fillStyle = isDark ? `rgba(56, 189, 248, ${slabAlpha.toFixed(3)})` : `rgba(15, 76, 129, ${(slabAlpha * 0.75).toFixed(3)})`;
+  c.fillRect(sx1, wRect.y, sx2 - sx1, wRect.h);
+
+  // Slab boundary interfaces
+  c.strokeStyle = theme.cyanSoft;
+  c.lineWidth = 2.4;
+  c.beginPath();
+  c.moveTo(sx1, wRect.y);
+  c.lineTo(sx1, wRect.y + wRect.h);
+  c.moveTo(sx2, wRect.y);
+  c.lineTo(sx2, wRect.y + wRect.h);
+  c.stroke();
+
+  // Horizontal subtle grid lines & zero axis
+  c.strokeStyle = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.18)';
+  c.lineWidth = 1;
+  for (const val of [-1.0, -0.5, 0.5, 1.0]) {
+    const py = yMid - val * yScale;
+    c.beginPath();
+    c.moveTo(wRect.x, py);
+    c.lineTo(wRect.x + wRect.w, py);
+    c.stroke();
+  }
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(wRect.x, yMid);
+  c.lineTo(wRect.x + wRect.w, yMid);
+  c.stroke();
+
+  // TFSF Source Plane marker
+  const srcPx = xToPx(em.srcIdx);
+  c.setLineDash([6, 5]);
+  c.strokeStyle = theme.amberSoft;
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(srcPx, wRect.y);
+  c.lineTo(srcPx, wRect.y + wRect.h);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Clip waveforms to plot box
+  c.beginPath();
+  c.rect(wRect.x, wRect.y, wRect.w, wRect.h);
+  c.clip();
+
+  // Electromagnetic energy density glow ribbon u(x) = 0.5*(eps*Ez^2 + Hy^2)
+  c.beginPath();
+  c.moveTo(wRect.x, wRect.y + wRect.h);
+  for (let i = 0; i < N; i += 1) {
+    const eps = (i >= m.slab.start && i < m.slab.end) ? m.n2 * m.n2 : 1.0;
+    const hAvg = i > 0 ? 0.5 * (em.hy[i] + em.hy[i - 1]) : em.hy[0];
+    const u = Math.min(2.2, 0.5 * (eps * em.ez[i] * em.ez[i] + hAvg * hAvg));
+    c.lineTo(xToPx(i), wRect.y + wRect.h - u * 34.0);
+  }
+  c.lineTo(wRect.x + wRect.w, wRect.y + wRect.h);
+  c.closePath();
+  c.fillStyle = isDark ? 'rgba(52, 211, 153, 0.14)' : 'rgba(11, 99, 67, 0.11)';
+  c.fill();
+
+  // Collect E_z and scaled -H_y points
+  const ezPts = [];
+  const hyPts = [];
+  for (let i = 0; i < N; i += 1) {
+    const px = xToPx(i);
+    ezPts.push([px, yMid - em.ez[i] * yScale]);
+    const hScaled = i < N - 1 ? -em.hy[i] : -em.hy[N - 2];
+    hyPts.push([px + (0.5 * wRect.w) / (N - 1), yMid - hScaled * (yScale * 0.65)]);
+  }
+  drawGlowPath(c, hyPts, theme.amberSoft, 2.0, isDark, true);
+  drawGlowPath(c, ezPts, theme.cyan, 3.0, isDark, false);
+  c.restore();
+
+  // Plot frame border
+  c.save();
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.6;
+  c.strokeRect(wRect.x, wRect.y, wRect.w, wRect.h);
+
+  // Region & boundary annotations
+  c.font = '600 13.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'top';
+  c.textAlign = 'left';
+  c.fillStyle = theme.rose;
+  c.fillText('← Mur ABC (SF)', wRect.x + 12, wRect.y + 10);
+
+  c.textAlign = 'center';
+  c.fillStyle = theme.amberSoft;
+  c.fillText('TFSF Src', srcPx, wRect.y + 10);
+
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`Dielectric Slab  n₂ = ${m.n2.toFixed(2)}`, (sx1 + sx2) * 0.5, wRect.y + 10);
+  c.fillStyle = theme.muted;
+  c.fillText(`λ₂ = ${m.lambdaSlab.toFixed(1)}`, (sx1 + sx2) * 0.5, wRect.y + 30);
+
+  c.textAlign = 'right';
+  c.fillStyle = theme.emerald;
+  c.fillText('Transmitted (n₁ = 1) · Mur ABC →', wRect.x + wRect.w - 12, wRect.y + 10);
+
+  // Legend below wave plot
+  c.font = '600 13.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  const legY = 502;
+  c.fillStyle = theme.cyan;
+  c.fillText('━━ E_z(x, t) Electric Field', wRect.x, legY);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('╌╌ −η₀H_y(x, t) Magnetic Field', wRect.x + 280, legY);
+  c.fillStyle = theme.emerald;
+  c.fillText('▓ Energy Density u(x, t) = ½(ε_r E_z² + η₀²H_y²)', wRect.x + 595, legY);
+
+  c.textAlign = 'right';
+  c.fillStyle = theme.muted;
+  c.fillText(`Step #${em.stepCount}  ·  Refl Energy ${em.reflEnergy.toFixed(2)}  ·  Trans Energy ${em.transEnergy.toFixed(2)}`, wRect.x + wRect.w, legY);
+  c.restore();
+
+  // BOTTOM LEFT CARD: Fabry-Perot Slab Fresnel Spectrum R(λ), T(λ)
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    558,
+    900,
+    448,
+    'Fresnel & Fabry-Perot Slab Spectrum  R(λ), T(λ)',
+    `R + T = ${m.rtSumSlab.toFixed(4)}`,
+    theme.emerald
+  );
+
+  const fRect = { x: 112, y: 656, w: 804, h: 214 };
+  drawAxesBox(c, theme, fRect, 18, 72, 0, 1.0, [18, 30, 42, 54, 66, 72], [0, 0.25, 0.5, 0.75, 1.0], 'Wavelength λ₀ (cells)', 'Power');
+
+  const toF = (lam, val) => [
+    fRect.x + ((lam - 18) / 54) * fRect.w,
+    fRect.y + fRect.h - val * fRect.h
+  ];
+
+  const rPts = [];
+  const tPts = [];
+  for (let i = 0; i <= 180; i += 1) {
+    const lam = 18 + (54 * i) / 180;
+    const fr = computeFresnelSlab(1.0, m.n2, m.slab.width, lam);
+    rPts.push(toF(lam, fr.Rslab));
+    tPts.push(toF(lam, fr.Tslab));
+  }
+  drawGlowPath(c, tPts, theme.emerald, 2.8, isDark, false);
+  drawGlowPath(c, rPts, theme.rose, 2.8, isDark, false);
+
+  // Single-interface R₁ dashed reference line
+  drawGlowPath(c, [toF(18, m.R1), toF(72, m.R1)], theme.amberSoft, 1.6, isDark, true);
+
+  // Live λ cursor
+  const [curX, curYR] = toF(em.lambdaCells, m.Rslab);
+  const [, curYT] = toF(em.lambdaCells, m.Tslab);
+  c.save();
+  c.setLineDash([4, 4]);
+  c.strokeStyle = theme.cyanSoft;
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(curX, fRect.y);
+  c.lineTo(curX, fRect.y + fRect.h);
+  c.stroke();
+  c.restore();
+  drawGlowDot(c, curX, curYR, 5.5, theme.rose, isDark);
+  drawGlowDot(c, curX, curYT, 5.5, theme.emerald, isDark);
+
+  c.font = '600 12.5px "JetBrains Mono", monospace';
+  c.textAlign = 'right';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.emerald;
+  c.fillText('— T_slab', fRect.x + fRect.w - 224, fRect.y - 8);
+  c.fillStyle = theme.rose;
+  c.fillText('— R_slab', fRect.x + fRect.w - 124, fRect.y - 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('╌ R₁ (1-face)', fRect.x + fRect.w, fRect.y - 8);
+
+  const emLeftBoxes = [
+    ['Single Face R₁', `${(m.R1 * 100).toFixed(2)}%`, theme.amberSoft],
+    ['Slab Reflect R', `${(m.Rslab * 100).toFixed(2)}%`, theme.rose],
+    ['Slab Transmit T', `${(m.Tslab * 100).toFixed(2)}%`, theme.emerald],
+    ['Energy Check R+T', `${m.rtSumSlab.toFixed(4)}`, theme.cyanSoft]
+  ];
+  emLeftBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 74 + idx * 214;
+    const by = 938;
+    drawRoundRectPath(c, bx, by, 202, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 16);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 36);
+  });
+
+  // BOTTOM RIGHT CARD: Snell's Law Angular Reflectance (Brewster & Critical Angles)
+  drawCardPanel(
+    c,
+    theme,
+    972,
+    558,
+    900,
+    448,
+    "Snell's Law Fresnel  R_s(θ), R_p(θ)  & Critical Angles",
+    `θ_B = ${m.thetaBrewsterDeg.toFixed(1)}°`,
+    theme.amberSoft
+  );
+
+  const aRect = { x: 1036, y: 656, w: 540, h: 214 };
+  drawAxesBox(c, theme, aRect, 0, 90, 0, 1.0, [0, 30, 45, 60, 90], [0, 0.25, 0.5, 0.75, 1.0], 'Incidence Angle θᵢ (deg)', 'R(θ)');
+
+  const toA = (deg, val) => [
+    aRect.x + (deg / 90) * aRect.w,
+    aRect.y + aRect.h - val * aRect.h
+  ];
+
+  const rsExt = [];
+  const rpExt = [];
+  const rsInt = [];
+  for (let deg = 0; deg <= 89.5; deg += 0.5) {
+    const rad = (deg * Math.PI) / 180.0;
+    const ext = computeFresnelAngles(1.0, m.n2, rad);
+    const intl = computeFresnelAngles(m.n2, 1.0, rad);
+    rsExt.push(toA(deg, ext.Rs));
+    rpExt.push(toA(deg, ext.Rp));
+    rsInt.push(toA(deg, intl.Rs));
+  }
+  drawGlowPath(c, rsExt, theme.cyan, 2.5, isDark, false);
+  drawGlowPath(c, rpExt, theme.amberSoft, 2.8, isDark, false);
+  drawGlowPath(c, rsInt, theme.rose, 2.0, isDark, true);
+
+  // Legend above angular plot
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.textAlign = 'right';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.cyan;
+  c.fillText('— R_s (ext)', aRect.x + aRect.w - 208, aRect.y - 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('— R_p (ext)', aRect.x + aRect.w - 108, aRect.y - 8);
+  c.fillStyle = theme.rose;
+  c.fillText('╌ R_s (TIR)', aRect.x + aRect.w, aRect.y - 8);
+
+  // Brewster angle dot
+  const [bPx, bPy] = toA(m.thetaBrewsterDeg, 0.0);
+  drawGlowDot(c, bPx, bPy, 6.0, theme.amberSoft, isDark);
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.textAlign = 'center';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`θ_B=${m.thetaBrewsterDeg.toFixed(1)}°`, bPx, bPy - 10);
+
+  // Critical angle vertical line (internal n₂ → n₁)
+  if (m.thetaCritDeg !== null) {
+    const [cPx] = toA(m.thetaCritDeg, 0.0);
+    c.save();
+    c.setLineDash([4, 4]);
+    c.strokeStyle = theme.rose;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(cPx, aRect.y);
+    c.lineTo(cPx, aRect.y + aRect.h);
+    c.stroke();
+    c.restore();
+    c.fillStyle = theme.rose;
+    c.textAlign = m.thetaCritDeg > 65 ? 'right' : 'left';
+    c.textBaseline = 'top';
+    c.fillText(`θ_c=${m.thetaCritDeg.toFixed(1)}°`, cPx + (m.thetaCritDeg > 65 ? -5 : 5), aRect.y + 8);
+  }
+
+  // Mini Snell Ray-Optics Diagram on right side of bottom-right card
+  const rBox = { x: 1598, y: 656, w: 248, h: 214 };
+  drawRoundRectPath(c, rBox.x, rBox.y, rBox.w, rBox.h, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+
+  const rMidY = rBox.y + rBox.h * 0.5;
+  const rCx = rBox.x + rBox.w * 0.5;
+  // Lower medium n₂
+  c.save();
+  drawRoundRectPath(c, rBox.x + 2, rMidY, rBox.w - 4, rBox.h * 0.5 - 2, 8);
+  c.fillStyle = isDark ? 'rgba(56, 189, 248, 0.16)' : 'rgba(15, 76, 129, 0.12)';
+  c.fill();
+  c.restore();
+
+  // Interface & normal
+  c.strokeStyle = theme.cyanSoft;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(rBox.x + 12, rMidY);
+  c.lineTo(rBox.x + rBox.w - 12, rMidY);
+  c.stroke();
+
+  c.save();
+  c.setLineDash([4, 4]);
+  c.strokeStyle = theme.muted;
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.moveTo(rCx, rBox.y + 18);
+  c.lineTo(rCx, rBox.y + rBox.h - 18);
+  c.stroke();
+  c.restore();
+
+  // Incident ray at Brewster angle θ_B
+  const thB = (m.thetaBrewsterDeg * Math.PI) / 180.0;
+  const thT = Math.asin(Math.sin(thB) / m.n2);
+  const rayLen = 80;
+  const inX = rCx - rayLen * Math.sin(thB);
+  const inY = rMidY - rayLen * Math.cos(thB);
+  const refX = rCx + rayLen * Math.sin(thB);
+  const refY = rMidY - rayLen * Math.cos(thB);
+  const trX = rCx + rayLen * Math.sin(thT);
+  const trY = rMidY + rayLen * Math.cos(thT);
+
+  drawCanvasArrow(c, inX, inY, rCx, rMidY, theme.cyan, 2.5, 9);
+  drawCanvasArrow(c, rCx, rMidY, refX, refY, theme.amberSoft, 2.2, 8);
+  drawCanvasArrow(c, rCx, rMidY, trX, trY, theme.emerald, 2.5, 9);
+
+  c.font = '600 11.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+  c.fillText('n₁ = 1.00', rBox.x + 12, rBox.y + 10);
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`n₂ = ${m.n2.toFixed(2)}`, rBox.x + 12, rMidY + 10);
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'right';
+  c.fillText('R_p = 0 @ θ_B', rBox.x + rBox.w - 10, rBox.y + 10);
+  c.fillStyle = theme.emerald;
+  c.fillText('90° refl/refr', rBox.x + rBox.w - 10, rBox.y + rBox.h - 20);
+
+  // Legend & summary boxes on bottom right
+  const emRightBoxes = [
+    ['Brewster θ_B', `${m.thetaBrewsterDeg.toFixed(2)}°`, theme.amberSoft],
+    ['Critical θ_c (TIR)', m.thetaCritDeg !== null ? `${m.thetaCritDeg.toFixed(2)}°` : 'None (n₂=1)', theme.rose],
+    ['Refractive n₂', `${m.n2.toFixed(2)} (ε=${(m.n2 * m.n2).toFixed(2)})`, theme.cyanSoft],
+    ['Slab λ₂ = λ₀/n₂', `${m.lambdaSlab.toFixed(1)} cells`, theme.emerald]
+  ];
+  emRightBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 998 + idx * 214;
+    const by = 938;
+    drawRoundRectPath(c, bx, by, 202, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 16);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 36);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model 18: Quantum Harmonic Oscillator Eigenstates & Coherent Wavepacket
+// ---------------------------------------------------------------------------
+function hermitePoly(n, xi) {
+  if (n <= 0) return 1.0;
+  if (n === 1) return 2.0 * xi;
+  let h0 = 1.0;
+  let h1 = 2.0 * xi;
+  for (let k = 2; k <= n; k += 1) {
+    const hk = 2.0 * xi * h1 - 2.0 * (k - 1) * h0;
+    h0 = h1;
+    h1 = hk;
+  }
+  return h1;
+}
+
+function qhoFactorial(n) {
+  let out = 1.0;
+  for (let i = 2; i <= n; i += 1) out *= i;
+  return out;
+}
+
+function evalQhoPsi(x, t, qho) {
+  const w = qho.omega;
+  const norm0 = Math.pow(w / Math.PI, 0.25);
+  if (qho.mode === 'eigenstate') {
+    const n = qho.n;
+    const xi = x * Math.sqrt(w);
+    const amp = norm0 / Math.sqrt(Math.pow(2.0, n) * qhoFactorial(n));
+    const spatial = amp * hermitePoly(n, xi) * Math.exp(-0.5 * xi * xi);
+    const phase = -(n + 0.5) * w * t;
+    return {
+      re: spatial * Math.cos(phase),
+      im: spatial * Math.sin(phase),
+      prob: spatial * spatial
+    };
+  }
+  // Exact Glauber coherent state |alpha(t)> with alpha(0) = |alpha|
+  const a = qho.alphaAbs;
+  const xAvg = Math.sqrt(2.0 / w) * a * Math.cos(w * t);
+  const pAvg = -Math.sqrt(2.0 * w) * a * Math.sin(w * t);
+  const dx = x - xAvg;
+  const env = norm0 * Math.exp(-0.5 * w * dx * dx);
+  const phase = pAvg * x - 0.5 * w * t - 0.5 * xAvg * pAvg;
+  return {
+    re: env * Math.cos(phase),
+    im: env * Math.sin(phase),
+    prob: env * env
+  };
+}
+
+function computeQhoMetrics() {
+  const qho = state.quantum_harmonic_oscillator;
+  const w = qho.omega;
+  const t = qho.simTime;
+  const isCoh = qho.mode === 'coherent';
+  const a = qho.alphaAbs;
+  const n = qho.n;
+
+  const xAvg = isCoh ? Math.sqrt(2.0 / w) * a * Math.cos(w * t) : 0.0;
+  const pAvg = isCoh ? -Math.sqrt(2.0 * w) * a * Math.sin(w * t) : 0.0;
+  const energyAvg = isCoh ? w * (a * a + 0.5) : w * (n + 0.5);
+  const dx = isCoh ? 1.0 / Math.sqrt(2.0 * w) : Math.sqrt((n + 0.5) / w);
+  const dp = isCoh ? Math.sqrt(w * 0.5) : Math.sqrt(w * (n + 0.5));
+  const uncertainty = dx * dp; // in units of hbar (hbar = 1)
+  const xTurn = Math.sqrt((2.0 * energyAvg) / (w * w));
+
+  // Numerical norm & <x> check on spatial grid [-6, 6]
+  const pts = 240;
+  const xMin = -6.0;
+  const xMax = 6.0;
+  const step = (xMax - xMin) / pts;
+  let normSum = 0.0;
+  let xNumSum = 0.0;
+  for (let i = 0; i <= pts; i += 1) {
+    const xv = xMin + i * step;
+    const wt = (i === 0 || i === pts) ? 0.5 : 1.0;
+    const p = evalQhoPsi(xv, t, qho).prob;
+    normSum += wt * p * step;
+    xNumSum += wt * xv * p * step;
+  }
+
+  // Fock-state occupation probabilities P_k = |<k|psi>|^2 for k = 0..10
+  const fockProbs = [];
+  const a2 = a * a;
+  const expNegA2 = Math.exp(-a2);
+  for (let k = 0; k <= 10; k += 1) {
+    if (isCoh) {
+      fockProbs.push((expNegA2 * Math.pow(a2, k)) / qhoFactorial(k));
+    } else {
+      fockProbs.push(k === n ? 1.0 : 0.0);
+    }
+  }
+
+  return {
+    isCoh,
+    w,
+    t,
+    xAvg,
+    pAvg,
+    energyAvg,
+    dx,
+    dp,
+    uncertainty,
+    xTurn,
+    normCheck: normSum,
+    xNum: xNumSum,
+    fockProbs
+  };
+}
+
+function renderQuantumHarmonicOscillator(c, theme) {
+  const qho = state.quantum_harmonic_oscillator;
+  const m = computeQhoMetrics();
+  const isDark = theme.isDark;
+  const modeLabel = m.isCoh ? `Coherent |α|=${qho.alphaAbs.toFixed(2)}` : `Eigenstate |n=${qho.n}⟩`;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.quantum_harmonic_oscillator.tag,
+    `⟨E⟩ = ${m.energyAvg.toFixed(2)}  ·  Δx·Δp/ħ = ${m.uncertainty.toFixed(3)}  ·  ${modeLabel}`,
+    `QHO (ħ=m=1) · V(x) = ½ω²x² · ω = ${m.w.toFixed(2)} · ⟨x⟩ = ${m.xAvg >= 0 ? '+' : ''}${m.xAvg.toFixed(3)} · ∫|ψ|²dx = ${m.normCheck.toFixed(4)}`
+  );
+
+  // TOP FULL-WIDTH CARD: Potential Well V(x) with Energy Ladder & Overlaid ψ(x, t)
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1824,
+    452,
+    `Harmonic Potential Well  V(x) = ½mω²x²  & Wavefunction Overlay  (${modeLabel})`,
+    `t = ${m.t.toFixed(2)}  ·  ⟨x⟩(t) = ${m.xAvg >= 0 ? '+' : ''}${m.xAvg.toFixed(2)}  ·  x_turn = ±${m.xTurn.toFixed(2)}`,
+    theme.cyan
+  );
+
+  const vRect = { x: 112, y: 186, w: 1696, h: 306 };
+  const xMin = -5.0;
+  const xMax = 5.0;
+  const eMin = 0.0;
+  const eMax = Math.max(9.0 * m.w, m.energyAvg + 3.2 * m.w);
+  const toVX = (xv) => vRect.x + ((xv - xMin) / (xMax - xMin)) * vRect.w;
+  const toVY = (ev) => vRect.y + vRect.h - ((ev - eMin) / (eMax - eMin)) * vRect.h;
+
+  // Plot well background
+  c.save();
+  c.fillStyle = theme.cardWell;
+  c.fillRect(vRect.x, vRect.y, vRect.w, vRect.h);
+  c.beginPath();
+  c.rect(vRect.x, vRect.y, vRect.w, vRect.h);
+  c.clip();
+
+  // Horizontal energy ladder E_0 .. E_6
+  for (let lvl = 0; lvl <= 6; lvl += 1) {
+    const en = m.w * (lvl + 0.5);
+    if (en > eMax) continue;
+    const py = toVY(en);
+    const xt = Math.sqrt((2.0 * en) / (m.w * m.w));
+    const isSel = !m.isCoh && lvl === qho.n;
+    c.strokeStyle = isSel ? theme.cyan : (isDark ? 'rgba(148,163,184,0.24)' : 'rgba(71,85,105,0.26)');
+    c.lineWidth = isSel ? 2.2 : 1.1;
+    c.setLineDash(isSel ? [] : [5, 5]);
+    c.beginPath();
+    c.moveTo(toVX(Math.max(xMin, -xt)), py);
+    c.lineTo(toVX(Math.min(xMax, xt)), py);
+    c.stroke();
+    c.setLineDash([]);
+    c.font = `${isSel ? '700' : '500'} 12px "JetBrains Mono", monospace`;
+    c.fillStyle = isSel ? theme.cyanSoft : theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    const labelX = Math.min(vRect.x + vRect.w - 78, toVX(xt) + 18);
+    c.fillText(`E${lvl}=${en.toFixed(1)}`, labelX, py - 1);
+  }
+
+  // Highlighted <E> baseline
+  const eAvgY = toVY(m.energyAvg);
+  c.strokeStyle = theme.emerald;
+  c.lineWidth = 1.8;
+  c.setLineDash([7, 4]);
+  c.beginPath();
+  c.moveTo(vRect.x, eAvgY);
+  c.lineTo(vRect.x + vRect.w, eAvgY);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Harmonic potential parabola V(x) = 0.5 * w^2 * x^2
+  const vPts = [];
+  for (let i = 0; i <= 220; i += 1) {
+    const xv = xMin + ((xMax - xMin) * i) / 220;
+    const vv = 0.5 * m.w * m.w * xv * xv;
+    vPts.push([toVX(xv), toVY(vv)]);
+  }
+  drawGlowPath(c, vPts, isDark ? '#94a3b8' : '#475569', 2.8, isDark, false);
+
+  // Sample psi(x, t) and anchor at <E>
+  const probScale = 2.05 * m.w;
+  const ampScale = 1.25 * m.w;
+  const samples = [];
+  for (let i = 0; i <= 280; i += 1) {
+    const xv = xMin + ((xMax - xMin) * i) / 280;
+    const ev = evalQhoPsi(xv, m.t, qho);
+    samples.push({ x: xv, ...ev });
+  }
+
+  // Filled probability density |psi|^2
+  c.beginPath();
+  c.moveTo(toVX(samples[0].x), eAvgY);
+  for (const s of samples) {
+    c.lineTo(toVX(s.x), toVY(m.energyAvg + s.prob * probScale));
+  }
+  c.lineTo(toVX(samples[samples.length - 1].x), eAvgY);
+  c.closePath();
+  c.fillStyle = isDark ? 'rgba(52, 211, 153, 0.25)' : 'rgba(11, 99, 67, 0.20)';
+  c.fill();
+
+  const probPts = samples.map((s) => [toVX(s.x), toVY(m.energyAvg + s.prob * probScale)]);
+  const rePts = samples.map((s) => [toVX(s.x), toVY(m.energyAvg + s.re * ampScale)]);
+  const imPts = samples.map((s) => [toVX(s.x), toVY(m.energyAvg + s.im * ampScale)]);
+  drawGlowPath(c, imPts, theme.amberSoft, 1.9, isDark, true);
+  drawGlowPath(c, rePts, theme.cyan, 2.5, isDark, false);
+  drawGlowPath(c, probPts, theme.emerald, 2.8, isDark, false);
+
+  // Expectation value <x>(t) vertical marker & dot
+  const xAvgPx = toVX(m.xAvg);
+  c.strokeStyle = theme.rose;
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(xAvgPx, vRect.y);
+  c.lineTo(xAvgPx, vRect.y + vRect.h);
+  c.stroke();
+  drawGlowDot(c, xAvgPx, eAvgY, 6.5, theme.rose, isDark);
+
+  // Classical turning point dots
+  drawGlowDot(c, toVX(-m.xTurn), eAvgY, 4.5, theme.amberSoft, isDark);
+  drawGlowDot(c, toVX(m.xTurn), eAvgY, 4.5, theme.amberSoft, isDark);
+  c.restore();
+
+  // Frame & axis ticks for well
+  c.save();
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.6;
+  c.strokeRect(vRect.x, vRect.y, vRect.w, vRect.h);
+  c.font = '500 13.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  for (const xt of [-4, -3, -2, -1, 0, 1, 2, 3, 4]) {
+    c.fillText(String(xt), toVX(xt), vRect.y + vRect.h + 7);
+  }
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  c.fillText('E', vRect.x - 12, vRect.y + 18);
+  c.fillText('0', vRect.x - 12, vRect.y + vRect.h - 4);
+  c.textAlign = 'left';
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.fillText('▓ |ψ(x,t)|²', vRect.x + 14, vRect.y + 16);
+  c.fillStyle = theme.cyan;
+  c.fillText('━━ Re ψ', vRect.x + 132, vRect.y + 16);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('╌╌ Im ψ', vRect.x + 224, vRect.y + 16);
+  c.fillStyle = theme.rose;
+  c.fillText(`│ ⟨x⟩(t) = ${m.xAvg >= 0 ? '+' : ''}${m.xAvg.toFixed(2)}`, vRect.x + 318, vRect.y + 16);
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.fillText('x (natural units √(ħ/mω))', vRect.x + vRect.w - 4, vRect.y + vRect.h + 36);
+  c.restore();
+
+  // BOTTOM LEFT CARD: Probability Density & Re/Im Wave Components
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    576,
+    900,
+    430,
+    'Wavepacket Density  |ψ(x,t)|²  &  Re/Im Components',
+    `Δx = ${m.dx.toFixed(3)}`,
+    theme.emerald
+  );
+
+  const wBox = { x: 112, y: 660, w: 804, h: 210 };
+  drawAxesBox(c, theme, wBox, -5, 5, -0.95, 0.95, [-4, -2, 0, 2, 4], [-0.8, -0.4, 0, 0.4, 0.8], 'Position x', 'ψ / |ψ|²');
+
+  const toWX = (xv) => wBox.x + ((xv + 5) / 10) * wBox.w;
+  const toWY = (yv) => wBox.y + wBox.h - ((yv + 0.95) / 1.9) * wBox.h;
+
+  // ±Δx uncertainty band shaded around <x>(t)
+  c.save();
+  const bx1 = Math.max(wBox.x, toWX(m.xAvg - m.dx));
+  const bx2 = Math.min(wBox.x + wBox.w, toWX(m.xAvg + m.dx));
+  c.fillStyle = isDark ? 'rgba(244, 63, 94, 0.14)' : 'rgba(185, 28, 28, 0.10)';
+  c.fillRect(bx1, wBox.y, Math.max(0, bx2 - bx1), wBox.h);
+  c.restore();
+
+  const bProbPts = samples.map((s) => [toWX(s.x), toWY(Math.min(0.92, s.prob))]);
+  const bRePts = samples.map((s) => [toWX(s.x), toWY(Math.max(-0.92, Math.min(0.92, s.re)))]);
+  const bImPts = samples.map((s) => [toWX(s.x), toWY(Math.max(-0.92, Math.min(0.92, s.im)))]);
+  drawGlowPath(c, bImPts, theme.amberSoft, 1.8, isDark, true);
+  drawGlowPath(c, bRePts, theme.cyan, 2.3, isDark, false);
+  drawGlowPath(c, bProbPts, theme.emerald, 2.8, isDark, false);
+
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.textAlign = 'right';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.rose;
+  c.fillText('▒ ⟨x⟩ ± Δx band', wBox.x + wBox.w, wBox.y - 6);
+
+  const qhoLeftBoxes = [
+    ['⟨x⟩(t) Exact', `${m.xAvg >= 0 ? '+' : ''}${m.xAvg.toFixed(3)}`, theme.cyanSoft],
+    ['⟨E⟩ / ħω', `${(m.energyAvg / m.w).toFixed(3)}`, theme.emerald],
+    ['Δx·Δp / ħ', `${m.uncertainty.toFixed(3)}`, theme.amberSoft],
+    ['∫|ψ|²dx Check', `${m.normCheck.toFixed(4)}`, theme.rose]
+  ];
+  qhoLeftBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 74 + idx * 214;
+    const by = 938;
+    drawRoundRectPath(c, bx, by, 202, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 16);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 36);
+  });
+
+  // BOTTOM RIGHT CARD: Fock Occupation Spectrum + Phase-Space (x, p/ω) Uncertainty
+  drawCardPanel(
+    c,
+    theme,
+    972,
+    576,
+    900,
+    430,
+    'Fock Spectrum P_k & Phase-Space 1-σ Orbit',
+    m.uncertainty <= 0.505 ? 'Min Δ (0.5 ħ)' : `Δx·Δp = ${m.uncertainty.toFixed(2)} ħ`,
+    theme.amberSoft
+  );
+
+  // Left half: Fock spectrum bar chart (extra headroom up to 1.15 for 100% label)
+  const fBox = { x: 1030, y: 660, w: 416, h: 210 };
+  drawAxesBox(c, theme, fBox, -0.5, 10.5, 0, 1.15, [0, 2, 4, 6, 8, 10], [0, 0.25, 0.5, 0.75, 1.0], 'Fock Number k', 'P_k');
+  const barSlot = fBox.w / 11;
+  for (let k = 0; k <= 10; k += 1) {
+    const pk = m.fockProbs[k];
+    const bh = Math.max(0, (pk / 1.15) * fBox.h);
+    const bx = fBox.x + k * barSlot + 5;
+    const by = fBox.y + fBox.h - bh;
+    const col = m.isCoh ? theme.cyan : (k === qho.n ? theme.emerald : theme.muted);
+    drawRoundRectPath(c, bx, by, barSlot - 10, bh, 4);
+    c.fillStyle = col;
+    c.globalAlpha = pk > 0.005 ? 0.88 : 0.2;
+    c.fill();
+    c.globalAlpha = 1.0;
+    if (pk > 0.08) {
+      c.font = '600 10.5px "JetBrains Mono", monospace';
+      c.fillStyle = theme.text;
+      c.textAlign = 'center';
+      c.textBaseline = 'bottom';
+      c.fillText(`${(pk * 100).toFixed(0)}%`, bx + (barSlot - 10) * 0.5, by - 4);
+    }
+  }
+
+  // Right half: Phase-space (x, p/ω) diagram with isotropic 1:1 scaling
+  const pBox = { x: 1492, y: 660, w: 350, h: 210 };
+  drawAxesBox(c, theme, pBox, -4.8, 4.8, -2.9, 2.9, [-4, -2, 0, 2, 4], [-2, 0, 2], '⟨x⟩', '⟨p⟩/ω');
+  const pCx = pBox.x + pBox.w * 0.5;
+  const pCy = pBox.y + pBox.h * 0.5;
+  const pScaleX = pBox.w / 9.6;
+  const pScaleY = pBox.h / 5.8;
+
+  if (m.isCoh) {
+    // Classical orbit circle radius sqrt(2/w)*|alpha|
+    const orbR = Math.sqrt(2.0 / m.w) * qho.alphaAbs;
+    c.save();
+    c.strokeStyle = theme.amberSoft;
+    c.lineWidth = 1.8;
+    c.setLineDash([5, 4]);
+    c.beginPath();
+    c.ellipse(pCx, pCy, orbR * pScaleX, orbR * pScaleY, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+
+  // 1-sigma Heisenberg uncertainty ellipse centered at (<x>, <p>/w)
+  const ux = pCx + m.xAvg * pScaleX;
+  const uy = pCy - (m.pAvg / m.w) * pScaleY;
+  c.save();
+  c.fillStyle = isDark ? 'rgba(56, 189, 248, 0.24)' : 'rgba(15, 76, 129, 0.18)';
+  c.strokeStyle = theme.cyan;
+  c.lineWidth = 2.2;
+  c.beginPath();
+  c.ellipse(ux, uy, m.dx * pScaleX, (m.dp / m.w) * pScaleY, 0, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  c.restore();
+  drawGlowDot(c, ux, uy, 5.5, theme.rose, isDark);
+
+  const qhoRightBoxes = [
+    ['Δx (Position)', `${m.dx.toFixed(3)}`, theme.cyanSoft],
+    ['Δp (Momentum)', `${m.dp.toFixed(3)}`, theme.emerald],
+    ['⟨p⟩(t) Exact', `${m.pAvg >= 0 ? '+' : ''}${m.pAvg.toFixed(3)}`, theme.amberSoft],
+    ['Regime', m.isCoh ? 'Glauber Min-Δ' : `Fock n=${qho.n}`, theme.rose]
+  ];
+  qhoRightBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 998 + idx * 214;
+    const by = 938;
+    drawRoundRectPath(c, bx, by, 202, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 16);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 36);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -7929,6 +8947,82 @@ function renderControlsAndTelemetry() {
       state.coupled_oscillators.alpha = v;
       resetCoupledOscillators();
     });
+  } else if (state.activeModel === 'maxwell_em_wave') {
+    addRange('ctrl-em-n2', 'Refractive Index n₂', 1.0, 3.5, 0.05, state.maxwell_em_wave.n2, (v) => v.toFixed(2), (v) => {
+      state.maxwell_em_wave.n2 = v;
+    });
+    addRange('ctrl-em-lambda', 'Wavelength λ₀ (cells)', 18, 72, 1, state.maxwell_em_wave.lambdaCells, (v) => `${Math.round(v)}`, (v) => {
+      state.maxwell_em_wave.lambdaCells = Math.round(v);
+    });
+    addRange('ctrl-em-width', 'Slab Width d (cells)', 10, 120, 2, state.maxwell_em_wave.slabWidth, (v) => `${Math.round(v)}`, (v) => {
+      state.maxwell_em_wave.slabWidth = Math.round(v);
+    });
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-em-source');
+    lbl.textContent = 'Source Mode';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-em-source';
+    sel.className = 'slider-select';
+    for (const [val, text] of [['cw', 'Continuous Wave (CW)'], ['pulse', 'Gaussian Wavepacket']]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.maxwell_em_wave.sourceMode === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      state.maxwell_em_wave.sourceMode = sel.value;
+      resetMaxwellEm(true);
+      updateTelemetryOnly();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
+  } else if (state.activeModel === 'quantum_harmonic_oscillator') {
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-qho-mode');
+    lbl.textContent = 'Quantum State Mode';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-qho-mode';
+    sel.className = 'slider-select';
+    for (const [val, text] of [['coherent', 'Coherent Wavepacket |α⟩'], ['eigenstate', 'Eigenstate |n⟩ (Hermite)']]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.quantum_harmonic_oscillator.mode === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      state.quantum_harmonic_oscillator.mode = sel.value;
+      updateTelemetryOnly();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
+
+    addRange('ctrl-qho-n', 'Eigenstate Mode n (0..6)', 0, 6, 1, state.quantum_harmonic_oscillator.n, (v) => `n = ${Math.round(v)}`, (v) => {
+      state.quantum_harmonic_oscillator.n = Math.round(v);
+      state.quantum_harmonic_oscillator.mode = 'eigenstate';
+      const ms = document.getElementById('ctrl-qho-mode');
+      if (ms) ms.value = 'eigenstate';
+    });
+    addRange('ctrl-qho-alpha', 'Coherent Amplitude |α|', 0.0, 2.5, 0.05, state.quantum_harmonic_oscillator.alphaAbs, (v) => v.toFixed(2), (v) => {
+      state.quantum_harmonic_oscillator.alphaAbs = v;
+      state.quantum_harmonic_oscillator.mode = 'coherent';
+      const ms = document.getElementById('ctrl-qho-mode');
+      if (ms) ms.value = 'coherent';
+    });
+    addRange('ctrl-qho-omega', 'Angular Frequency ω', 0.6, 2.4, 0.05, state.quantum_harmonic_oscillator.omega, (v) => v.toFixed(2), (v) => {
+      state.quantum_harmonic_oscillator.omega = v;
+    });
   }
 
   updateTelemetryOnly();
@@ -8077,6 +9171,22 @@ function updateTelemetryOnly() {
       ['Beat Freq ω_b = |ω₋−ω₊|', `${m.wb.toFixed(3)} rad/s`],
       ['Energy Transfer E₂ %', `${m.transferPct.toFixed(1)}% · ${m.modeLabel}`]
     ];
+  } else if (state.activeModel === 'maxwell_em_wave') {
+    const m = computeMaxwellMetrics();
+    items = [
+      ['Fresnel Slab R / T', `${(m.Rslab * 100).toFixed(2)}% / ${(m.Tslab * 100).toFixed(2)}%`],
+      ['Energy Check R + T', `${m.rtSumSlab.toFixed(4)} (1-face: ${m.rtSumSingle.toFixed(4)})`],
+      ['Brewster Angle θ_B', `${m.thetaBrewsterDeg.toFixed(2)}° (R_p = 0)`],
+      ['Critical Angle θ_c', m.thetaCritDeg !== null ? `${m.thetaCritDeg.toFixed(2)}° (TIR)` : 'None (n₂ = n₁)']
+    ];
+  } else if (state.activeModel === 'quantum_harmonic_oscillator') {
+    const m = computeQhoMetrics();
+    items = [
+      ['Position ⟨x⟩(t)', `${m.xAvg >= 0 ? '+' : ''}${m.xAvg.toFixed(3)} (num: ${m.xNum >= 0 ? '+' : ''}${m.xNum.toFixed(3)})`],
+      ['Mean Energy ⟨E⟩', `${m.energyAvg.toFixed(3)} (${(m.energyAvg / m.w).toFixed(2)} ħω)`],
+      ['Uncertainty Δx·Δp/ħ', `${m.uncertainty.toFixed(4)} ${m.uncertainty <= 0.505 ? '(min!)' : ''}`],
+      ['Norm ∫|ψ|²dx', `${m.normCheck.toFixed(4)} · ${m.isCoh ? '|α⟩' : `|n=${state.quantum_harmonic_oscillator.n}⟩`}`]
+    ];
   }
 
   list.innerHTML = '';
@@ -8172,6 +9282,15 @@ function tick(ts) {
     } else if (state.activeModel === 'coupled_oscillators') {
       stepCoupledOscillators(dt);
       updateTelemetryOnly();
+    } else if (state.activeModel === 'maxwell_em_wave') {
+      stepMaxwellEm(4);
+      if (state.maxwell_em_wave.sourceMode === 'pulse' && state.maxwell_em_wave.stepCount > 1120) {
+        resetMaxwellEm(false);
+      }
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'quantum_harmonic_oscillator') {
+      state.quantum_harmonic_oscillator.simTime += dt;
+      updateTelemetryOnly();
     }
   }
 
@@ -8192,6 +9311,8 @@ function tick(ts) {
   else if (state.activeModel === 'wave_interference') renderWaveInterference(ctx, theme);
   else if (state.activeModel === 'black_hole_lensing') renderBlackHoleLensing(ctx, theme);
   else if (state.activeModel === 'coupled_oscillators') renderCoupledOscillators(ctx, theme);
+  else if (state.activeModel === 'maxwell_em_wave') renderMaxwellEmWave(ctx, theme);
+  else if (state.activeModel === 'quantum_harmonic_oscillator') renderQuantumHarmonicOscillator(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -8959,6 +10080,19 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     updateTelemetryOnly();
+  } else if (state.activeModel === 'maxwell_em_wave') {
+    state.maxwell_em_wave.sourceMode = state.maxwell_em_wave.sourceMode === 'cw' ? 'pulse' : 'cw';
+    const sel = document.getElementById('ctrl-em-source');
+    if (sel) sel.value = state.maxwell_em_wave.sourceMode;
+    resetMaxwellEm(true);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'quantum_harmonic_oscillator') {
+    state.quantum_harmonic_oscillator.mode = state.quantum_harmonic_oscillator.mode === 'coherent' ? 'eigenstate' : 'coherent';
+    const sel = document.getElementById('ctrl-qho-mode');
+    if (sel) sel.value = state.quantum_harmonic_oscillator.mode;
+    updateTelemetryOnly();
   }
 }
 
@@ -9056,6 +10190,18 @@ function resetCurrentModel() {
     state.coupled_oscillators.gamma = 0.00;
     state.coupled_oscillators.alpha = 0.0;
     resetCoupledOscillators();
+  } else if (state.activeModel === 'maxwell_em_wave') {
+    state.maxwell_em_wave.n2 = 2.0;
+    state.maxwell_em_wave.lambdaCells = 34;
+    state.maxwell_em_wave.slabWidth = 64;
+    state.maxwell_em_wave.sourceMode = 'cw';
+    resetMaxwellEm(true);
+  } else if (state.activeModel === 'quantum_harmonic_oscillator') {
+    state.quantum_harmonic_oscillator.mode = 'coherent';
+    state.quantum_harmonic_oscillator.n = 2;
+    state.quantum_harmonic_oscillator.alphaAbs = 1.6;
+    state.quantum_harmonic_oscillator.omega = 1.2;
+    state.quantum_harmonic_oscillator.simTime = 0.65;
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -9066,6 +10212,7 @@ function initLab() {
   resetDoublePendulumRun();
   resetLorenzRun();
   resetCoupledOscillators();
+  resetMaxwellEm(true);
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -9128,7 +10275,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {
