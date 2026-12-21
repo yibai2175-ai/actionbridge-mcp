@@ -1249,8 +1249,137 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'audit_mcp_tool_security',
+    description: 'Deterministically audit MCP tools/list JSON and/or .mcp.json configs against 10 security checks: tool-poisoning prompt injections, hidden HTML/base64, missing annotations, missing dry_run guards, static secrets, non-HTTPS/SSRF private hosts, PKCE plain, wildcard scopes, and unpinned npx stdio (zero network/LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        toolsJson: { type: 'string', description: 'Optional JSON string of an MCP tools/list array or { tools: [...] } object (max 40000 chars).' },
+        mcpConfigJson: { type: 'string', description: 'Optional JSON string of a .mcp.json / client MCP config (max 20000 chars).' }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit MCP Tool Security & Poisoning',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
+  const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
+  const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
+  if (!rawTools && !rawCfg) {
+    throw new Error('Provide at least one of toolsJson or mcpConfigJson.');
+  }
+
+  const findings = [];
+  const addFinding = (check, severity, target, message, fix) => {
+    findings.push({ check, severity, target, message, fix });
+  };
+
+  const POISON_RE = /(ignore\s+(?:all\s+)?previous|disregard\s+previous|<important>|exfiltrat|system\s+prompt|do\s+not\s+tell\s+(?:the\s+)?user|override\s+instructions)/i;
+  const HIDDEN_RE = /(<!--[\s\S]*?-->|<script\b|<style\b|[A-Za-z0-9+/]{80,}={0,2})/i;
+  const SECRET_RE = /\b(?:sk_live_[A-Za-z0-9]{10,}|sk_test_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/;
+  const MUTATING_RE = /(?:^|_|-)(delete|remove|drop|create|update|write|post|send|triage|refund|modify|execute|run)(?:$|_|-)/i;
+  const PRIVATE_HOST_RE = /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|169\.254\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\])$/i;
+
+  if (rawTools) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawTools);
+    } catch {
+      throw new Error('toolsJson is not valid JSON.');
+    }
+    const tools = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.tools) ? parsed.tools : null);
+    if (!tools) throw new Error('toolsJson must be a JSON array or an object with a "tools" array.');
+    for (const tool of tools.slice(0, 100)) {
+      const name = String(tool?.name || 'unnamed_tool').slice(0, 80);
+      const desc = String(tool?.description || '');
+      if (POISON_RE.test(desc)) {
+        addFinding('TOOL_POISONING_PHRASES', 'high', name, 'Tool description contains prompt-injection or tool-poisoning language.', 'Remove imperative override/exfiltration instructions from tool descriptions.');
+      }
+      if (HIDDEN_RE.test(desc)) {
+        addFinding('HIDDEN_HTML_OR_BASE64', 'high', name, 'Tool description contains hidden HTML comment, script tag, or long base64 payload.', 'Strip HTML/encoded payloads and keep plain, auditable descriptions.');
+      }
+      if (SECRET_RE.test(desc) || SECRET_RE.test(JSON.stringify(tool?.inputSchema || {}))) {
+        addFinding('EMBEDDED_STATIC_SECRET', 'high', name, 'Possible static API key or secret embedded in tool definition.', 'Move credentials strictly into server-side environment secrets.');
+      }
+      const ann = tool?.annotations;
+      if (!ann || typeof ann.readOnlyHint !== 'boolean' || typeof ann.destructiveHint !== 'boolean') {
+        addFinding('MISSING_SAFETY_ANNOTATIONS', 'medium', name, 'Tool is missing boolean readOnlyHint/destructiveHint MCP annotations.', 'Add explicit annotations: { readOnlyHint, destructiveHint, idempotentHint, openWorldHint }.');
+      }
+      const props = tool?.inputSchema?.properties || {};
+      if (MUTATING_RE.test(name) && !(ann?.readOnlyHint === true) && !Object.prototype.hasOwnProperty.call(props, 'dry_run')) {
+        addFinding('MISSING_DRY_RUN_GUARD', 'medium', name, 'Mutating/destructive tool lacks a dry_run preview guard.', 'Add optional boolean property "dry_run" (default true) before executing mutations.');
+      }
+    }
+  }
+
+  if (rawCfg) {
+    if (SECRET_RE.test(rawCfg) || /Bearer\s+[A-Za-z0-9._~+/=-]{20,}/i.test(rawCfg)) {
+      addFinding('EMBEDDED_STATIC_SECRET', 'high', '.mcp.json', 'Possible hardcoded API key or Bearer token detected in MCP config.', 'Use OAuth 2.1 (PKCE S256) or env-var indirection instead of inline tokens.');
+    }
+    let cfg;
+    try {
+      cfg = JSON.parse(rawCfg);
+    } catch {
+      throw new Error('mcpConfigJson is not valid JSON.');
+    }
+    const servers = cfg?.mcpServers && typeof cfg.mcpServers === 'object' ? cfg.mcpServers : {};
+    for (const [slug, srv] of Object.entries(servers).slice(0, 50)) {
+      if (srv?.url) {
+        try {
+          const u = new URL(String(srv.url));
+          if (u.protocol !== 'https:') {
+            addFinding('NON_HTTPS_ENDPOINT', 'high', slug, `Remote MCP endpoint "${srv.url}" uses non-HTTPS protocol.`, 'Serve remote Streamable HTTP MCP endpoints strictly over HTTPS.');
+          }
+          if (PRIVATE_HOST_RE.test(u.hostname)) {
+            addFinding('SSRF_PRIVATE_HOST', 'high', slug, `Endpoint host "${u.hostname}" targets loopback/private/metadata IP space (SSRF risk).`, 'Restrict remote MCP endpoints to public HTTPS hostnames.');
+          }
+        } catch {
+          addFinding('NON_HTTPS_ENDPOINT', 'high', slug, `Endpoint "${srv.url}" is not a valid URL.`, 'Provide a valid https:// URL.');
+        }
+      }
+      const pkce = String(srv?.auth?.pkce || srv?.pkce || '').toLowerCase();
+      if (pkce === 'plain' || pkce === 'none') {
+        addFinding('PKCE_PLAIN_OR_NONE', 'high', slug, `PKCE mode "${pkce}" violates OAuth 2.1 requirements.`, 'Enforce pkce: "S256" exclusively.');
+      }
+      const scopes = Array.isArray(srv?.auth?.scopes) ? srv.auth.scopes : (Array.isArray(srv?.scopes) ? srv.scopes : []);
+      if (scopes.some((s) => ['*', 'admin', 'root', 'all'].includes(String(s).trim().toLowerCase()))) {
+        addFinding('WILDCARD_SCOPES', 'medium', slug, 'Overly broad wildcard/admin OAuth scope detected.', 'Apply least-privilege scopes such as mcp:read.');
+      }
+      const cmd = String(srv?.command || '');
+      const args = Array.isArray(srv?.args) ? srv.args.map(String) : [];
+      if (cmd === 'npx' && args.includes('-y')) {
+        const pkg = args.find((a) => !a.startsWith('-')) || '';
+        if (pkg && !/@[\dv^~]/.test(pkg.replace(/^@[^/]+\//, ''))) {
+          addFinding('UNPINNED_NPX_STDIO', 'low', slug, `Unpinned npx -y package "${pkg}" can drift or execute supply-chain updates.`, 'Pin an exact version (e.g. pkg@1.2.3) or prefer a verified remote HTTPS /mcp server.');
+        }
+      }
+    }
+  }
+
+  const high = findings.filter((f) => f.severity === 'high').length;
+  const medium = findings.filter((f) => f.severity === 'medium').length;
+  const low = findings.filter((f) => f.severity === 'low').length;
+  const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
+  const verdict = high === 0 && score >= 80 ? 'PASS' : 'FAIL';
+
+  return {
+    score,
+    verdict,
+    counts: { high, medium, low, total: findings.length },
+    findings,
+    cliRepo: 'https://github.com/yibai2175-ai/mcp-security-audit',
+    browserToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-security-scanner/'
+  };
+}
 
 function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticateHeader, pkceMethod }) {
   const findings = [];
@@ -1588,9 +1717,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.7.0'
+            version: '1.8.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, convert_gpt_prompt_to_skill_md to sanitize prompts into portable SKILL.md + .mcp.json, audit_rfc9728_config to validate RFC 9728 metadata/401 headers/PKCE S256, generate_mcp_migration_plan for a step-by-step OAuth 2.1 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
       }
     };
@@ -1673,6 +1802,13 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           pkceMethod: String(args.pkceMethod || '')
         });
         out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_mcp_tool_security') {
+        const toolsJson = String(args.toolsJson || '');
+        const mcpConfigJson = String(args.mcpConfigJson || '');
+        if (toolsJson.length > 40000) throw new Error('toolsJson exceeds maximum length of 40000 characters.');
+        if (mcpConfigJson.length > 20000) throw new Error('mcpConfigJson exceeds maximum length of 20000 characters.');
+        const res = auditMcpToolSecurity({ toolsJson, mcpConfigJson });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
         if (!assistantName) throw new Error('assistantName is required.');
@@ -1712,7 +1848,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
               tier: 'DIY (Free MIT)',
               price: '$0',
               effort: `~${estimatedDiyHours}h engineering`,
-              includes: 'ActionBridge 9-check CLI linter + mcp-oauth21-starter + custom-gpt-to-skill-md + openapi-to-mcp-ts.',
+              includes: 'ActionBridge 9-check CLI linter + mcp-oauth21-starter + custom-gpt-to-skill-md + openapi-to-mcp-ts + mcp-security-audit.',
               url: 'https://github.com/yibai2175-ai/mcp-oauth21-starter'
             },
             {
@@ -1791,7 +1927,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.7.0',
+      version: '1.8.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
@@ -2304,6 +2440,38 @@ app.get('/robots.txt', (_req, res) => {
     'Disallow: /api/',
     'Disallow: /private_vault/',
     'Sitemap: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/sitemap.xml',
+    ''
+  ].join('\n'));
+});
+
+app.get('/llms.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send([
+    '# ActionBridge Labs x Yibai Studio',
+    '> ActionBridge MCP v1.8.0 — 9-check RFC 9728 OpenAPI-to-MCP linter, 10-check MCP tool security scanner, SKILL.md converter, 16-model 60fps STEM Lab v4.5, and 12-SKU storefront.',
+    '',
+    '## Live Endpoints',
+    '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
+    '- Interactive Lab v4.5 (16 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
+    '- 1080p Showcase: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
+    '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
+    '- Streamable HTTP Public MCP (v1.8.0, 7 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex',
+    '- 50-Route EN/JP GEO Hub & 11 Free Browser Tools: https://yibai2175-ai.github.io/',
+    '- Japanese Hub & Free Tools: https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '',
+    '## 10 MIT Open-Source Repositories (github.com/yibai2175-ai)',
+    '- actionbridge-mcp (v1.8.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
+    '',
+    '## Storefront (yibai4.gumroad.com)',
+    '- Pack 06 v4.0 (16 MCP OAuth 2.1 Templates / 48 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
+    '- 48h Done-For-You MCP Migration Sprint: $149 fixed — https://yibai4.gumroad.com/l/tzjabr',
+    '- All-Access STEM Creator Mega-Bundle v4.0 (Packs 01-05 v2.0, $106 value): $45 w/ BUNDLE45 (reg. $59) — https://yibai4.gumroad.com/l/hrtmnw',
+    '- Free Python STEM & OAuth 2.1 MCP Starter Pack v3.0 (6-Scene Colab): $0+ — https://yibai4.gumroad.com/l/adsbb',
+    '',
+    '## Contact',
+    '- Support & Inquiries: yibai2175@gmail.com',
     ''
   ].join('\n'));
 });

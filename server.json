@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.yibai2175-ai/actionbridge-mcp",
   "title": "ActionBridge & SymReferee MCP",
-  "description": "9-check RFC 9728 MCP linter, SKILL.md converter & LaTeX auditor (6 public MCP tools).",
+  "description": "9-check RFC 9728 MCP linter, security & SKILL.md auditor & LaTeX verifier (7 MCP tools).",
   "websiteUrl": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app",
   "icons": [
     {
@@ -15,7 +15,7 @@
     "url": "https://github.com/yibai2175-ai/actionbridge-mcp",
     "source": "github"
   },
-  "version": "1.7.0",
+  "version": "1.8.0",
   "remotes": [
     {
       "type": "streamable-http",

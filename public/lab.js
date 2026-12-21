@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v4.0 (14-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v4.5 (16-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -212,6 +212,20 @@ const MODEL_META = {
     desc: 'Real-time 2D coherent wave field emerging from twin slits with spectral wavelength λ (400–700 nm), slit separation d (μm), screen distance L (cm), and which-path visibility V modulating I(y) = I₀·sinc²(πay/λL)·[1 + V·cos(2πdy/λL)]/2.',
     actionLabel: 'Toggle V = 1.0 ↔ V = 0.0',
     offerKey: 'pack01'
+  },
+  black_hole_lensing: {
+    title: 'Schwarzschild Gravitational Lensing & Photon Sphere',
+    tag: '15 · GENERAL RELATIVITY & NULL GEODESICS',
+    desc: 'RK4 null-geodesic ray tracing solving the Binet equation u″ + u = (3/2)r_s u² around a Schwarzschild black hole with event horizon r_s, photon sphere r_ph = 1.5 r_s, critical capture radius b_c = (3√3/2)r_s, tilted accretion disk, and warped Einstein ring sky view.',
+    actionLabel: 'Snap y_s → 0 (Einstein Ring)',
+    offerKey: 'pack01'
+  },
+  coupled_oscillators: {
+    title: 'Coupled Harmonic Oscillators, Normal Modes & Beats',
+    tag: '16 · NORMAL MODES & ENERGY BEATS',
+    desc: 'Real-time RK4 two-mass, three-spring rig with spring constant k, coupling stiffness k_c, damping γ, and initial mode mix α (−1 anti-phase, 0 single-mass beat, +1 in-phase), displaying physical x₁/x₂ beat envelopes alongside decoupled normal modes q₊, q₋.',
+    actionLabel: 'Cycle Mode: Beat → In-Phase → Anti-Phase',
+    offerKey: 'pack01'
   }
 };
 
@@ -356,6 +370,29 @@ const state = {
     fieldCanvas: null,
     fieldCtx: null,
     fieldImg: null
+  },
+  black_hole_lensing: {
+    rs: 1.0,
+    ys: 0.35,
+    glow: 0.80,
+    tiltDeg: 22,
+    phase: 0.0,
+    cacheKey: '',
+    cache: null,
+    stars: null
+  },
+  coupled_oscillators: {
+    k: 4.0,
+    kc: 0.6,
+    gamma: 0.00,
+    alpha: 0.0,
+    m: 1.0,
+    simTime: 0.0,
+    x1: 1.0,
+    v1: 0.0,
+    x2: 0.0,
+    v2: 0.0,
+    history: []
   }
 };
 
@@ -6341,6 +6378,1242 @@ function renderWaveInterference(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 15: Schwarzschild Gravitational Lensing & Photon Sphere
+// ---------------------------------------------------------------------------
+function getBhStars() {
+  const bh = state.black_hole_lensing;
+  if (bh.stars) return bh.stars;
+  let seed = 133742;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const stars = [];
+  for (let i = 0; i < 160; i += 1) {
+    stars.push({
+      x: rand(),
+      y: rand(),
+      r: 0.8 + rand() * 1.9,
+      a: 0.25 + rand() * 0.72,
+      hue: rand() > 0.78 ? 'warm' : (rand() > 0.45 ? 'cool' : 'white')
+    });
+  }
+  bh.stars = stars;
+  return stars;
+}
+
+function integrateSchwarzschildRay(bSigned, rs, rMax = 15.0, maxSteps = 2600) {
+  const sign = bSigned >= 0 ? 1 : -1;
+  const bAbs = Math.abs(bSigned);
+  if (bAbs < 0.04) {
+    return {
+      b: bSigned,
+      captured: true,
+      deflection: null,
+      minR: rs,
+      pts: [[-rMax, bSigned], [-rs, bSigned]]
+    };
+  }
+
+  let phi = Math.PI;
+  let u = 0.0;
+  let w = -1.0 / bAbs; // du/dphi at u=0 for decreasing phi (left -> right)
+  let captured = false;
+  let deflection = null;
+  let maxU = 0.0;
+  const uHorizon = 1.0 / rs;
+  const pts = [];
+  let lastX = 1e9;
+  let lastY = 1e9;
+
+  for (let i = 0; i < maxSteps; i += 1) {
+    const h = Math.max(0.0022, Math.min(0.028, 0.022 / (1.0 + 2.4 * rs * u * u)));
+    const dphi = -h;
+
+    const k1u = w;
+    const k1w = 1.5 * rs * u * u - u;
+
+    const u2 = u + 0.5 * dphi * k1u;
+    const w2 = w + 0.5 * dphi * k1w;
+    const k2u = w2;
+    const k2w = 1.5 * rs * u2 * u2 - u2;
+
+    const u3 = u + 0.5 * dphi * k2u;
+    const w3 = w + 0.5 * dphi * k2w;
+    const k3u = w3;
+    const k3w = 1.5 * rs * u3 * u3 - u3;
+
+    const u4 = u + dphi * k3u;
+    const w4 = w + dphi * k3w;
+    const k4u = w4;
+    const k4w = 1.5 * rs * u4 * u4 - u4;
+
+    const uNext = u + (dphi / 6.0) * (k1u + 2.0 * k2u + 2.0 * k3u + k4u);
+    const wNext = w + (dphi / 6.0) * (k1w + 2.0 * k2w + 2.0 * k3w + k4w);
+    const phiNext = phi + dphi;
+
+    if (uNext > maxU) maxU = uNext;
+
+    if (uNext >= uHorizon) {
+      const denom = uNext - u;
+      const frac = denom > 1e-12 ? Math.max(0, Math.min(1, (uHorizon - u) / denom)) : 1;
+      const phiHit = phi + frac * dphi;
+      pts.push([rs * Math.cos(phiHit), sign * rs * Math.sin(phiHit)]);
+      captured = true;
+      break;
+    }
+
+    if (uNext <= 0.0 && i > 2) {
+      const denom = u - uNext;
+      const frac = denom > 1e-12 ? Math.max(0, Math.min(1, u / denom)) : 0;
+      const phiExit = phi + frac * dphi;
+      deflection = -phiExit;
+      // Extend straight along outgoing asymptote so the ray cleanly leaves the frame
+      const exitDirX = Math.cos(phiExit);
+      const exitDirY = sign * Math.sin(phiExit);
+      if (pts.length > 0) {
+        pts.push([rMax * exitDirX, rMax * exitDirY]);
+      }
+      break;
+    }
+
+    u = uNext;
+    w = wNext;
+    phi = phiNext;
+
+    if (u > 1e-6) {
+      const r = 1.0 / u;
+      if (r <= rMax) {
+        const rx = r * Math.cos(phi);
+        const ry = sign * r * Math.sin(phi);
+        if (Math.hypot(rx - lastX, ry - lastY) >= 0.09 || i < 4) {
+          pts.push([rx, ry]);
+          lastX = rx;
+          lastY = ry;
+        }
+      }
+    }
+  }
+
+  return {
+    b: bSigned,
+    captured,
+    deflection,
+    minR: maxU > 1e-6 ? 1.0 / maxU : Infinity,
+    pts
+  };
+}
+
+function getBlackHoleCache() {
+  const bh = state.black_hole_lensing;
+  const rs = bh.rs;
+  const ys = bh.ys;
+  const key = `${rs.toFixed(3)}|${ys.toFixed(3)}`;
+  if (bh.cacheKey === key && bh.cache) return bh.cache;
+
+  const rPh = 1.5 * rs;
+  const bCrit = (1.5 * Math.sqrt(3.0)) * rs; // (3*sqrt(3)/2) * r_s ≈ 2.598 r_s
+  const probeSign = ys >= 0 ? 1 : -1;
+  const bProbeAbs = bCrit + 0.35 + Math.abs(ys) * 1.45;
+  const bProbe = probeSign * bProbeAbs;
+
+  // Curated ray bundle: outer rays, strongly bent rays hugging ±b_c, and captured rays inside ±b_c
+  const offsets = [
+    -6.8, -5.8, -4.9, -4.1, -3.45,
+    -(bCrit + 0.42), -(bCrit + 0.14), -(bCrit + 0.03),
+    -(bCrit - 0.12), -(bCrit - 0.65), -(bCrit - 1.35), -0.55,
+    0.55, bCrit - 1.35, bCrit - 0.65, bCrit - 0.12,
+    bCrit + 0.03, bCrit + 0.14, bCrit + 0.42,
+    3.45, 4.1, 4.9, 5.8, 6.8
+  ];
+  const seen = new Set();
+  const rays = [];
+  for (const bVal of offsets) {
+    if (Math.abs(bVal) < 0.08 || Math.abs(bVal) > 7.6) continue;
+    const tag = bVal.toFixed(2);
+    if (seen.has(tag)) continue;
+    seen.add(tag);
+    rays.push(integrateSchwarzschildRay(bVal, rs, 14.5));
+  }
+
+  const probeRay = integrateSchwarzschildRay(bProbe, rs, 14.5);
+  const weakDeflRad = (2.0 * rs) / bProbeAbs;
+  const exactDeflRad = probeRay.deflection !== null ? probeRay.deflection : weakDeflRad;
+
+  // Precompute deflection curve Δφ(b) for b > b_c
+  const deflCurve = [];
+  for (let i = 0; i <= 56; i += 1) {
+    const frac = i / 56;
+    const bSample = bCrit * (1.015 + Math.pow(frac, 1.85) * 3.8);
+    const res = integrateSchwarzschildRay(bSample, rs, 20.0, 2600);
+    if (!res.captured && res.deflection !== null && Number.isFinite(res.deflection)) {
+      deflCurve.push({
+        b: bSample,
+        exact: res.deflection,
+        weak: (2.0 * rs) / bSample
+      });
+    }
+  }
+
+  const cache = {
+    rs,
+    ys,
+    rPh,
+    bCrit,
+    bProbe,
+    bProbeAbs,
+    rays,
+    probeRay,
+    exactDeflRad,
+    weakDeflRad,
+    deflCurve
+  };
+  bh.cacheKey = key;
+  bh.cache = cache;
+  return cache;
+}
+
+function drawBhAccretionHalo(c, cx, cy, rsPx, tiltDeg, glow, isDark, layer) {
+  const tiltRad = (tiltDeg * Math.PI) / 180;
+  const diskOuter = rsPx * 4.4;
+  const diskInner = rsPx * 1.65;
+  const squashY = Math.max(0.11, Math.sin(tiltRad) * 0.72 + 0.08);
+  const primary = isDark ? '245, 158, 11' : '180, 83, 9';
+  const hot = isDark ? '254, 240, 138' : '217, 119, 6';
+
+  c.save();
+  if (layer === 'back') {
+    // Upper/lower Einstein-warped secondary lensed arcs visible above & below the shadow
+    const lensStrength = Math.max(0.18, Math.cos(tiltRad * 0.85)) * glow;
+    for (let k = 0; k < 2; k += 1) {
+      const signY = k === 0 ? -1 : 1;
+      const archRad = rsPx * (1.58 + (k === 0 ? 0.16 : 0.04));
+      const archScaleY = 0.74 + Math.cos(tiltRad) * 0.28;
+      c.save();
+      c.translate(cx, cy);
+      c.scale(1, signY * archScaleY);
+      const grad = c.createRadialGradient(0, 0, archRad * 0.86, 0, 0, archRad * 1.55);
+      grad.addColorStop(0, `rgba(${hot}, ${0.05 * lensStrength})`);
+      grad.addColorStop(0.35, `rgba(${primary}, ${(isDark ? 0.65 : 0.42) * lensStrength})`);
+      grad.addColorStop(1, `rgba(${primary}, 0)`);
+      c.fillStyle = grad;
+      c.beginPath();
+      c.arc(0, 0, archRad * 1.55, Math.PI, 0, false);
+      c.arc(0, 0, archRad * 0.86, 0, Math.PI, true);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+
+    // Back half of the tilted accretion disk (drawn behind event horizon)
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(-0.18);
+    c.scale(1, squashY);
+    const grad = c.createRadialGradient(0, 0, diskInner, 0, 0, diskOuter);
+    grad.addColorStop(0, `rgba(${hot}, ${0.85 * glow})`);
+    grad.addColorStop(0.28, `rgba(${primary}, ${(isDark ? 0.72 : 0.50) * glow})`);
+    grad.addColorStop(0.7, `rgba(234, 88, 12, ${(isDark ? 0.28 : 0.22) * glow})`);
+    grad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.arc(0, 0, diskOuter, Math.PI, 0, false);
+    c.arc(0, 0, diskInner, 0, Math.PI, true);
+    c.closePath();
+    c.fill();
+    c.restore();
+  } else {
+    // Front half of the tilted accretion disk (passes in front of event horizon)
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(-0.18);
+    c.scale(1, squashY);
+    const grad = c.createRadialGradient(0, 0, diskInner, 0, 0, diskOuter);
+    grad.addColorStop(0, `rgba(${hot}, ${0.95 * glow})`);
+    grad.addColorStop(0.26, `rgba(${primary}, ${(isDark ? 0.82 : 0.58) * glow})`);
+    grad.addColorStop(0.68, `rgba(234, 88, 12, ${(isDark ? 0.34 : 0.24) * glow})`);
+    grad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.arc(0, 0, diskOuter, 0, Math.PI, false);
+    c.arc(0, 0, diskInner, Math.PI, 0, true);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+  c.restore();
+}
+
+function renderBlackHoleLensing(c, theme) {
+  const bh = state.black_hole_lensing;
+  const cache = getBlackHoleCache();
+  const isDark = theme.isDark;
+  const { rs, rPh, bCrit, bProbeAbs, exactDeflRad, weakDeflRad } = cache;
+  const exactDeg = (exactDeflRad * 180) / Math.PI;
+  const weakDeg = (weakDeflRad * 180) / Math.PI;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.black_hole_lensing.tag,
+    `r_ph = ${rPh.toFixed(2)}  ·  b_c = ${bCrit.toFixed(2)}  ·  Δφ = ${exactDeg.toFixed(1)}°`,
+    `Schwarzschild Binet Null Geodesic · u″ + u = (3/2)r_s u² · r_ph = 1.5 r_s · b_c = (3√3/2)r_s ≈ ${bCrit.toFixed(3)} · Δφ_weak = 2r_s/b`
+  );
+
+  // LEFT MAIN CARD: Relativistic Null-Geodesic Ray Bundle
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1016,
+    904,
+    'Null-Geodesic Ray Bundle  (RK4 Binet Solver)',
+    `r_s = ${rs.toFixed(2)} · b_c = ${bCrit.toFixed(3)} · tilt = ${Math.round(bh.tiltDeg)}°`,
+    theme.amber
+  );
+
+  const arena = { x: 80, y: 184, w: 952, h: 742 };
+  const cx = arena.x + arena.w * 0.5;
+  const cy = arena.y + arena.h * 0.5;
+  const worldHalfX = 9.4;
+  const scale = arena.w / (2.0 * worldHalfX);
+  const toPx = (wx, wy) => [cx + wx * scale, cy - wy * scale];
+
+  c.save();
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 12);
+  c.fillStyle = isDark ? '#030612' : '#f7f3e8';
+  c.fill();
+  c.clip();
+
+  // Background coordinate grid / starfield
+  const stars = getBhStars();
+  if (isDark) {
+    for (const s of stars) {
+      const sx = arena.x + s.x * arena.w;
+      const sy = arena.y + s.y * arena.h;
+      const dx = sx - cx;
+      const dy = sy - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < rs * scale * 1.15) continue;
+      // Subtle visual gravitational lensing deflection of background stars
+      const shift = Math.min(26, (rs * scale * rs * scale * 0.85) / Math.max(24, dist));
+      const lx = sx + (dx / dist) * shift;
+      const ly = sy + (dy / dist) * shift;
+      c.fillStyle = s.hue === 'warm'
+        ? `rgba(253, 224, 155, ${s.a})`
+        : (s.hue === 'cool' ? `rgba(186, 230, 253, ${s.a})` : `rgba(248, 250, 252, ${s.a})`);
+      c.beginPath();
+      c.arc(lx, ly, s.r, 0, Math.PI * 2);
+      c.fill();
+    }
+  } else {
+    c.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    c.lineWidth = 1;
+    for (let gx = -8; gx <= 8; gx += 2) {
+      const [px] = toPx(gx, 0);
+      c.beginPath();
+      c.moveTo(px, arena.y);
+      c.lineTo(px, arena.y + arena.h);
+      c.stroke();
+    }
+    for (let gy = -6; gy <= 6; gy += 2) {
+      const [, py] = toPx(0, gy);
+      c.beginPath();
+      c.moveTo(arena.x, py);
+      c.lineTo(arena.x + arena.w, py);
+      c.stroke();
+    }
+  }
+
+  // Critical impact parameter capture corridor (±b_c)
+  const [, pyCritTop] = toPx(0, bCrit);
+  const [, pyCritBot] = toPx(0, -bCrit);
+  c.save();
+  c.fillStyle = isDark ? 'rgba(244, 63, 94, 0.05)' : 'rgba(185, 28, 28, 0.05)';
+  c.fillRect(arena.x, pyCritTop, arena.w, pyCritBot - pyCritTop);
+  c.setLineDash([8, 7]);
+  c.strokeStyle = isDark ? 'rgba(244, 63, 94, 0.55)' : 'rgba(185, 28, 28, 0.48)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(arena.x, pyCritTop);
+  c.lineTo(arena.x + arena.w, pyCritTop);
+  c.moveTo(arena.x, pyCritBot);
+  c.lineTo(arena.x + arena.w, pyCritBot);
+  c.stroke();
+  c.restore();
+
+  // Back accretion disk + lensed arches
+  const rsPx = rs * scale;
+  drawBhAccretionHalo(c, cx, cy, rsPx, bh.tiltDeg, bh.glow, isDark, 'back');
+
+  // Photon sphere ring (r_ph = 1.5 r_s)
+  const rPhPx = rPh * scale;
+  c.save();
+  if (isDark) {
+    c.shadowColor = '#fbbf24';
+    c.shadowBlur = 24 * bh.glow;
+  }
+  const phGrad = c.createRadialGradient(cx, cy, rsPx * 0.92, cx, cy, rPhPx * 1.38);
+  phGrad.addColorStop(0, `rgba(251, 191, 36, ${0.85 * bh.glow})`);
+  phGrad.addColorStop(0.45, `rgba(245, 158, 11, ${(isDark ? 0.42 : 0.28) * bh.glow})`);
+  phGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  c.fillStyle = phGrad;
+  c.beginPath();
+  c.arc(cx, cy, rPhPx * 1.38, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+
+  // Render RK4 ray bundle
+  for (let i = 0; i < cache.rays.length; i += 1) {
+    const ray = cache.rays[i];
+    if (ray.pts.length < 2) continue;
+    const nearCrit = !ray.captured && Math.abs(Math.abs(ray.b) - bCrit) < 0.46;
+    const color = ray.captured ? theme.rose : (nearCrit ? theme.amberSoft : theme.cyan);
+    const alpha = ray.captured ? 0.68 : (nearCrit ? 0.88 : 0.62);
+    const lw = nearCrit ? 2.5 : 1.7;
+
+    c.save();
+    c.globalAlpha = alpha;
+    if (isDark && nearCrit) {
+      c.shadowColor = theme.amber;
+      c.shadowBlur = 14 * bh.glow;
+    }
+    c.strokeStyle = color;
+    c.lineWidth = lw;
+    c.beginPath();
+    for (let j = 0; j < ray.pts.length; j += 1) {
+      const [px, py] = toPx(ray.pts[j][0], ray.pts[j][1]);
+      if (j === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    c.stroke();
+    c.restore();
+
+    // Animated photon packet sliding along each trajectory
+    const tFrac = ((bh.phase * 0.24 + i * 0.17) % 1.0 + 1.0) % 1.0;
+    const pIdx = Math.min(ray.pts.length - 1, Math.floor(tFrac * (ray.pts.length - 1)));
+    const [dotX, dotY] = toPx(ray.pts[pIdx][0], ray.pts[pIdx][1]);
+    drawGlowDot(c, dotX, dotY, nearCrit ? 4.2 : 3.0, color, isDark);
+  }
+
+  // Highlighted probe ray driven by source offset y_s
+  if (cache.probeRay.pts.length >= 2) {
+    const pPts = cache.probeRay.pts.map(([wx, wy]) => toPx(wx, wy));
+    drawGlowPath(c, pPts, theme.emerald, 3.6, isDark, false);
+    const pFrac = ((bh.phase * 0.32) % 1.0 + 1.0) % 1.0;
+    const pIdx = Math.min(pPts.length - 1, Math.floor(pFrac * (pPts.length - 1)));
+    drawGlowDot(c, pPts[pIdx][0], pPts[pIdx][1], 6.0, theme.emerald, isDark);
+  }
+
+  // Event horizon shadow disk (r <= r_s)
+  c.save();
+  c.fillStyle = isDark ? '#02040a' : '#0f172a';
+  c.beginPath();
+  c.arc(cx, cy, rsPx, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = `rgba(251, 191, 36, ${Math.min(1, 0.35 + bh.glow * 0.65)})`;
+  c.lineWidth = 2.6;
+  if (isDark) {
+    c.shadowColor = '#fbbf24';
+    c.shadowBlur = 18 * bh.glow;
+  }
+  c.stroke();
+  c.restore();
+
+  // Front accretion disk drawn across the shadow
+  drawBhAccretionHalo(c, cx, cy, rsPx, bh.tiltDeg, bh.glow, isDark, 'front');
+
+  // Photon sphere dashed circle (exact r_ph = 1.5 r_s)
+  c.save();
+  c.setLineDash([7, 6]);
+  c.strokeStyle = isDark ? 'rgba(253, 224, 71, 0.85)' : 'rgba(180, 83, 9, 0.85)';
+  c.lineWidth = 2.0;
+  c.beginPath();
+  c.arc(cx, cy, rPhPx, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
+
+  // Callout labels inside ray-tracing arena
+  c.font = '600 14px "JetBrains Mono", monospace';
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.rose;
+  c.fillText(`+b_c = +${bCrit.toFixed(2)} r_s (capture boundary)`, arena.x + 16, pyCritTop - 6);
+  c.textBaseline = 'top';
+  c.fillText(`−b_c = −${bCrit.toFixed(2)} r_s`, arena.x + 16, pyCritBot + 6);
+
+  c.textAlign = 'center';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`Photon Sphere  r_ph = 1.5 r_s (${rPh.toFixed(2)})`, cx, cy - rPhPx - 10);
+
+  c.textBaseline = 'middle';
+  c.fillStyle = '#f8fafc';
+  c.font = '700 13px "JetBrains Mono", monospace';
+  c.fillText(`r_s = ${rs.toFixed(2)}`, cx, cy);
+
+  c.restore();
+
+  // Arena border
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 12);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.stroke();
+
+  // Legend row under arena
+  const legY = 958;
+  const legItems = [
+    [theme.cyan, 'Escaping Ray'],
+    [theme.amberSoft, 'Photon-Sphere Grazing'],
+    [theme.rose, 'Captured (|b| < b_c)'],
+    [theme.emerald, `Probe Ray (b = ${cache.bProbe.toFixed(2)})`]
+  ];
+  let legX = 90;
+  c.font = '600 14px Inter, sans-serif';
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  for (const [col, txt] of legItems) {
+    c.fillStyle = col;
+    c.fillRect(legX, legY - 3, 24, 6);
+    c.fillStyle = theme.muted;
+    c.fillText(txt, legX + 32, legY);
+    legX += c.measureText(txt).width + 62;
+  }
+
+  // RIGHT TOP CARD: Observer Sky View / Einstein Ring
+  drawCardPanel(
+    c,
+    theme,
+    1092,
+    102,
+    780,
+    514,
+    'Observer Sky View  (Einstein Ring & Warped Grid)',
+    `y_s = ${bh.ys >= 0 ? '+' : ''}${bh.ys.toFixed(2)}`,
+    theme.cyan
+  );
+
+  const sky = { x: 1126, y: 184, w: 712, h: 400 };
+  const scx = sky.x + sky.w * 0.5;
+  const scy = sky.y + sky.h * 0.5;
+  const skyScale = 58;
+  const thetaE = Math.sqrt(2.0 * rs) * 1.15; // normalized Einstein ring radius
+  const thetaEPx = thetaE * skyScale;
+  const shadowPx = rs * 0.58 * skyScale;
+
+  c.save();
+  drawRoundRectPath(c, sky.x, sky.y, sky.w, sky.h, 12);
+  c.fillStyle = isDark ? '#020510' : '#f4efe2';
+  c.fill();
+  c.clip();
+
+  // Warped background Einstein grid (inverse lens mapping: θ -> β = θ - θ_E² / θ)
+  c.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.22)' : 'rgba(15, 76, 129, 0.20)';
+  c.lineWidth = 1.1;
+  const gridRange = 6.2;
+  const drawWarpedLine = (isHoriz, fixed) => {
+    c.beginPath();
+    let started = false;
+    for (let s = -gridRange; s <= gridRange; s += 0.14) {
+      const bx = isHoriz ? s : fixed;
+      const by = isHoriz ? fixed : s;
+      const br = Math.hypot(bx, by);
+      // Forward primary image branch θ_+ = (β + √(β² + 4θ_E²)) / 2
+      const tr = br < 1e-4 ? thetaE : 0.5 * (br + Math.sqrt(br * br + 4.0 * thetaE * thetaE));
+      const ux = br < 1e-4 ? 1 : bx / br;
+      const uy = br < 1e-4 ? 0 : by / br;
+      const px = scx + ux * tr * skyScale;
+      const py = scy - uy * tr * skyScale;
+      if (!started) {
+        c.moveTo(px, py);
+        started = true;
+      } else {
+        c.lineTo(px, py);
+      }
+    }
+    c.stroke();
+  };
+  for (let g = -5; g <= 5; g += 1) {
+    drawWarpedLine(true, g * 0.85);
+    drawWarpedLine(false, g * 0.85);
+  }
+
+  // Faint Einstein ring locus (β = 0)
+  c.save();
+  c.setLineDash([5, 5]);
+  c.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.48)' : 'rgba(15, 76, 129, 0.42)';
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.arc(scx, scy, thetaEPx, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
+
+  // Tilted glowing relativistic photon ring (stronger on approaching left side via Doppler beaming)
+  c.save();
+  const ringGlow = c.createRadialGradient(scx - shadowPx * 0.12, scy, shadowPx * 0.85, scx, scy, shadowPx * 1.9);
+  ringGlow.addColorStop(0, `rgba(254, 240, 138, ${0.88 * bh.glow})`);
+  ringGlow.addColorStop(0.32, `rgba(245, 158, 11, ${(isDark ? 0.55 : 0.35) * bh.glow})`);
+  ringGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  c.fillStyle = ringGlow;
+  c.beginPath();
+  c.arc(scx, scy, shadowPx * 1.9, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+
+  // Black hole shadow core
+  c.fillStyle = isDark ? '#01030a' : '#0f172a';
+  c.beginPath();
+  c.arc(scx, scy, shadowPx, 0, Math.PI * 2);
+  c.fill();
+
+  // Background source & exact gravitational lens equation arcs: θ_± = (β ± √(β² + 4θ_E²)) / 2
+  const beta = bh.ys;
+  const betaAbs = Math.abs(beta);
+  const srcPy = scy - beta * skyScale;
+  const ringPurity = Math.max(0, 1.0 - betaAbs / 0.22);
+
+  if (ringPurity > 0.15) {
+    // Near-exact alignment: luminous Einstein ring
+    c.save();
+    c.globalAlpha = 0.25 + 0.75 * ringPurity;
+    c.strokeStyle = isDark ? '#7dd3fc' : '#0f4c81';
+    c.lineWidth = 4.5 + 3.0 * bh.glow;
+    if (isDark) {
+      c.shadowColor = '#38bdf8';
+      c.shadowBlur = 22 * bh.glow;
+    }
+    c.beginPath();
+    c.arc(scx, scy, thetaEPx, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+
+  // Primary (+) and secondary (−) tangential lensed arcs
+  const thetaPlus = 0.5 * (betaAbs + Math.sqrt(betaAbs * betaAbs + 4.0 * thetaE * thetaE));
+  const thetaMinus = 0.5 * (betaAbs - Math.sqrt(betaAbs * betaAbs + 4.0 * thetaE * thetaE));
+  const signS = beta >= 0 ? -1 : 1; // canvas y inverted
+  const spanPlus = Math.max(0.24, Math.min(1.65, (0.48 * thetaE) / Math.max(0.22, betaAbs)));
+  const spanMinus = Math.max(0.18, Math.min(1.45, (0.36 * thetaE) / Math.max(0.22, betaAbs)));
+  const baseAng = signS < 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+
+  c.save();
+  if (isDark) {
+    c.shadowColor = '#38bdf8';
+    c.shadowBlur = 18 * bh.glow;
+  }
+  c.strokeStyle = isDark ? '#7dd3fc' : '#0f4c81';
+  c.lineCap = 'round';
+  c.lineWidth = 6.0;
+  c.beginPath();
+  c.arc(scx, scy, thetaPlus * skyScale, baseAng - spanPlus, baseAng + spanPlus);
+  c.stroke();
+
+  c.strokeStyle = theme.emerald;
+  c.lineWidth = 4.2;
+  const oppAng = baseAng + Math.PI;
+  c.beginPath();
+  c.arc(scx, scy, Math.abs(thetaMinus) * skyScale, oppAng - spanMinus, oppAng + spanMinus);
+  c.stroke();
+  c.restore();
+
+  // Unlensed source marker (dashed ring + dot)
+  drawGlowDot(c, scx, srcPy, 4.5, theme.amberSoft, isDark);
+  c.strokeStyle = theme.amberSoft;
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.arc(scx, srcPy, 9, 0, Math.PI * 2);
+  c.stroke();
+
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+  c.fillText(betaAbs < 0.12 ? 'Aligned: Complete Einstein Ring!' : `Primary θ₊ = ${thetaPlus.toFixed(2)}  |  Secondary θ₋ = ${thetaMinus.toFixed(2)}`, sky.x + 14, sky.y + 12);
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'right';
+  c.fillText(`θ_E = ${thetaE.toFixed(2)}`, sky.x + sky.w - 14, sky.y + 12);
+
+  c.restore();
+  drawRoundRectPath(c, sky.x, sky.y, sky.w, sky.h, 12);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  // RIGHT BOTTOM CARD: Deflection Angle Curve & Invariant Readouts
+  drawCardPanel(
+    c,
+    theme,
+    1092,
+    638,
+    780,
+    368,
+    'Deflection Angle Δφ(b)  vs.  Weak-Field 2r_s / b',
+    'Strong vs. Einstein Limit',
+    theme.emerald
+  );
+
+  const plotRect = { x: 1164, y: 722, w: 676, h: 162 };
+  const xMin = 0;
+  const xMax = Math.max(10.0, bCrit * 3.8);
+  const yMaxDeg = 180;
+  drawAxesBox(c, theme, plotRect, xMin, xMax, 0, yMaxDeg, [0, 2, 4, 6, 8, 10], [0, 60, 120, 180], 'b', 'Δφ°');
+
+  const pX = (bv) => plotRect.x + ((bv - xMin) / (xMax - xMin)) * plotRect.w;
+  const pY = (dv) => plotRect.y + plotRect.h - (Math.min(yMaxDeg, dv) / yMaxDeg) * plotRect.h;
+
+  // Vertical b_c asymptote line
+  const bcPx = pX(bCrit);
+  c.save();
+  c.setLineDash([6, 5]);
+  c.strokeStyle = theme.rose;
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(bcPx, plotRect.y);
+  c.lineTo(bcPx, plotRect.y + plotRect.h);
+  c.stroke();
+  c.restore();
+
+  // Weak-field curve Δφ = 2r_s / b
+  const weakPts = [];
+  for (let i = 0; i <= 70; i += 1) {
+    const bv = bCrit * 0.55 + ((xMax - bCrit * 0.55) * i) / 70;
+    const deg = ((2.0 * rs) / bv) * (180 / Math.PI);
+    if (deg <= yMaxDeg) weakPts.push([pX(bv), pY(deg)]);
+  }
+  drawGlowPath(c, weakPts, theme.cyan, 2.2, isDark, true);
+
+  // Exact RK4 curve
+  const exactPts = cache.deflCurve
+    .map((pt) => [pX(pt.b), pY((pt.exact * 180) / Math.PI)])
+    .filter(([px, py]) => px <= plotRect.x + plotRect.w && py >= plotRect.y);
+  drawGlowPath(c, exactPts, theme.amberSoft, 2.8, isDark, false);
+
+  // Active probe ray marker
+  if (bProbeAbs <= xMax) {
+    const prX = pX(bProbeAbs);
+    const prY = pY(exactDeg);
+    drawGlowDot(c, prX, prY, 5.5, theme.emerald, isDark);
+  }
+
+  // Inline legend for deflection plot
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.textAlign = 'right';
+  c.textBaseline = 'top';
+  c.fillStyle = theme.amberSoft;
+  c.fillText('— RK4 Exact', plotRect.x + plotRect.w - 8, plotRect.y + 8);
+  c.fillStyle = theme.cyan;
+  c.fillText('-- Weak 2r_s/b', plotRect.x + plotRect.w - 114, plotRect.y + 8);
+  c.fillStyle = theme.rose;
+  c.textAlign = 'left';
+  c.fillText(`b_c=${bCrit.toFixed(2)}`, bcPx + 6, plotRect.y + 8);
+
+  // 4-tile readout strip
+  const boxY = 930;
+  const bhBoxes = [
+    ['Photon Sphere r_ph', `${rPh.toFixed(2)}`, theme.amberSoft],
+    ['Critical b_c', `${bCrit.toFixed(3)}`, theme.rose],
+    ['RK4 Δφ(b)', `${exactDeg.toFixed(1)}°`, theme.emerald],
+    ['Weak 2r_s/b', `${weakDeg.toFixed(1)}°`, theme.cyanSoft]
+  ];
+  bhBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1114 + idx * 186;
+    drawRoundRectPath(c, bx, boxY, 174, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, boxY + 17);
+    c.font = '700 15.5px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, boxY + 37);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model 16: Coupled Harmonic Oscillators, Normal Modes & Beats
+// ---------------------------------------------------------------------------
+function computeCoupledMetrics() {
+  const co = state.coupled_oscillators;
+  const m = co.m;
+  const wp = Math.sqrt(co.k / m);
+  const wm = Math.sqrt((co.k + 2.0 * co.kc) / m);
+  const wb = Math.abs(wm - wp);
+  const Tb = wb > 1e-5 ? (2.0 * Math.PI) / wb : Infinity;
+
+  const qp = (co.x1 + co.x2) * Math.SQRT1_2;
+  const qm = (co.x1 - co.x2) * Math.SQRT1_2;
+  const vp = (co.v1 + co.v2) * Math.SQRT1_2;
+  const vm = (co.v1 - co.v2) * Math.SQRT1_2;
+
+  const E1 = 0.5 * m * co.v1 * co.v1 + 0.5 * co.k * co.x1 * co.x1;
+  const E2 = 0.5 * m * co.v2 * co.v2 + 0.5 * co.k * co.x2 * co.x2;
+  const Ec = 0.5 * co.kc * (co.x1 - co.x2) * (co.x1 - co.x2);
+  const Etot = E1 + E2 + Ec;
+  const Ep = 0.5 * m * (vp * vp + wp * wp * qp * qp);
+  const Em = 0.5 * m * (vm * vm + wm * wm * qm * qm);
+  const transferPct = (E1 + E2) > 1e-9 ? (100.0 * E2) / (E1 + E2) : 0.0;
+
+  let modeLabel = 'Mixed';
+  if (co.alpha <= -0.92) modeLabel = 'Anti-Phase';
+  else if (co.alpha >= 0.92) modeLabel = 'In-Phase';
+  else if (Math.abs(co.alpha) <= 0.12) modeLabel = 'Beat Exchange';
+
+  return {
+    wp,
+    wm,
+    wb,
+    Tb,
+    qp,
+    qm,
+    E1,
+    E2,
+    Ec,
+    Etot,
+    Ep,
+    Em,
+    transferPct,
+    modeLabel
+  };
+}
+
+function resetCoupledOscillators() {
+  const co = state.coupled_oscillators;
+  const psi = ((co.alpha + 1.0) * 0.5) * (Math.PI * 0.5); // -1 -> 0 (anti), 0 -> pi/4 (beat), +1 -> pi/2 (in-phase)
+  const qp0 = Math.sin(psi);
+  const qm0 = Math.cos(psi);
+  co.x1 = (qp0 + qm0) * Math.SQRT1_2;
+  co.x2 = (qp0 - qm0) * Math.SQRT1_2;
+  co.v1 = 0.0;
+  co.v2 = 0.0;
+  co.simTime = 0.0;
+  co.history = [{ t: 0.0, x1: co.x1, x2: co.x2, qp: qp0, qm: qm0 }];
+}
+
+function stepCoupledOscillators(dt) {
+  const co = state.coupled_oscillators;
+  const { k, kc, gamma, m } = co;
+  const sub = 4;
+  const h = dt / sub;
+
+  const accel = (x1, v1, x2, v2) => {
+    const a1 = (-(k * x1) - kc * (x1 - x2)) / m - gamma * v1;
+    const a2 = (-(k * x2) + kc * (x1 - x2)) / m - gamma * v2;
+    return [a1, a2];
+  };
+
+  for (let s = 0; s < sub; s += 1) {
+    const { x1, v1, x2, v2 } = co;
+    const [k1v1, k1v2] = accel(x1, v1, x2, v2);
+    const [k2v1, k2v2] = accel(x1 + 0.5 * h * v1, v1 + 0.5 * h * k1v1, x2 + 0.5 * h * v2, v2 + 0.5 * h * k1v2);
+    const [k3v1, k3v2] = accel(x1 + 0.5 * h * (v1 + 0.5 * h * k1v1), v1 + 0.5 * h * k2v1, x2 + 0.5 * h * (v2 + 0.5 * h * k1v2), v2 + 0.5 * h * k2v2);
+    const x1e = x1 + h * (v1 + 0.5 * h * k2v1);
+    const v1e = v1 + h * k3v1;
+    const x2e = x2 + h * (v2 + 0.5 * h * k2v2);
+    const v2e = v2 + h * k3v2;
+    const [k4v1, k4v2] = accel(x1e, v1e, x2e, v2e);
+
+    co.x1 += (h / 6.0) * (v1 + 2.0 * (v1 + 0.5 * h * k1v1) + 2.0 * (v1 + 0.5 * h * k2v1) + v1e);
+    co.v1 += (h / 6.0) * (k1v1 + 2.0 * k2v1 + 2.0 * k3v1 + k4v1);
+    co.x2 += (h / 6.0) * (v2 + 2.0 * (v2 + 0.5 * h * k1v2) + 2.0 * (v2 + 0.5 * h * k2v2) + v2e);
+    co.v2 += (h / 6.0) * (k1v2 + 2.0 * k2v2 + 2.0 * k3v2 + k4v2);
+    co.simTime += h;
+  }
+
+  co.history.push({
+    t: co.simTime,
+    x1: co.x1,
+    x2: co.x2,
+    qp: (co.x1 + co.x2) * Math.SQRT1_2,
+    qm: (co.x1 - co.x2) * Math.SQRT1_2
+  });
+  while (co.history.length > 1 && co.simTime - co.history[0].t > 18.0) {
+    co.history.shift();
+  }
+}
+
+function drawCoilSpring(c, x1, x2, y, coils, amp, color, width) {
+  const len = x2 - x1;
+  const lead = Math.min(28, Math.abs(len) * 0.12);
+  const bodyStart = x1 + lead;
+  const bodyEnd = x2 - lead;
+  const bodyLen = Math.max(8, bodyEnd - bodyStart);
+
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x1, y);
+  c.lineTo(bodyStart, y);
+  const segs = coils * 2;
+  for (let i = 1; i < segs; i += 1) {
+    const px = bodyStart + (bodyLen * i) / segs;
+    const py = y + (i % 2 === 1 ? -amp : amp);
+    c.lineTo(px, py);
+  }
+  c.lineTo(bodyEnd, y);
+  c.lineTo(x2, y);
+  c.stroke();
+  c.restore();
+}
+
+function drawAnchoredWall(c, x, topY, botY, side, theme) {
+  c.save();
+  c.fillStyle = theme.isDark ? '#1e293b' : '#cbd5e1';
+  const w = 18;
+  const wx = side === 'left' ? x - w : x;
+  c.fillRect(wx, topY, w, botY - topY);
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(x, topY);
+  c.lineTo(x, botY);
+  c.stroke();
+
+  c.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.45)' : 'rgba(71,85,105,0.5)';
+  c.lineWidth = 1.4;
+  for (let hy = topY + 6; hy < botY; hy += 12) {
+    c.beginPath();
+    if (side === 'left') {
+      c.moveTo(x, hy);
+      c.lineTo(x - 16, hy + 10);
+    } else {
+      c.moveTo(x, hy);
+      c.lineTo(x + 16, hy + 10);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+function renderCoupledOscillators(c, theme) {
+  const co = state.coupled_oscillators;
+  const m = computeCoupledMetrics();
+  const isDark = theme.isDark;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.coupled_oscillators.tag,
+    `ω₊ = ${m.wp.toFixed(2)}  ·  ω₋ = ${m.wm.toFixed(2)}  ·  Transfer ${m.transferPct.toFixed(0)}%`,
+    `Coupled Oscillators · m=1 · ω₊ = √(k/m) = ${m.wp.toFixed(3)} · ω₋ = √((k+2k_c)/m) = ${m.wm.toFixed(3)} · ω_b = |ω₋−ω₊| = ${m.wb.toFixed(3)} rad/s`
+  );
+
+  // TOP FULL-WIDTH PHYSICAL RIG CARD
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1824,
+    308,
+    `Two-Mass Three-Spring Rig  (${m.modeLabel})`,
+    `k = ${co.k.toFixed(1)} · k_c = ${co.kc.toFixed(1)} · γ = ${co.gamma.toFixed(2)} · t = ${co.simTime.toFixed(2)} s`,
+    theme.cyan
+  );
+
+  const wallL = 160;
+  const wallR = 1760;
+  const railY = 272;
+  const eq1 = 680;
+  const eq2 = 1240;
+  const pxScale = 128;
+  const halfBlock = 48;
+  const m1x = eq1 + co.x1 * pxScale;
+  const m2x = eq2 + co.x2 * pxScale;
+
+  // Floor track
+  c.save();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(wallL, railY + 46);
+  c.lineTo(wallR, railY + 46);
+  c.stroke();
+  c.restore();
+
+  // Walls
+  drawAnchoredWall(c, wallL, 198, railY + 46, 'left', theme);
+  drawAnchoredWall(c, wallR, 198, railY + 46, 'right', theme);
+
+  // Equilibrium dashed ticks
+  c.save();
+  c.setLineDash([5, 5]);
+  c.strokeStyle = theme.muted;
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(eq1, 192);
+  c.lineTo(eq1, railY + 62);
+  c.moveTo(eq2, 192);
+  c.lineTo(eq2, railY + 62);
+  c.stroke();
+  c.restore();
+
+  // 3 Helical Springs
+  drawCoilSpring(c, wallL, m1x - halfBlock, railY, 12, 22, theme.cyanSoft, 3.2);
+  drawCoilSpring(c, m1x + halfBlock, m2x - halfBlock, railY, 11, 20, theme.amberSoft, 3.6);
+  drawCoilSpring(c, m2x + halfBlock, wallR, railY, 12, 22, theme.rose, 3.2);
+
+  // Spring constant labels
+  c.font = '600 14px "JetBrains Mono", monospace';
+  c.textAlign = 'center';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`k = ${co.k.toFixed(1)}`, (wallL + m1x - halfBlock) * 0.5, railY - 30);
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`k_c = ${co.kc.toFixed(1)}`, (m1x + m2x) * 0.5, railY - 30);
+  c.fillStyle = theme.rose;
+  c.fillText(`k = ${co.k.toFixed(1)}`, (m2x + halfBlock + wallR) * 0.5, railY - 30);
+
+  // Mass Blocks m₁ and m₂
+  const drawMassBlock = (bx, label, xVal, color, eShare) => {
+    c.save();
+    if (isDark && eShare > 0.05) {
+      c.shadowColor = color;
+      c.shadowBlur = 10 + 26 * eShare;
+    }
+    drawRoundRectPath(c, bx - halfBlock, railY - 40, halfBlock * 2, 80, 12);
+    c.fillStyle = isDark ? '#0b1429' : '#ffffff';
+    c.fill();
+    c.strokeStyle = color;
+    c.lineWidth = 3.2;
+    c.stroke();
+    c.restore();
+
+    // Soft energy fill inside block
+    c.save();
+    drawRoundRectPath(c, bx - halfBlock + 4, railY - 36, halfBlock * 2 - 8, 72, 9);
+    c.fillStyle = color;
+    c.globalAlpha = 0.08 + 0.24 * eShare;
+    c.fill();
+    c.restore();
+
+    c.font = '700 22px Inter, sans-serif';
+    c.fillStyle = theme.text;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(label, bx, railY - 8);
+    c.font = '600 13px "JetBrains Mono", monospace';
+    c.fillStyle = color;
+    c.fillText(`${xVal >= 0 ? '+' : ''}${xVal.toFixed(2)}`, bx, railY + 18);
+  };
+
+  const eDenom = Math.max(1e-6, m.E1 + m.E2);
+  drawMassBlock(m1x, 'm₁', co.x1, theme.cyan, m.E1 / eDenom);
+  drawMassBlock(m2x, 'm₂', co.x2, theme.rose, m.E2 / eDenom);
+
+  // Displacement arrows from equilibrium
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.fillStyle = theme.muted;
+  c.fillText(`x₁ = 0`, eq1, railY + 64);
+  c.fillText(`x₂ = 0`, eq2, railY + 64);
+  if (Math.abs(m1x - eq1) > 10) drawCanvasArrow(c, eq1, railY + 56, m1x, railY + 56, theme.cyan, 2.4, 8);
+  if (Math.abs(m2x - eq2) > 10) drawCanvasArrow(c, eq2, railY + 56, m2x, railY + 56, theme.rose, 2.4, 8);
+
+  // Live 3-segment energy bar (E₁ | E_c | E₂)
+  const barX = 160;
+  const barY = 368;
+  const barW = 1600;
+  const barH = 18;
+  const et = Math.max(1e-6, m.Etot);
+  const w1 = (m.E1 / et) * barW;
+  const wc = (m.Ec / et) * barW;
+  const w2 = Math.max(0, barW - w1 - wc);
+
+  drawRoundRectPath(c, barX, barY, barW, barH, 6);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.save();
+  drawRoundRectPath(c, barX, barY, barW, barH, 6);
+  c.clip();
+  c.fillStyle = theme.cyan;
+  c.fillRect(barX, barY, w1, barH);
+  c.fillStyle = theme.amberSoft;
+  c.fillRect(barX + w1, barY, wc, barH);
+  c.fillStyle = theme.rose;
+  c.fillRect(barX + w1 + wc, barY, w2, barH);
+  c.restore();
+  drawRoundRectPath(c, barX, barY, barW, barH, 6);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.2;
+  c.stroke();
+
+  c.font = '600 12.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'bottom';
+  c.textAlign = 'left';
+  c.fillStyle = theme.cyan;
+  c.fillText(`E₁ ${(100 * m.E1 / et).toFixed(0)}%`, barX, barY - 4);
+  c.textAlign = 'center';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`Coupling E_c ${(100 * m.Ec / et).toFixed(0)}%  ·  Total E = ${m.Etot.toFixed(2)} J`, barX + barW * 0.5, barY - 4);
+  c.textAlign = 'right';
+  c.fillStyle = theme.rose;
+  c.fillText(`E₂ ${(100 * m.E2 / et).toFixed(0)}%`, barX + barW, barY - 4);
+
+  // BOTTOM LEFT CARD: Physical Displacements x₁(t), x₂(t) & Beat Envelope
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    432,
+    900,
+    574,
+    'Physical Displacements  x₁(t), x₂(t)  & Beat Envelope',
+    `T_b = ${Number.isFinite(m.Tb) ? `${m.Tb.toFixed(2)} s` : '∞'}`,
+    theme.rose
+  );
+
+  const pRect1 = { x: 112, y: 522, w: 804, h: 356 };
+  const tWin = 18.0;
+  const tMax = Math.max(tWin, co.simTime);
+  const tMin = tMax - tWin;
+  const xTicks = [
+    Math.round(tMin),
+    Math.round(tMin + 4.5),
+    Math.round(tMin + 9),
+    Math.round(tMin + 13.5),
+    Math.round(tMax)
+  ];
+  drawAxesBox(c, theme, pRect1, tMin, tMax, -1.25, 1.25, xTicks, [-1, -0.5, 0, 0.5, 1], 't (s)', 'x');
+
+  const toP1 = (tv, yv) => [
+    pRect1.x + ((tv - tMin) / tWin) * pRect1.w,
+    pRect1.y + pRect1.h - ((yv + 1.25) / 2.5) * pRect1.h
+  ];
+
+  // Analytical beat envelope dashed curve when near single-mass beat preset
+  if (Math.abs(co.alpha) <= 0.25 && m.wb > 1e-4) {
+    const envTop = [];
+    const envBot = [];
+    for (let i = 0; i <= 140; i += 1) {
+      const tv = tMin + (tWin * i) / 140;
+      if (tv < 0) continue;
+      const decay = Math.exp(-0.5 * co.gamma * tv);
+      const env = Math.abs(Math.cos(0.5 * m.wb * tv)) * decay;
+      envTop.push(toP1(tv, env));
+      envBot.push(toP1(tv, -env));
+    }
+    drawGlowPath(c, envTop, theme.amberSoft, 1.8, isDark, true);
+    drawGlowPath(c, envBot, theme.amberSoft, 1.8, isDark, true);
+  }
+
+  const ptsX1 = co.history.filter((h) => h.t >= tMin).map((h) => toP1(h.t, h.x1));
+  const ptsX2 = co.history.filter((h) => h.t >= tMin).map((h) => toP1(h.t, h.x2));
+  drawGlowPath(c, ptsX1, theme.cyan, 2.8, isDark, false);
+  drawGlowPath(c, ptsX2, theme.rose, 2.8, isDark, false);
+
+  if (ptsX1.length > 0) drawGlowDot(c, ptsX1[ptsX1.length - 1][0], ptsX1[ptsX1.length - 1][1], 5.0, theme.cyan, isDark);
+  if (ptsX2.length > 0) drawGlowDot(c, ptsX2[ptsX2.length - 1][0], ptsX2[ptsX2.length - 1][1], 5.0, theme.rose, isDark);
+
+  // Compact bottom readout strip (left card)
+  const coLeftBoxes = [
+    ['ω₊ = √(k/m)', `${m.wp.toFixed(3)} rad/s`, theme.emerald],
+    ['ω₋ = √((k+2k_c)/m)', `${m.wm.toFixed(3)} rad/s`, theme.amberSoft],
+    ['Beat ω_b', `${m.wb.toFixed(3)} rad/s`, theme.cyanSoft],
+    ['Transfer E₂ %', `${m.transferPct.toFixed(1)}%`, theme.rose]
+  ];
+  coLeftBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 74 + idx * 214;
+    const by = 928;
+    drawRoundRectPath(c, bx, by, 202, 54, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 17);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 37);
+  });
+
+  // BOTTOM RIGHT CARD: Normal Modes q₊(t), q₋(t) & Energy Split
+  drawCardPanel(
+    c,
+    theme,
+    972,
+    432,
+    900,
+    574,
+    'Normal Modes  q₊ = (x₁+x₂)/√2,  q₋ = (x₁−x₂)/√2',
+    `α = ${co.alpha >= 0 ? '+' : ''}${co.alpha.toFixed(2)}`,
+    theme.emerald
+  );
+
+  const pRect2 = { x: 1036, y: 522, w: 804, h: 300 };
+  drawAxesBox(c, theme, pRect2, tMin, tMax, -1.25, 1.25, xTicks, [-1, -0.5, 0, 0.5, 1], 't (s)', 'q');
+
+  const toP2 = (tv, yv) => [
+    pRect2.x + ((tv - tMin) / tWin) * pRect2.w,
+    pRect2.y + pRect2.h - ((yv + 1.25) / 2.5) * pRect2.h
+  ];
+
+  const ptsQp = co.history.filter((h) => h.t >= tMin).map((h) => toP2(h.t, h.qp));
+  const ptsQm = co.history.filter((h) => h.t >= tMin).map((h) => toP2(h.t, h.qm));
+  drawGlowPath(c, ptsQp, theme.emerald, 2.8, isDark, false);
+  drawGlowPath(c, ptsQm, theme.amberSoft, 2.8, isDark, false);
+
+  if (ptsQp.length > 0) drawGlowDot(c, ptsQp[ptsQp.length - 1][0], ptsQp[ptsQp.length - 1][1], 5.0, theme.emerald, isDark);
+  if (ptsQm.length > 0) drawGlowDot(c, ptsQm[ptsQm.length - 1][0], ptsQm[ptsQm.length - 1][1], 5.0, theme.amberSoft, isDark);
+
+  // Legend top-right inside plot
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.textAlign = 'right';
+  c.textBaseline = 'top';
+  c.fillStyle = theme.emerald;
+  c.fillText('— q₊ (Symmetric)', pRect2.x + pRect2.w - 180, pRect2.y + 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('— q₋ (Anti-Phase)', pRect2.x + pRect2.w - 10, pRect2.y + 8);
+
+  // Normal Mode Energy Split Bars (E₊ vs E₋)
+  const modeSum = Math.max(1e-6, m.Ep + m.Em);
+  const fPlus = m.Ep / modeSum;
+  const fMinus = m.Em / modeSum;
+  const mbX = 1036;
+  const mbW = 804;
+
+  const drawModeBar = (yTop, label, frac, energyVal, omegaVal, color) => {
+    c.font = '600 13.5px Inter, sans-serif';
+    c.fillStyle = theme.text;
+    c.textAlign = 'left';
+    c.textBaseline = 'bottom';
+    c.fillText(label, mbX, yTop - 4);
+    c.font = '600 13px "JetBrains Mono", monospace';
+    c.textAlign = 'right';
+    c.fillStyle = color;
+    c.fillText(`ω = ${omegaVal.toFixed(3)} rad/s · E = ${energyVal.toFixed(2)} J (${(frac * 100).toFixed(0)}%)`, mbX + mbW, yTop - 4);
+
+    drawRoundRectPath(c, mbX, yTop, mbW, 20, 6);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.save();
+    drawRoundRectPath(c, mbX, yTop, mbW, 20, 6);
+    c.clip();
+    c.fillStyle = color;
+    c.fillRect(mbX, yTop, mbW * frac, 20);
+    c.restore();
+    drawRoundRectPath(c, mbX, yTop, mbW, 20, 6);
+    c.strokeStyle = theme.border;
+    c.lineWidth = 1.2;
+    c.stroke();
+  };
+
+  drawModeBar(896, 'In-Phase Mode  q₊(t)', fPlus, m.Ep, m.wp, theme.emerald);
+  drawModeBar(954, 'Anti-Phase Mode  q₋(t)', fMinus, m.Em, m.wm, theme.amberSoft);
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -6627,6 +7900,35 @@ function renderControlsAndTelemetry() {
     addRange('ctrl-wi-v', 'Which-Path Visibility V', 0.0, 1.0, 0.02, state.wave_interference.visibility, (v) => v.toFixed(2), (v) => {
       state.wave_interference.visibility = v;
     });
+  } else if (state.activeModel === 'black_hole_lensing') {
+    addRange('ctrl-bh-rs', 'Schwarzschild Radius r_s', 0.6, 2.0, 0.05, state.black_hole_lensing.rs, (v) => v.toFixed(2), (v) => {
+      state.black_hole_lensing.rs = v;
+      state.black_hole_lensing.cacheKey = '';
+    });
+    addRange('ctrl-bh-ys', 'Source Offset y_s', -2.0, 2.0, 0.05, state.black_hole_lensing.ys, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`, (v) => {
+      state.black_hole_lensing.ys = v;
+      state.black_hole_lensing.cacheKey = '';
+    });
+    addRange('ctrl-bh-glow', 'Photon-Ring Glow', 0.2, 1.0, 0.02, state.black_hole_lensing.glow, (v) => v.toFixed(2), (v) => {
+      state.black_hole_lensing.glow = v;
+    });
+    addRange('ctrl-bh-tilt', 'Accretion Tilt θ', 0, 60, 1, state.black_hole_lensing.tiltDeg, (v) => `${Math.round(v)}°`, (v) => {
+      state.black_hole_lensing.tiltDeg = Math.round(v);
+    });
+  } else if (state.activeModel === 'coupled_oscillators') {
+    addRange('ctrl-co-k', 'Spring Constant k (N/m)', 1.0, 12.0, 0.2, state.coupled_oscillators.k, (v) => v.toFixed(1), (v) => {
+      state.coupled_oscillators.k = v;
+    });
+    addRange('ctrl-co-kc', 'Coupling Stiffness k_c', 0.1, 6.0, 0.1, state.coupled_oscillators.kc, (v) => v.toFixed(1), (v) => {
+      state.coupled_oscillators.kc = v;
+    });
+    addRange('ctrl-co-gamma', 'Damping γ (s⁻¹)', 0.00, 0.20, 0.01, state.coupled_oscillators.gamma, (v) => v.toFixed(2), (v) => {
+      state.coupled_oscillators.gamma = v;
+    });
+    addRange('ctrl-co-alpha', 'Initial Mode Mix α (−1..+1)', -1.0, 1.0, 0.05, state.coupled_oscillators.alpha, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`, (v) => {
+      state.coupled_oscillators.alpha = v;
+      resetCoupledOscillators();
+    });
   }
 
   updateTelemetryOnly();
@@ -6757,6 +8059,24 @@ function updateTelemetryOnly() {
       ['Visibility V', `${m.V.toFixed(2)} · ${m.regime}`],
       ['Optics (λ, d, L)', `${m.lambdaNm} nm · ${m.dUm} μm · ${m.LCm} cm`]
     ];
+  } else if (state.activeModel === 'black_hole_lensing') {
+    const c = getBlackHoleCache();
+    const exactDeg = (c.exactDeflRad * 180) / Math.PI;
+    const weakDeg = (c.weakDeflRad * 180) / Math.PI;
+    items = [
+      ['Photon Sphere r_ph', `${c.rPh.toFixed(3)} (= 1.5 r_s)`],
+      ['Critical Impact b_c', `${c.bCrit.toFixed(3)} (= 3√3 r_s/2)`],
+      ['RK4 Deflection Δφ', `${exactDeg.toFixed(2)}° (b=${c.bProbeAbs.toFixed(2)})`],
+      ['Weak-Field 2r_s/b', `${weakDeg.toFixed(2)}° (${c.weakDeflRad.toFixed(3)} rad)`]
+    ];
+  } else if (state.activeModel === 'coupled_oscillators') {
+    const m = computeCoupledMetrics();
+    items = [
+      ['In-Phase ω₊ = √(k/m)', `${m.wp.toFixed(3)} rad/s`],
+      ['Anti-Phase ω₋', `${m.wm.toFixed(3)} rad/s`],
+      ['Beat Freq ω_b = |ω₋−ω₊|', `${m.wb.toFixed(3)} rad/s`],
+      ['Energy Transfer E₂ %', `${m.transferPct.toFixed(1)}% · ${m.modeLabel}`]
+    ];
   }
 
   list.innerHTML = '';
@@ -6847,6 +8167,11 @@ function tick(ts) {
       updateTelemetryOnly();
     } else if (state.activeModel === 'wave_interference') {
       state.wave_interference.phase = (state.wave_interference.phase + dt * 5.2) % (Math.PI * 2);
+    } else if (state.activeModel === 'black_hole_lensing') {
+      state.black_hole_lensing.phase += dt * 1.15;
+    } else if (state.activeModel === 'coupled_oscillators') {
+      stepCoupledOscillators(dt);
+      updateTelemetryOnly();
     }
   }
 
@@ -6865,6 +8190,8 @@ function tick(ts) {
   else if (state.activeModel === 'fourier_epicycles') renderFourierEpicycles(ctx, theme);
   else if (state.activeModel === 'lorenz_attractor') renderLorenzAttractor(ctx, theme);
   else if (state.activeModel === 'wave_interference') renderWaveInterference(ctx, theme);
+  else if (state.activeModel === 'black_hole_lensing') renderBlackHoleLensing(ctx, theme);
+  else if (state.activeModel === 'coupled_oscillators') renderCoupledOscillators(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -7612,6 +8939,26 @@ function handleModelAction() {
     if (vSlider) vSlider.value = String(state.wave_interference.visibility);
     if (vVal) vVal.textContent = state.wave_interference.visibility.toFixed(2);
     updateTelemetryOnly();
+  } else if (state.activeModel === 'black_hole_lensing') {
+    state.black_hole_lensing.ys = Math.abs(state.black_hole_lensing.ys) < 0.08 ? 0.35 : 0.0;
+    state.black_hole_lensing.cacheKey = '';
+    const ysSlider = document.getElementById('ctrl-bh-ys');
+    const ysVal = document.getElementById('ctrl-bh-ys-val');
+    if (ysSlider) ysSlider.value = String(state.black_hole_lensing.ys);
+    if (ysVal) ysVal.textContent = `${state.black_hole_lensing.ys >= 0 ? '+' : ''}${state.black_hole_lensing.ys.toFixed(2)}`;
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'coupled_oscillators') {
+    const a = state.coupled_oscillators.alpha;
+    const nextAlpha = (Math.abs(a) < 0.2) ? 1.0 : (a > 0.5 ? -1.0 : 0.0);
+    state.coupled_oscillators.alpha = nextAlpha;
+    resetCoupledOscillators();
+    const aSlider = document.getElementById('ctrl-co-alpha');
+    const aVal = document.getElementById('ctrl-co-alpha-val');
+    if (aSlider) aSlider.value = String(nextAlpha);
+    if (aVal) aVal.textContent = `${nextAlpha >= 0 ? '+' : ''}${nextAlpha.toFixed(2)}`;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
   }
 }
 
@@ -7696,6 +9043,19 @@ function resetCurrentModel() {
     state.wave_interference.LCm = 100;
     state.wave_interference.visibility = 1.0;
     state.wave_interference.phase = 0.0;
+  } else if (state.activeModel === 'black_hole_lensing') {
+    state.black_hole_lensing.rs = 1.0;
+    state.black_hole_lensing.ys = 0.35;
+    state.black_hole_lensing.glow = 0.80;
+    state.black_hole_lensing.tiltDeg = 22;
+    state.black_hole_lensing.phase = 0.0;
+    state.black_hole_lensing.cacheKey = '';
+  } else if (state.activeModel === 'coupled_oscillators') {
+    state.coupled_oscillators.k = 4.0;
+    state.coupled_oscillators.kc = 0.6;
+    state.coupled_oscillators.gamma = 0.00;
+    state.coupled_oscillators.alpha = 0.0;
+    resetCoupledOscillators();
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -7705,6 +9065,7 @@ function initLab() {
   initJoukParticles(state.joukowsky.particleCount);
   resetDoublePendulumRun();
   resetLorenzRun();
+  resetCoupledOscillators();
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -7767,7 +9128,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {
