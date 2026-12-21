@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v3.5 (12-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v4.0 (14-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -198,6 +198,20 @@ const MODEL_META = {
     desc: 'Interactive N-harmonic rotating complex phasor chain (N = 1..32) tracing closed parametric and polygonal contours with live |c_k| amplitude spectrum and exact Parseval RMS reconstruction error.',
     actionLabel: 'Clear & Redraw Trace',
     offerKey: 'pack01'
+  },
+  lorenz_attractor: {
+    title: 'Lorenz Strange Attractor Chaos (Twin RK4)',
+    tag: '13 · LORENZ CHAOS & TWIN RK4',
+    desc: 'Twin-trajectory RK4 integration of dx/dt = σ(y−x), dy/dt = x(ρ−z)−y, dz/dt = xy−βz launched Δx₀ apart, showing 3D rotating attractor wings, live log₁₀‖Δr(t)‖ butterfly divergence, and Lyapunov exponent λ.',
+    actionLabel: 'Restart Twin Drop (Δx₀)',
+    offerKey: 'pack01'
+  },
+  wave_interference: {
+    title: '2D Double-Slit Optical & Quantum Wave Interference',
+    tag: '14 · COHERENT OPTICS & DECOHERENCE',
+    desc: 'Real-time 2D coherent wave field emerging from twin slits with spectral wavelength λ (400–700 nm), slit separation d (μm), screen distance L (cm), and which-path visibility V modulating I(y) = I₀·sinc²(πay/λL)·[1 + V·cos(2πdy/λL)]/2.',
+    actionLabel: 'Toggle V = 1.0 ↔ V = 0.0',
+    offerKey: 'pack01'
   }
 };
 
@@ -316,6 +330,32 @@ const state = {
     trace: [],
     cacheKey: '',
     cache: null
+  },
+  lorenz_attractor: {
+    sigma: 10.0,
+    rho: 28.0,
+    beta: 2.667,
+    yawDeg: 32,
+    logDx0: -4.0,
+    simTime: 0.0,
+    tMax: 45.0,
+    a: { x: 1.0, y: 1.0, z: 20.0 },
+    b: { x: 1.0001, y: 1.0, z: 20.0 },
+    trailA: [],
+    trailB: [],
+    history: [],
+    lastHistT: -1.0,
+    lastTrailT: -1.0
+  },
+  wave_interference: {
+    lambdaNm: 532,
+    dUm: 100,
+    LCm: 100,
+    visibility: 1.0,
+    phase: 0.0,
+    fieldCanvas: null,
+    fieldCtx: null,
+    fieldImg: null
   }
 };
 
@@ -5335,6 +5375,972 @@ function renderFourierEpicycles(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 13: Lorenz Strange Attractor Chaos (Twin RK4)
+// ---------------------------------------------------------------------------
+function lorenzDerivs(s, sigma, rho, beta) {
+  return {
+    dx: sigma * (s.y - s.x),
+    dy: s.x * (rho - s.z) - s.y,
+    dz: s.x * s.y - beta * s.z
+  };
+}
+
+function lorenzRk4Step(s, h, sigma, rho, beta) {
+  const k1 = lorenzDerivs(s, sigma, rho, beta);
+  const k2 = lorenzDerivs(
+    { x: s.x + 0.5 * h * k1.dx, y: s.y + 0.5 * h * k1.dy, z: s.z + 0.5 * h * k1.dz },
+    sigma, rho, beta
+  );
+  const k3 = lorenzDerivs(
+    { x: s.x + 0.5 * h * k2.dx, y: s.y + 0.5 * h * k2.dy, z: s.z + 0.5 * h * k2.dz },
+    sigma, rho, beta
+  );
+  const k4 = lorenzDerivs(
+    { x: s.x + h * k3.dx, y: s.y + h * k3.dy, z: s.z + h * k3.dz },
+    sigma, rho, beta
+  );
+  const nx = s.x + (h / 6) * (k1.dx + 2 * k2.dx + 2 * k3.dx + k4.dx);
+  const ny = s.y + (h / 6) * (k1.dy + 2 * k2.dy + 2 * k3.dy + k4.dy);
+  const nz = s.z + (h / 6) * (k1.dz + 2 * k2.dz + 2 * k3.dz + k4.dz);
+  if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz)) {
+    return { x: s.x, y: s.y, z: s.z };
+  }
+  return { x: nx, y: ny, z: nz };
+}
+
+function resetLorenzRun() {
+  const lor = state.lorenz_attractor;
+  const dx0 = Math.pow(10, lor.logDx0);
+  lor.simTime = 0.0;
+  lor.lastHistT = 0.0;
+  lor.lastTrailT = 0.0;
+  lor.a = { x: 1.0, y: 1.0, z: 20.0 };
+  lor.b = { x: 1.0 + dx0, y: 1.0, z: 20.0 };
+  lor.trailA = [[lor.a.x, lor.a.y, lor.a.z]];
+  lor.trailB = [[lor.b.x, lor.b.y, lor.b.z]];
+  const dr0 = Math.hypot(lor.a.x - lor.b.x, lor.a.y - lor.b.y, lor.a.z - lor.b.z);
+  lor.history = [{ t: 0.0, dr: dr0, logDr: Math.log10(Math.max(1e-10, dr0)) }];
+}
+
+function stepLorenzAttractor(dt) {
+  const lor = state.lorenz_attractor;
+  const simDt = Math.min(0.05, Math.max(0.0, dt)) * 1.15;
+  const hTarget = 0.005;
+  const nSteps = Math.max(1, Math.ceil(simDt / hTarget));
+  const h = simDt / nSteps;
+
+  for (let i = 0; i < nSteps; i += 1) {
+    lor.a = lorenzRk4Step(lor.a, h, lor.sigma, lor.rho, lor.beta);
+    lor.b = lorenzRk4Step(lor.b, h, lor.sigma, lor.rho, lor.beta);
+    lor.simTime += h;
+  }
+
+  if (lor.simTime - lor.lastTrailT >= 0.015) {
+    lor.lastTrailT = lor.simTime;
+    lor.trailA.push([lor.a.x, lor.a.y, lor.a.z]);
+    lor.trailB.push([lor.b.x, lor.b.y, lor.b.z]);
+    if (lor.trailA.length > 1400) lor.trailA.shift();
+    if (lor.trailB.length > 1400) lor.trailB.shift();
+  }
+
+  if (lor.simTime - lor.lastHistT >= 0.05) {
+    lor.lastHistT = lor.simTime;
+    const dr = Math.hypot(lor.a.x - lor.b.x, lor.a.y - lor.b.y, lor.a.z - lor.b.z);
+    lor.history.push({ t: lor.simTime, dr, logDr: Math.log10(Math.max(1e-10, dr)) });
+    if (lor.history.length > 900) lor.history.shift();
+  }
+
+  if (lor.simTime >= lor.tMax) {
+    resetLorenzRun();
+  }
+}
+
+function computeLorenzMetrics() {
+  const lor = state.lorenz_attractor;
+  if (!lor.history.length) resetLorenzRun();
+  const latest = lor.history[lor.history.length - 1];
+  const dx0 = Math.pow(10, lor.logDx0);
+  const logDx0 = Math.log10(dx0);
+
+  // Linear regression on ln||dr(t)|| up to the first saturation crossing
+  const lowCut = Math.max(-7.5, logDx0 + 0.15);
+  const highCut = 0.75;
+  const pts = [];
+  for (const p of lor.history) {
+    if (p.logDr > highCut) break;
+    if (p.logDr >= lowCut) pts.push(p);
+  }
+  let lambda = null;
+  let intercept = Math.log(dx0);
+  let tStart = 0;
+  let tEnd = 0;
+  if (pts.length >= 10) {
+    let sumT = 0;
+    let sumY = 0;
+    let sumTT = 0;
+    let sumTY = 0;
+    for (const p of pts) {
+      const y = Math.log(Math.max(1e-10, p.dr));
+      sumT += p.t;
+      sumY += y;
+      sumTT += p.t * p.t;
+      sumTY += p.t * y;
+    }
+    const n = pts.length;
+    const denom = n * sumTT - sumT * sumT;
+    if (Math.abs(denom) > 1e-9) {
+      lambda = (n * sumTY - sumT * sumY) / denom;
+      intercept = (sumY - lambda * sumT) / n;
+      tStart = pts[0].t;
+      tEnd = pts[pts.length - 1].t;
+    }
+  }
+
+  const regime = latest.dr > 8.0
+    ? 'Decorrelated'
+    : (latest.dr > Math.max(0.05, dx0 * 25) ? 'Butterfly Split' : 'Shadowing');
+
+  return {
+    dx0,
+    logDx0,
+    dr: latest.dr,
+    logDr: latest.logDr,
+    lambda,
+    intercept,
+    tStart,
+    tEnd,
+    regime
+  };
+}
+
+function renderLorenzAttractor(c, theme) {
+  const lor = state.lorenz_attractor;
+  const m = computeLorenzMetrics();
+  const isDark = theme.isDark;
+  const colA = isDark ? theme.cyan : '#0f766e';
+  const colB = isDark ? theme.amber : '#b91c1c';
+  const rgbA = isDark ? '56, 189, 248' : '15, 118, 110';
+  const rgbB = isDark ? '245, 158, 11' : '185, 28, 28';
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.lorenz_attractor.tag,
+    `RK4  ‖Δr‖ = ${m.dr < 0.01 ? m.dr.toExponential(1) : m.dr.toFixed(2)}  ·  ${m.regime}`,
+    `Lorenz Twin RK4 (h≤5ms) · σ=${lor.sigma.toFixed(1)} · ρ=${lor.rho.toFixed(1)} · β=${lor.beta.toFixed(3)} · Δx₀=10^(${lor.logDx0.toFixed(1)})`
+  );
+
+  // LEFT MAIN CARD: 3D Rotating Lorenz Attractor Projection
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    '3D Lorenz Strange Attractor  (Twin RK4)',
+    `yaw φ = ${lor.yawDeg.toFixed(0)}°  ·  t = ${lor.simTime.toFixed(2)} s`,
+    colA
+  );
+
+  const arena = { x: 86, y: 188, w: 904, h: 690 };
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  const cx = arena.x + arena.w * 0.5;
+  const cy = arena.y + arena.h * 0.54;
+  const zCenter = Math.max(12, lor.rho - 1.0);
+  const yaw = (lor.yawDeg * Math.PI) / 180;
+  const pitch = (22 * Math.PI) / 180;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
+  const spanScale = 28 / Math.max(22, lor.rho * 0.96);
+  const projScale = 14.4 * spanScale;
+  const camDist = 92;
+
+  const project3D = (x, y, z) => {
+    const dz = z - zCenter;
+    const rx = x * cosY - y * sinY;
+    const ry = x * sinY + y * cosY;
+    const py = dz * cosP - ry * sinP;
+    const depth = ry * cosP + dz * sinP + camDist;
+    const persp = camDist / Math.max(20, depth);
+    return [cx + rx * projScale * persp, cy - py * projScale * persp, persp];
+  };
+
+  c.save();
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 10);
+  c.clip();
+
+  // Subtle 3D axes centered at (0, 0, zCenter)
+  const axisLen = 22;
+  const origin = project3D(0, 0, zCenter);
+  const axesDefs = [
+    { tip: project3D(axisLen, 0, zCenter), lbl: 'X' },
+    { tip: project3D(0, axisLen, zCenter), lbl: 'Y' },
+    { tip: project3D(0, 0, zCenter + axisLen), lbl: 'Z' }
+  ];
+  c.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.28)' : 'rgba(71, 85, 105, 0.32)';
+  c.lineWidth = 1.4;
+  c.setLineDash([4, 5]);
+  for (const ax of axesDefs) {
+    c.beginPath();
+    c.moveTo(origin[0], origin[1]);
+    c.lineTo(ax.tip[0], ax.tip[1]);
+    c.stroke();
+  }
+  c.setLineDash([]);
+  c.font = '700 14px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const ax of axesDefs) {
+    const vx = ax.tip[0] - origin[0];
+    const vy = ax.tip[1] - origin[1];
+    const vl = Math.hypot(vx, vy) || 1;
+    c.fillText(ax.lbl, ax.tip[0] + (vx / vl) * 14, ax.tip[1] + (vy / vl) * 14);
+  }
+
+  // Fixed points C+ and C- when rho > 1
+  if (lor.rho > 1.0) {
+    const cxy = Math.sqrt(lor.beta * (lor.rho - 1.0));
+    const cz = lor.rho - 1.0;
+    for (const [fx, fy, fz, flbl] of [[cxy, cxy, cz, 'C⁺'], [-cxy, -cxy, cz, 'C⁻']]) {
+      const p = project3D(fx, fy, fz);
+      c.strokeStyle = theme.emerald;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(p[0], p[1], 7, 0, Math.PI * 2);
+      c.stroke();
+      c.font = '600 13px "JetBrains Mono", monospace';
+      c.fillStyle = theme.emerald;
+      c.textAlign = 'left';
+      c.fillText(flbl, p[0] + 10, p[1] - 8);
+    }
+  }
+
+  // Draw fading 3D trajectory ribbon
+  const drawLorenzTrail = (trail, rgb) => {
+    const n = trail.length;
+    if (n < 2) return;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    const segSize = 18;
+    for (let i = 1; i < n; i += segSize) {
+      const end = Math.min(n - 1, i + segSize);
+      const frac = end / n;
+      const alpha = (0.12 + 0.85 * Math.pow(frac, 1.35)) * (isDark ? 0.92 : 0.82);
+      c.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      c.lineWidth = 1.2 + frac * 2.2;
+      c.beginPath();
+      const p0 = project3D(trail[i - 1][0], trail[i - 1][1], trail[i - 1][2]);
+      c.moveTo(p0[0], p0[1]);
+      for (let j = i; j <= end; j += 1) {
+        const pj = project3D(trail[j][0], trail[j][1], trail[j][2]);
+        c.lineTo(pj[0], pj[1]);
+      }
+      c.stroke();
+    }
+  };
+
+  drawLorenzTrail(lor.trailB, rgbB);
+  drawLorenzTrail(lor.trailA, rgbA);
+
+  const headA = project3D(lor.a.x, lor.a.y, lor.a.z);
+  const headB = project3D(lor.b.x, lor.b.y, lor.b.z);
+
+  // Connecting chord showing instantaneous separation Δr(t)
+  if (m.dr > 0.25) {
+    c.strokeStyle = isDark ? 'rgba(248, 250, 252, 0.45)' : 'rgba(15, 23, 42, 0.35)';
+    c.setLineDash([5, 5]);
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(headA[0], headA[1]);
+    c.lineTo(headB[0], headB[1]);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  drawGlowDot(c, headB[0], headB[1], 7.5, colB, isDark);
+  drawGlowDot(c, headA[0], headA[1], 8.5, colA, isDark);
+
+  // Live divergence badge inside arena
+  const drStr = m.dr < 0.01 ? m.dr.toExponential(2) : m.dr.toFixed(3);
+  const badgeStr = `‖Δr(t)‖ = ${drStr}  ·  log₁₀‖Δr‖ = ${m.logDr.toFixed(2)}`;
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const bw = c.measureText(badgeStr).width + 30;
+  drawRoundRectPath(c, arena.x + 18, arena.y + 18, bw, 36, 8);
+  c.fillStyle = isDark ? 'rgba(8, 14, 31, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  c.fill();
+  c.strokeStyle = m.dr > 8.0 ? colB : colA;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(badgeStr, arena.x + 33, arena.y + 36);
+
+  // Compact live coords pill bottom-left inside arena
+  const coordStr = `A: (${lor.a.x.toFixed(2)}, ${lor.a.y.toFixed(2)}, ${lor.a.z.toFixed(2)})`;
+  c.font = '600 14px "JetBrains Mono", monospace';
+  const cw = c.measureText(coordStr).width + 24;
+  drawRoundRectPath(c, arena.x + 18, arena.y + arena.h - 48, cw, 30, 7);
+  c.fillStyle = isDark ? 'rgba(8, 14, 31, 0.84)' : 'rgba(255, 255, 255, 0.90)';
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.2;
+  c.stroke();
+  c.fillStyle = colA;
+  c.fillText(coordStr, arena.x + 30, arena.y + arena.h - 33);
+  c.restore();
+
+  // Legend below arena
+  c.font = '600 15px Inter, sans-serif';
+  const legItems = [
+    { col: colA, lbl: `Twin A (r₀)` },
+    { col: colB, lbl: `Twin B (r₀ + Δx₀ = 10^${lor.logDx0.toFixed(1)})` },
+    { col: theme.emerald, lbl: 'Fixed Points C±' }
+  ];
+  let lx = arena.x;
+  for (const item of legItems) {
+    c.fillStyle = item.col;
+    c.fillRect(lx, 940, 22, 5);
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(item.lbl, lx + 30, 942);
+    lx += c.measureText(item.lbl).width + 64;
+  }
+
+  // TOP-RIGHT CARD: Butterfly Separation log10||Δr(t)||
+  const xMax = Math.max(15, Math.ceil(lor.simTime / 5) * 5);
+  const xStep = xMax <= 20 ? 5 : 10;
+  const xTicks = [];
+  for (let xt = 0; xt <= xMax; xt += xStep) xTicks.push(xt);
+
+  const yMinDiv = Math.min(-4.5, Math.floor(m.logDx0 - 0.5));
+  const yMaxDiv = 2.0;
+  const yTicksDiv = [];
+  for (let yt = Math.ceil(yMinDiv); yt <= 2; yt += 1) {
+    if (yt % 2 === 0 || (yMaxDiv - yMinDiv) <= 7) yTicksDiv.push(yt);
+  }
+
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Butterfly Separation  log₁₀‖Δr(t)‖',
+    m.lambda !== null ? `λ ≈ ${m.lambda.toFixed(2)} s⁻¹` : 'Collecting slope…',
+    colB
+  );
+
+  const dRect = { x: 1144, y: 188, w: 694, h: 288 };
+  const dMap = drawAxesBox(
+    c,
+    theme,
+    dRect,
+    0,
+    xMax,
+    yMinDiv,
+    yMaxDiv,
+    xTicks,
+    yTicksDiv,
+    'Time t (s)',
+    'log₁₀‖Δr(t)‖'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(dRect.x, dRect.y, dRect.w, dRect.h);
+  c.clip();
+
+  // Reference lines: initial separation and saturation scale
+  c.strokeStyle = theme.muted;
+  c.setLineDash([6, 6]);
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(dRect.x, dMap.toPxY(m.logDx0));
+  c.lineTo(dRect.x + dRect.w, dMap.toPxY(m.logDx0));
+  c.moveTo(dRect.x, dMap.toPxY(1.4));
+  c.lineTo(dRect.x + dRect.w, dMap.toPxY(1.4));
+  c.stroke();
+  c.setLineDash([]);
+
+  const divPts = lor.history.map((p) => [
+    dMap.toPxX(p.t),
+    dMap.toPxY(Math.max(yMinDiv + 0.05, Math.min(yMaxDiv - 0.05, p.logDr)))
+  ]);
+  drawGlowPath(c, divPts, colB, 3.2, isDark);
+  if (divPts.length) {
+    const lastPt = divPts[divPts.length - 1];
+    drawGlowDot(c, lastPt[0], lastPt[1], 6.5, colB, isDark);
+  }
+
+  // Fitted Lyapunov slope in log10 space
+  if (m.lambda !== null && m.tEnd > m.tStart + 0.8) {
+    const y0Fit = (m.intercept + m.lambda * m.tStart) / Math.LN10;
+    const y1Fit = (m.intercept + m.lambda * m.tEnd) / Math.LN10;
+    drawGlowPath(
+      c,
+      [[dMap.toPxX(m.tStart), dMap.toPxY(y0Fit)], [dMap.toPxX(m.tEnd), dMap.toPxY(y1Fit)]],
+      theme.emerald,
+      2.6,
+      false,
+      true
+    );
+  }
+
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.fillText('Attractor diameter ≈ 25', dRect.x + dRect.w - 10, dMap.toPxY(1.4) - 12);
+  c.fillText(`Δx₀ = 10^${lor.logDx0.toFixed(1)}`, dRect.x + dRect.w - 10, dMap.toPxY(m.logDx0) + 14);
+  c.restore();
+
+  // BOTTOM-RIGHT CARD: (x, z) Phase Projection & State Coords
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'Butterfly Wings  (x, z) Phase Slice',
+    `σ=${lor.sigma.toFixed(1)} · ρ=${lor.rho.toFixed(1)} · β=${lor.beta.toFixed(3)}`,
+    theme.emerald
+  );
+
+  const zLim = Math.max(52, Math.ceil((lor.rho * 1.95) / 10) * 10);
+  const xLim = Math.max(24, Math.ceil((lor.rho * 0.92) / 5) * 5);
+  const pRect = { x: 1144, y: 650, w: 694, h: 222 };
+  const pMap = drawAxesBox(
+    c,
+    theme,
+    pRect,
+    -xLim,
+    xLim,
+    0,
+    zLim,
+    [-Math.round(xLim), -Math.round(xLim / 2), 0, Math.round(xLim / 2), Math.round(xLim)],
+    [0, Math.round(zLim / 2), Math.round(zLim)],
+    'State x',
+    'State z'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(pRect.x, pRect.y, pRect.w, pRect.h);
+  c.clip();
+  const tailSliceA = lor.trailA.slice(-520).map((p) => [pMap.toPxX(p[0]), pMap.toPxY(p[2])]);
+  const tailSliceB = lor.trailB.slice(-520).map((p) => [pMap.toPxX(p[0]), pMap.toPxY(p[2])]);
+  drawGlowPath(c, tailSliceB, colB, 2.0, false);
+  drawGlowPath(c, tailSliceA, colA, 2.3, isDark);
+  drawGlowDot(c, pMap.toPxX(lor.b.x), pMap.toPxY(lor.b.z), 5.0, colB, isDark);
+  drawGlowDot(c, pMap.toPxX(lor.a.x), pMap.toPxY(lor.a.z), 5.5, colA, isDark);
+  c.restore();
+
+  // Compact bottom readout strip
+  const boxY = 930;
+  const lorBoxes = [
+    ['Coord x, y (A)', `${lor.a.x.toFixed(1)}, ${lor.a.y.toFixed(1)}`, colA],
+    ['Height z (A)', `${lor.a.z.toFixed(2)}`, theme.cyanSoft],
+    ['Sep ‖Δr(t)‖', drStr, colB],
+    ['Lyapunov λ', m.lambda !== null ? `${m.lambda.toFixed(2)} s⁻¹` : '—', theme.emerald]
+  ];
+  lorBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1090 + idx * 190;
+    drawRoundRectPath(c, bx, boxY, 178, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, boxY + 17);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, boxY + 37);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model 14: 2D Double-Slit Optical & Quantum Wave Interference
+// ---------------------------------------------------------------------------
+function wavelengthToRgb(nm) {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (nm >= 380 && nm < 440) {
+    r = -(nm - 440) / (440 - 380);
+    b = 1.0;
+  } else if (nm >= 440 && nm < 490) {
+    g = (nm - 440) / (490 - 440);
+    b = 1.0;
+  } else if (nm >= 490 && nm < 510) {
+    g = 1.0;
+    b = -(nm - 510) / (510 - 490);
+  } else if (nm >= 510 && nm < 580) {
+    r = (nm - 510) / (580 - 510);
+    g = 1.0;
+  } else if (nm >= 580 && nm < 645) {
+    r = 1.0;
+    g = -(nm - 645) / (645 - 580);
+  } else if (nm >= 645 && nm <= 780) {
+    r = 1.0;
+  }
+  let factor = 1.0;
+  if (nm >= 380 && nm < 420) factor = 0.35 + (0.65 * (nm - 380)) / (420 - 380);
+  else if (nm >= 650 && nm <= 780) factor = 0.35 + (0.65 * (780 - nm)) / (780 - 650);
+  const clampByte = (v) => Math.max(0, Math.min(255, Math.round(255 * Math.pow(Math.max(0, v * factor), 0.8))));
+  return [clampByte(r), clampByte(g), clampByte(b)];
+}
+
+function computeWaveInterferenceMetrics() {
+  const wi = state.wave_interference;
+  const lambdaM = wi.lambdaNm * 1e-9;
+  const dM = wi.dUm * 1e-6;
+  const LM = wi.LCm * 1e-2;
+  const aUm = Math.min(14, wi.dUm * 0.35);
+  const aM = aUm * 1e-6;
+  const dyMm = ((lambdaM * LM) / dM) * 1e3; // exact fringe spacing Δy = λL/d in mm
+  const yDiffMm = ((lambdaM * LM) / aM) * 1e3; // first single-slit diffraction minimum in mm
+  const V = Math.max(0, Math.min(1, wi.visibility));
+  const regime = V >= 0.9 ? 'Pure Wave' : (V <= 0.1 ? 'Which-Path' : 'Partial Decoherence');
+  return {
+    lambdaNm: wi.lambdaNm,
+    dUm: wi.dUm,
+    LCm: wi.LCm,
+    aUm,
+    V,
+    dyMm,
+    yDiffMm,
+    regime
+  };
+}
+
+function evalDoubleSlitIntensity(yMm, metrics) {
+  const yM = yMm * 1e-3;
+  const lambdaM = metrics.lambdaNm * 1e-9;
+  const dM = metrics.dUm * 1e-6;
+  const aM = metrics.aUm * 1e-6;
+  const LM = metrics.LCm * 1e-2;
+  const beta = (Math.PI * aM * yM) / (lambdaM * LM);
+  const sinc = Math.abs(beta) < 1e-6 ? 1.0 : Math.sin(beta) / beta;
+  const env = sinc * sinc;
+  const phi = (Math.PI * dM * yM) / (lambdaM * LM);
+  const interference = 0.5 * (1.0 + metrics.V * Math.cos(2.0 * phi));
+  return {
+    intensity: env * interference,
+    envelope: env
+  };
+}
+
+function renderWaveInterference(c, theme) {
+  const wi = state.wave_interference;
+  const m = computeWaveInterferenceMetrics();
+  const isDark = theme.isDark;
+  const [sr, sg, sb] = wavelengthToRgb(m.lambdaNm);
+  // Darken spectral color slightly in Lecture Paper for strong legibility
+  const pr = isDark ? sr : Math.max(15, Math.round(sr * 0.72));
+  const pg = isDark ? sg : Math.max(15, Math.round(sg * 0.72));
+  const pb = isDark ? sb : Math.max(15, Math.round(sb * 0.72));
+  const specColor = `rgb(${pr}, ${pg}, ${pb})`;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.wave_interference.tag,
+    `Δy = ${m.dyMm.toFixed(2)} mm  ·  V = ${m.V.toFixed(2)}`,
+    `Double-Slit Optics · λ=${m.lambdaNm} nm · d=${m.dUm} μm · L=${m.LCm} cm · Δy = λL/d = ${m.dyMm.toFixed(3)} mm`
+  );
+
+  // LEFT MAIN CARD: 2D Coherent Wave Field
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    '2D Coherent Wave Field  (Double-Slit Optics)',
+    `λ = ${m.lambdaNm} nm · d = ${m.dUm} μm · L = ${m.LCm} cm`,
+    specColor
+  );
+
+  const arena = { x: 86, y: 188, w: 904, h: 690 };
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  // Compute offscreen 2D wave field heatmap at 240x180 for silky 60fps rendering
+  const FW = 240;
+  const FH = 180;
+  if (!wi.fieldCanvas) {
+    wi.fieldCanvas = document.createElement('canvas');
+    wi.fieldCanvas.width = FW;
+    wi.fieldCanvas.height = FH;
+    wi.fieldCtx = wi.fieldCanvas.getContext('2d');
+    wi.fieldImg = wi.fieldCtx.createImageData(FW, FH);
+  }
+  const imgData = wi.fieldImg.data;
+  const barrierX = 0.14;
+  const yScreenMaxMm = 40.0;
+  // Map physical slit separation visually so changes in d are immediately clear
+  const slitSepNorm = Math.max(0.08, Math.min(0.46, 0.08 + ((m.dUm - 20) / 180) * 0.36));
+  const slitY1 = 0.5 - slitSepNorm * 0.5;
+  const slitY2 = 0.5 + slitSepNorm * 0.5;
+  // Visual wavenumber scaled inversely with wavelength so red waves are wider than violet
+  const kVis = (2 * Math.PI * 10.5 * 532) / m.lambdaNm;
+  const bgR = isDark ? 7 : 248;
+  const bgG = isDark ? 13 : 246;
+  const bgB = isDark ? 31 : 239;
+
+  for (let py = 0; py < FH; py += 1) {
+    const ny = py / (FH - 1);
+    const dy1 = ny - slitY1;
+    const dy2 = ny - slitY2;
+    const yMm = (0.5 - ny) * 2.0 * yScreenMaxMm;
+    const yM = yMm * 1e-3;
+    const aM = m.aUm * 1e-6;
+    const beta = (Math.PI * aM * yM) / (m.lambdaNm * 1e-9 * m.LCm * 1e-2);
+    const sinc = Math.abs(beta) < 1e-6 ? 1.0 : Math.sin(beta) / beta;
+    const env = Math.max(0.18, Math.abs(sinc));
+
+    for (let px = 0; px < FW; px += 1) {
+      const nx = px / (FW - 1);
+      const idx = (py * FW + px) * 4;
+
+      let intensity = 0.0;
+      if (nx < barrierX) {
+        // Incoming coherent plane wave
+        const w = Math.cos(kVis * nx - wi.phase);
+        intensity = 0.25 + 0.55 * (0.5 + 0.5 * w);
+      } else {
+        const dx = nx - barrierX;
+        const r1 = Math.hypot(dx, dy1);
+        const r2 = Math.hypot(dx, dy2);
+        const falloff = 1.0 / (0.62 + 1.15 * Math.max(r1, r2));
+
+        // Exact far-field phase matches the detector strip at nx = 1.0
+        const avgR = 0.5 * (r1 + r2);
+        const propFrac = Math.min(1.0, dx / (1.0 - barrierX));
+        const farPhi = (2.0 * Math.PI * yMm) / Math.max(2.0, m.dyMm);
+        const geomPhi = kVis * (r2 - r1);
+        const deltaPhi = (1.0 - propFrac) * geomPhi + propFrac * farPhi;
+        const w1 = Math.cos(kVis * avgR - wi.phase + 0.5 * deltaPhi);
+        const w2 = Math.cos(kVis * avgR - wi.phase - 0.5 * deltaPhi);
+
+        // Coherent superposition vs. incoherent classical sum controlled by V
+        const cohAmp = 0.5 * (w1 + w2);
+        const cohField = 0.5 + 0.5 * cohAmp;
+        const cohEnergy = Math.pow(cohField, 1.35);
+        const incField = 0.5 * (0.5 + 0.5 * w1) + 0.5 * (0.5 + 0.5 * w2);
+        const waveVal = m.V * cohEnergy + (1.0 - m.V) * incField;
+
+        // Add subtle stationary interference fringe envelope glow across propagation zone
+        const fringeEnv = 0.5 * (1.0 + m.V * Math.cos(deltaPhi));
+        intensity = Math.min(1.0, (0.62 * waveVal + 0.38 * fringeEnv) * falloff * 1.55 * env);
+      }
+
+      const mix = Math.max(0, Math.min(1, intensity));
+      if (isDark) {
+        imgData[idx] = Math.round(bgR + (sr - bgR) * mix * 0.96);
+        imgData[idx + 1] = Math.round(bgG + (sg - bgG) * mix * 0.96);
+        imgData[idx + 2] = Math.round(bgB + (sb - bgB) * mix * 0.96);
+      } else {
+        // High-contrast ink wash on Lecture Paper
+        const ink = Math.pow(mix, 1.25) * 0.86;
+        imgData[idx] = Math.round(bgR + (pr - bgR) * ink);
+        imgData[idx + 1] = Math.round(bgG + (pg - bgG) * ink);
+        imgData[idx + 2] = Math.round(bgB + (pb - bgB) * ink);
+      }
+      imgData[idx + 3] = 255;
+    }
+  }
+  wi.fieldCtx.putImageData(wi.fieldImg, 0, 0);
+
+  c.save();
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 10);
+  c.clip();
+
+  const fieldW = arena.w - 34;
+  c.imageSmoothingEnabled = true;
+  c.drawImage(wi.fieldCanvas, arena.x, arena.y, fieldW, arena.h);
+
+  // Solid double-slit barrier wall with glowing slit apertures
+  const bxPx = arena.x + fieldW * barrierX;
+  const slitPx1 = arena.y + slitY1 * arena.h;
+  const slitPx2 = arena.y + slitY2 * arena.h;
+  const slitGapH = Math.max(10, (m.aUm / 14) * 18);
+  const wallW = 14;
+  c.fillStyle = isDark ? '#0f172a' : '#1e293b';
+  c.fillRect(bxPx - wallW / 2, arena.y, wallW, Math.max(0, slitPx1 - slitGapH / 2 - arena.y));
+  c.fillRect(bxPx - wallW / 2, slitPx1 + slitGapH / 2, wallW, Math.max(0, slitPx2 - slitGapH / 2 - (slitPx1 + slitGapH / 2)));
+  c.fillRect(bxPx - wallW / 2, slitPx2 + slitGapH / 2, wallW, Math.max(0, arena.y + arena.h - (slitPx2 + slitGapH / 2)));
+
+  c.strokeStyle = specColor;
+  c.lineWidth = 2;
+  c.strokeRect(bxPx - wallW / 2, slitPx1 - slitGapH / 2, wallW, slitGapH);
+  c.strokeRect(bxPx - wallW / 2, slitPx2 - slitGapH / 2, wallW, slitGapH);
+
+  // Right-edge detector intensity bar aligned with field y
+  const detX = arena.x + fieldW;
+  for (let row = 0; row < arena.h; row += 2) {
+    const ny = row / arena.h;
+    const yMm = (0.5 - ny) * 2.0 * yScreenMaxMm;
+    const { intensity } = evalDoubleSlitIntensity(yMm, m);
+    const bright = Math.max(0, Math.min(1, intensity));
+    if (isDark) {
+      c.fillStyle = `rgb(${Math.round(8 + sr * bright)}, ${Math.round(12 + sg * bright)}, ${Math.round(24 + sb * bright)})`;
+    } else {
+      c.fillStyle = `rgb(${Math.round(248 - (248 - pr) * bright)}, ${Math.round(246 - (246 - pg) * bright)}, ${Math.round(239 - (239 - pb) * bright)})`;
+    }
+    c.fillRect(detX, arena.y + row, 34, 2);
+  }
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(detX, arena.y);
+  c.lineTo(detX, arena.y + arena.h);
+  c.stroke();
+
+  // Slit separation bracket annotation on the barrier
+  c.font = '700 13px "JetBrains Mono", monospace';
+  c.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  c.fillText(`d = ${m.dUm} μm`, bxPx - 16, arena.y + arena.h * 0.5);
+
+  // Top-left status pill inside arena
+  const badgeStr = `Δy = λL/d = ${m.dyMm.toFixed(2)} mm  ·  V = ${m.V.toFixed(2)} (${m.regime})`;
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const bw = c.measureText(badgeStr).width + 30;
+  drawRoundRectPath(c, arena.x + 18, arena.y + 18, bw, 36, 8);
+  c.fillStyle = isDark ? 'rgba(8, 14, 31, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  c.fill();
+  c.strokeStyle = specColor;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(badgeStr, arena.x + 33, arena.y + 36);
+  c.restore();
+
+  // Legend below arena
+  c.font = '600 15px Inter, sans-serif';
+  const legItems = [
+    { col: specColor, lbl: `Wavefront (λ = ${m.lambdaNm} nm)` },
+    { col: theme.amber, lbl: 'Single-Slit Envelope' },
+    { col: isDark ? '#f8fafc' : '#1e293b', lbl: 'Double-Slit Barrier' }
+  ];
+  let lx = arena.x;
+  for (const item of legItems) {
+    c.fillStyle = item.col;
+    c.fillRect(lx, 940, 22, 5);
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(item.lbl, lx + 30, 942);
+    lx += c.measureText(item.lbl).width + 64;
+  }
+
+  // TOP-RIGHT CARD: Detector Screen Intensity Profile I(y)/I0
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Detector Screen Intensity  I(y) / I₀',
+    `Δy = ${m.dyMm.toFixed(2)} mm`,
+    specColor
+  );
+
+  const iRect = { x: 1144, y: 188, w: 694, h: 288 };
+  const iMap = drawAxesBox(
+    c,
+    theme,
+    iRect,
+    -yScreenMaxMm,
+    yScreenMaxMm,
+    0,
+    1.1,
+    [-40, -20, 0, 20, 40],
+    [0, 0.5, 1.0],
+    'Detector Position y (mm)',
+    'I(y) / I₀'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(iRect.x, iRect.y, iRect.w, iRect.h);
+  c.clip();
+
+  const N = 320;
+  const intPts = [];
+  const envPts = [];
+  for (let i = 0; i <= N; i += 1) {
+    const yMm = -yScreenMaxMm + (2 * yScreenMaxMm * i) / N;
+    const { intensity, envelope } = evalDoubleSlitIntensity(yMm, m);
+    intPts.push([iMap.toPxX(yMm), iMap.toPxY(intensity)]);
+    envPts.push([iMap.toPxX(yMm), iMap.toPxY(envelope)]);
+  }
+
+  // Spectral fill under I(y) curve
+  c.beginPath();
+  c.moveTo(iMap.toPxX(-yScreenMaxMm), iMap.toPxY(0));
+  for (const pt of intPts) c.lineTo(pt[0], pt[1]);
+  c.lineTo(iMap.toPxX(yScreenMaxMm), iMap.toPxY(0));
+  c.closePath();
+  c.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${isDark ? 0.24 : 0.16})`;
+  c.fill();
+
+  drawGlowPath(c, envPts, theme.amber, 2.2, false, true);
+  drawGlowPath(c, intPts, specColor, 3.0, isDark);
+
+  // Δy bracket between m=0 and m=+1 fringe if it fits inside screen
+  if (m.dyMm <= yScreenMaxMm * 0.92 && m.V > 0.05) {
+    const x0 = iMap.toPxX(0);
+    const x1 = iMap.toPxX(m.dyMm);
+    const by = iMap.toPxY(1.03);
+    c.strokeStyle = theme.emerald;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(x0, by + 6);
+    c.lineTo(x0, by);
+    c.lineTo(x1, by);
+    c.lineTo(x1, by + 6);
+    c.stroke();
+    c.font = '700 13px "JetBrains Mono", monospace';
+    c.fillStyle = theme.emerald;
+    c.textAlign = 'center';
+    c.textBaseline = 'bottom';
+    c.fillText(`Δy=${m.dyMm.toFixed(1)}mm`, (x0 + x1) * 0.5, by - 2);
+  }
+  c.restore();
+
+  // BOTTOM-RIGHT CARD: Synthetic Screen Strip & Visibility Gauge
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'Synthetic Detector Strip & Decoherence',
+    `V = ${m.V.toFixed(2)} (${m.regime})`,
+    theme.amber
+  );
+
+  const stripX = 1096;
+  const stripY = 666;
+  const stripW = 736;
+  const stripH = 112;
+  drawRoundRectPath(c, stripX, stripY, stripW, stripH, 10);
+  c.save();
+  c.clip();
+  for (let col = 0; col < stripW; col += 2) {
+    const yMm = -yScreenMaxMm + (2 * yScreenMaxMm * col) / stripW;
+    const { intensity } = evalDoubleSlitIntensity(yMm, m);
+    const b = Math.max(0, Math.min(1, intensity));
+    if (isDark) {
+      c.fillStyle = `rgb(${Math.round(5 + sr * b)}, ${Math.round(9 + sg * b)}, ${Math.round(20 + sb * b)})`;
+    } else {
+      c.fillStyle = `rgb(${Math.round(250 - (250 - pr) * b)}, ${Math.round(247 - (247 - pg) * b)}, ${Math.round(240 - (240 - pb) * b)})`;
+    }
+    c.fillRect(stripX + col, stripY, 2, stripH);
+  }
+  c.restore();
+  drawRoundRectPath(c, stripX, stripY, stripW, stripH, 10);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.6;
+  c.stroke();
+
+  c.font = '500 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+  c.fillText('−40 mm', stripX, stripY + stripH + 8);
+  c.textAlign = 'center';
+  c.fillText('0 mm (Central Max)', stripX + stripW * 0.5, stripY + stripH + 8);
+  c.textAlign = 'right';
+  c.fillText('+40 mm', stripX + stripW, stripY + stripH + 8);
+
+  // Coherent vs Which-Path Visibility Bar
+  const barY = 824;
+  const barH = 26;
+  c.font = '600 14px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.fillText(`Coherent Wave (${Math.round(m.V * 100)}%)  vs.  Which-Path Decoherence (${Math.round((1 - m.V) * 100)}%)`, stripX, barY - 6);
+
+  drawRoundRectPath(c, stripX, barY, stripW, barH, 6);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.save();
+  drawRoundRectPath(c, stripX, barY, stripW, barH, 6);
+  c.clip();
+  c.fillStyle = specColor;
+  c.fillRect(stripX, barY, stripW * m.V, barH);
+  c.fillStyle = theme.amber;
+  c.globalAlpha = 0.72;
+  c.fillRect(stripX + stripW * m.V, barY, stripW * (1 - m.V), barH);
+  c.restore();
+  drawRoundRectPath(c, stripX, barY, stripW, barH, 6);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.2;
+  c.stroke();
+
+  c.font = '500 14px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('I(y) = I₀ · sinc²(πay / λL) · [1 + V · cos(2πdy / λL)] / 2', stripX + stripW * 0.5, 886);
+
+  // Compact bottom readout strip
+  const boxY = 930;
+  const wiBoxes = [
+    ['Fringe Δy', `${m.dyMm.toFixed(2)} mm`, theme.emerald],
+    ['Wavelength λ', `${m.lambdaNm} nm`, specColor],
+    ['Visibility V', `${m.V.toFixed(2)}`, theme.amberSoft],
+    ['Diff Min y₁', `${m.yDiffMm.toFixed(1)} mm`, theme.cyanSoft]
+  ];
+  wiBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1090 + idx * 190;
+    drawRoundRectPath(c, bx, boxY, 178, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, boxY + 17);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, boxY + 37);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -5588,6 +6594,39 @@ function renderControlsAndTelemetry() {
     });
     item.append(head, sel);
     container.appendChild(item);
+  } else if (state.activeModel === 'lorenz_attractor') {
+    addRange('ctrl-lor-sigma', 'Prandtl Number σ', 2.0, 20.0, 0.2, state.lorenz_attractor.sigma, (v) => v.toFixed(1), (v) => {
+      state.lorenz_attractor.sigma = v;
+      resetLorenzRun();
+    });
+    addRange('ctrl-lor-rho', 'Rayleigh Number ρ', 10.0, 45.0, 0.5, state.lorenz_attractor.rho, (v) => v.toFixed(1), (v) => {
+      state.lorenz_attractor.rho = v;
+      resetLorenzRun();
+    });
+    addRange('ctrl-lor-beta', 'Geometry Factor β', 0.5, 6.0, 0.001, state.lorenz_attractor.beta, (v) => v.toFixed(3), (v) => {
+      state.lorenz_attractor.beta = v;
+      resetLorenzRun();
+    });
+    addRange('ctrl-lor-yaw', '3D Yaw Rotation φ', -180, 180, 1, state.lorenz_attractor.yawDeg, (v) => `${Math.round(v)}°`, (v) => {
+      state.lorenz_attractor.yawDeg = v;
+    });
+    addRange('ctrl-lor-dx0', 'Initial Sep Δx₀', -6.0, -1.0, 0.5, state.lorenz_attractor.logDx0, (v) => Math.pow(10, v).toExponential(0), (v) => {
+      state.lorenz_attractor.logDx0 = v;
+      resetLorenzRun();
+    });
+  } else if (state.activeModel === 'wave_interference') {
+    addRange('ctrl-wi-lambda', 'Wavelength λ (nm)', 400, 700, 5, state.wave_interference.lambdaNm, (v) => `${Math.round(v)} nm`, (v) => {
+      state.wave_interference.lambdaNm = Math.round(v);
+    });
+    addRange('ctrl-wi-d', 'Slit Separation d (μm)', 20, 200, 5, state.wave_interference.dUm, (v) => `${Math.round(v)} μm`, (v) => {
+      state.wave_interference.dUm = Math.round(v);
+    });
+    addRange('ctrl-wi-l', 'Screen Distance L (cm)', 25, 250, 5, state.wave_interference.LCm, (v) => `${Math.round(v)} cm`, (v) => {
+      state.wave_interference.LCm = Math.round(v);
+    });
+    addRange('ctrl-wi-v', 'Which-Path Visibility V', 0.0, 1.0, 0.02, state.wave_interference.visibility, (v) => v.toFixed(2), (v) => {
+      state.wave_interference.visibility = v;
+    });
   }
 
   updateTelemetryOnly();
@@ -5700,6 +6739,24 @@ function updateTelemetryOnly() {
       ['Spectral Energy Kept', `${q.energyPct.toFixed(2)}%`],
       ['Dominant Mode k*', `k = ${q.domK >= 0 ? `+${q.domK}` : q.domK} (|c|=${q.domMag.toFixed(3)})`]
     ];
+  } else if (state.activeModel === 'lorenz_attractor') {
+    const lor = state.lorenz_attractor;
+    const m = computeLorenzMetrics();
+    const drStr = m.dr < 0.01 ? m.dr.toExponential(2) : m.dr.toFixed(3);
+    items = [
+      ['Twin A (x, y, z)', `(${lor.a.x.toFixed(1)}, ${lor.a.y.toFixed(1)}, ${lor.a.z.toFixed(1)})`],
+      ['Separation ‖Δr(t)‖', `${drStr} (log₁₀=${m.logDr.toFixed(2)})`],
+      ['Lyapunov Exponent λ', m.lambda !== null ? `${m.lambda.toFixed(2)} s⁻¹` : 'Estimating…'],
+      ['Elapsed Time t', `${lor.simTime.toFixed(2)} s · ${m.regime}`]
+    ];
+  } else if (state.activeModel === 'wave_interference') {
+    const m = computeWaveInterferenceMetrics();
+    items = [
+      ['Fringe Spacing Δy', `${m.dyMm.toFixed(3)} mm`],
+      ['Diffraction Min y₁', `${m.yDiffMm.toFixed(2)} mm`],
+      ['Visibility V', `${m.V.toFixed(2)} · ${m.regime}`],
+      ['Optics (λ, d, L)', `${m.lambdaNm} nm · ${m.dUm} μm · ${m.LCm} cm`]
+    ];
   }
 
   list.innerHTML = '';
@@ -5785,6 +6842,11 @@ function tick(ts) {
       const ev = evalFourierChain(cache, fe.nHarmonics, fe.phase);
       fe.trace.push([ev.x, ev.y]);
       if (fe.trace.length > 520) fe.trace.shift();
+    } else if (state.activeModel === 'lorenz_attractor') {
+      stepLorenzAttractor(dt);
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'wave_interference') {
+      state.wave_interference.phase = (state.wave_interference.phase + dt * 5.2) % (Math.PI * 2);
     }
   }
 
@@ -5801,6 +6863,8 @@ function tick(ts) {
   else if (state.activeModel === 'saddle') renderSaddle(ctx, theme);
   else if (state.activeModel === 'double_pendulum') renderDoublePendulum(ctx, theme);
   else if (state.activeModel === 'fourier_epicycles') renderFourierEpicycles(ctx, theme);
+  else if (state.activeModel === 'lorenz_attractor') renderLorenzAttractor(ctx, theme);
+  else if (state.activeModel === 'wave_interference') renderWaveInterference(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -6536,6 +7600,18 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     updateTelemetryOnly();
+  } else if (state.activeModel === 'lorenz_attractor') {
+    resetLorenzRun();
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'wave_interference') {
+    state.wave_interference.visibility = state.wave_interference.visibility > 0.5 ? 0.0 : 1.0;
+    const vSlider = document.getElementById('ctrl-wi-v');
+    const vVal = document.getElementById('ctrl-wi-v-val');
+    if (vSlider) vSlider.value = String(state.wave_interference.visibility);
+    if (vVal) vVal.textContent = state.wave_interference.visibility.toFixed(2);
+    updateTelemetryOnly();
   }
 }
 
@@ -6607,6 +7683,19 @@ function resetCurrentModel() {
     state.fourier_epicycles.phase = 0.0;
     state.fourier_epicycles.trace = [];
     state.fourier_epicycles.cacheKey = '';
+  } else if (state.activeModel === 'lorenz_attractor') {
+    state.lorenz_attractor.sigma = 10.0;
+    state.lorenz_attractor.rho = 28.0;
+    state.lorenz_attractor.beta = 2.667;
+    state.lorenz_attractor.yawDeg = 32;
+    state.lorenz_attractor.logDx0 = -4.0;
+    resetLorenzRun();
+  } else if (state.activeModel === 'wave_interference') {
+    state.wave_interference.lambdaNm = 532;
+    state.wave_interference.dUm = 100;
+    state.wave_interference.LCm = 100;
+    state.wave_interference.visibility = 1.0;
+    state.wave_interference.phase = 0.0;
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -6615,6 +7704,7 @@ function resetCurrentModel() {
 function initLab() {
   initJoukParticles(state.joukowsky.particleCount);
   resetDoublePendulumRun();
+  resetLorenzRun();
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -6677,7 +7767,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {

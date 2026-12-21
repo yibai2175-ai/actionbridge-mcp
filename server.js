@@ -111,17 +111,17 @@ const GUMROAD_PRODUCTS = {
     key: 'starter_free',
     id: process.env.GUMROAD_STARTER_FREE_PRODUCT_ID || 'JKEyaLsIdcRa68m-zQzfdQ==',
     kind: 'download',
-    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v2.0.zip',
+    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v3.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/adsbb',
-    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v2.0 ($0+)'
+    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v3.0 ($0+)'
   },
   pack06_mcp_kit: {
     key: 'pack06_mcp_kit',
     id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
     kind: 'download',
-    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v3.0.zip',
+    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v4.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
-    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v3.0 (12 Templates / 36 Tools — Pack 06)'
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v4.0 (16 Templates / 48 Tools — Pack 06)'
   },
   mcp_migration_sprint: {
     key: 'mcp_migration_sprint',
@@ -1223,8 +1223,149 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'audit_rfc9728_config',
+    description: 'Deterministically audit a remote Streamable HTTP MCP server RFC 9728 metadata document, 401 WWW-Authenticate header, and PKCE S256 setting, returning PASS/FAIL, score, findings, and exact canonical fix snippets (zero network/LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        endpointUrl: { type: 'string', description: 'Canonical Streamable HTTP MCP endpoint URL (e.g. https://mcp.example.com/mcp).' },
+        protectedResourceJson: { type: 'string', description: 'Optional JSON body returned by GET /.well-known/oauth-protected-resource (max 20000 chars).' },
+        wwwAuthenticateHeader: { type: 'string', description: 'Optional WWW-Authenticate response header returned on unauthenticated HTTP 401.' },
+        pkceMethod: {
+          type: 'string',
+          enum: ['S256', 'plain', 'none'],
+          description: 'Configured OAuth 2.1 PKCE code_challenge_method.'
+        }
+      },
+      required: ['endpointUrl'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit RFC 9728 & PKCE S256 MCP Config',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticateHeader, pkceMethod }) {
+  const findings = [];
+  const addFinding = (check, severity, message, fix) => {
+    findings.push({ check, severity, message, fix });
+  };
+
+  let parsedEndpoint = null;
+  let origin = 'https://mcp.example.com';
+  let canonicalResource = String(endpointUrl || '').trim();
+  try {
+    parsedEndpoint = new URL(canonicalResource);
+    origin = parsedEndpoint.origin;
+    canonicalResource = canonicalResource.replace(/\/+$/, '');
+    if (parsedEndpoint.protocol !== 'https:') {
+      addFinding('HTTPS_REQUIRED', 'high', 'MCP endpoint URL must use HTTPS in production.', `Change scheme to https:// (${origin.replace(/^http:/i, 'https:')}${parsedEndpoint.pathname})`);
+    }
+    if (!parsedEndpoint.pathname.endsWith('/mcp')) {
+      addFinding('CANONICAL_PATH', 'low', 'Streamable HTTP MCP endpoints conventionally end with /mcp.', `Use ${origin}/mcp as the canonical resource URI.`);
+    }
+  } catch {
+    addFinding('ENDPOINT_INVALID', 'high', 'endpointUrl is not a valid absolute URL.', 'Provide a valid HTTPS URL such as https://mcp.example.com/mcp.');
+  }
+
+  const expectedMetadataUrl = `${origin}/.well-known/oauth-protected-resource`;
+  const canonicalWwwAuthenticate = `Bearer resource_metadata="${expectedMetadataUrl}"`;
+
+  // 1. Validate /.well-known/oauth-protected-resource JSON
+  const rawMeta = typeof protectedResourceJson === 'string' ? protectedResourceJson.trim() : '';
+  if (!rawMeta) {
+    addFinding('METADATA_MISSING', 'medium', 'No /.well-known/oauth-protected-resource JSON payload was supplied for inspection.', `Serve GET ${expectedMetadataUrl} with resource, authorization_servers, and scopes_supported.`);
+  } else {
+    try {
+      const meta = JSON.parse(rawMeta);
+      const resVal = String(meta.resource || '').trim().replace(/\/+$/, '');
+      if (!resVal) {
+        addFinding('RESOURCE_MISSING', 'high', 'Protected resource metadata is missing required "resource" field.', `Set "resource": "${canonicalResource}".`);
+      } else if (parsedEndpoint && resVal !== canonicalResource && resVal !== origin) {
+        addFinding('RESOURCE_MISMATCH', 'high', `Metadata "resource" (${resVal}) does not match endpoint (${canonicalResource}).`, `Set "resource": "${canonicalResource}" to prevent RFC 8707 / RFC 9728 token rejection.`);
+      }
+
+      if (!Array.isArray(meta.authorization_servers) || meta.authorization_servers.length === 0) {
+        addFinding('AS_MISSING', 'high', 'Protected resource metadata must include a non-empty "authorization_servers" array.', 'Add at least one HTTPS authorization server issuer URL.');
+      } else {
+        for (const asUrl of meta.authorization_servers) {
+          try {
+            const u = new URL(String(asUrl));
+            if (u.protocol !== 'https:') {
+              addFinding('AS_NOT_HTTPS', 'high', `Authorization server "${asUrl}" must use HTTPS.`, `Upgrade ${asUrl} to https://.`);
+            }
+          } catch {
+            addFinding('AS_INVALID', 'high', `Authorization server entry "${asUrl}" is not a valid URL.`, 'Use a valid HTTPS issuer URL.');
+          }
+        }
+      }
+
+      if (!Array.isArray(meta.scopes_supported) || meta.scopes_supported.length === 0) {
+        addFinding('SCOPES_MISSING', 'low', 'Metadata omits "scopes_supported"; clients benefit from explicit scope discovery.', 'Add "scopes_supported": ["mcp:read"].');
+      }
+    } catch {
+      addFinding('METADATA_INVALID_JSON', 'high', 'protectedResourceJson is not valid JSON.', 'Return valid JSON with Content-Type: application/json.');
+    }
+  }
+
+  // 2. Validate 401 WWW-Authenticate header
+  const rawWww = typeof wwwAuthenticateHeader === 'string' ? wwwAuthenticateHeader.trim() : '';
+  if (!rawWww) {
+    addFinding('WWW_AUTH_MISSING', 'high', 'Missing WWW-Authenticate header on unauthenticated HTTP 401 response.', `Return header: WWW-Authenticate: ${canonicalWwwAuthenticate}`);
+  } else {
+    if (!/\bBearer\b/i.test(rawWww)) {
+      addFinding('WWW_AUTH_SCHEME', 'high', 'WWW-Authenticate header must use the Bearer authentication scheme.', `Set WWW-Authenticate: ${canonicalWwwAuthenticate}`);
+    }
+    const rmMatch = rawWww.match(/resource_metadata="([^"]+)"/i) || rawWww.match(/resource_metadata=([^\s,;]+)/i);
+    if (!rmMatch) {
+      addFinding('RESOURCE_METADATA_PARAM_MISSING', 'high', 'WWW-Authenticate header lacks required resource_metadata pointer (RFC 9728).', `Set WWW-Authenticate: ${canonicalWwwAuthenticate}`);
+    } else if (parsedEndpoint && rmMatch[1].replace(/\/+$/, '') !== expectedMetadataUrl) {
+      addFinding('RESOURCE_METADATA_MISMATCH', 'medium', `resource_metadata (${rmMatch[1]}) does not match canonical ${expectedMetadataUrl}.`, `Point resource_metadata to "${expectedMetadataUrl}".`);
+    }
+  }
+
+  // 3. Validate PKCE method
+  const normalizedPkce = String(pkceMethod || '').trim();
+  if (normalizedPkce === 'plain') {
+    addFinding('PKCE_PLAIN_REJECTED', 'high', 'PKCE "plain" challenge method is prohibited by OAuth 2.1.', 'Enforce code_challenge_method="S256" exclusively and reject "plain".');
+  } else if (normalizedPkce === 'none') {
+    addFinding('PKCE_MISSING', 'high', 'OAuth 2.1 mandates PKCE S256 for public and MCP clients.', 'Require code_challenge + code_challenge_method="S256" on authorization requests.');
+  } else if (!normalizedPkce) {
+    addFinding('PKCE_UNSPECIFIED', 'low', 'pkceMethod not specified; confirm your Authorization Server enforces S256.', 'Pass pkceMethod: "S256" and reject plain/missing challenges.');
+  }
+
+  const high = findings.filter((f) => f.severity === 'high').length;
+  const medium = findings.filter((f) => f.severity === 'medium').length;
+  const low = findings.filter((f) => f.severity === 'low').length;
+  const score = Math.max(0, 100 - high * 25 - medium * 10 - low * 5);
+  const verdict = high === 0 && score >= 80 ? 'PASS' : 'FAIL';
+
+  return {
+    endpointUrl: canonicalResource,
+    expectedMetadataUrl,
+    pkceMethod: normalizedPkce || 'unspecified',
+    score,
+    verdict,
+    counts: { high, medium, low, total: findings.length },
+    findings,
+    canonicalMetadata: {
+      resource: canonicalResource || `${origin}/mcp`,
+      authorization_servers: [origin],
+      scopes_supported: ['mcp:read'],
+      bearer_methods_supported: ['header']
+    },
+    canonicalWwwAuthenticate,
+    pkceToolUrl: 'https://yibai2175-ai.github.io/tools/oauth21-pkce-s256-generator/',
+    probeCliRepo: 'https://github.com/yibai2175-ai/mcp-rfc9728-probe'
+  };
+}
 
 function convertPromptToSkillMd({ assistantName, promptText, sourceType, mcpUrl, scopes }) {
   let effectiveName = assistantName;
@@ -1447,9 +1588,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.6.0'
+            version: '1.7.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, convert_gpt_prompt_to_skill_md to sanitize prompts into portable SKILL.md + .mcp.json, generate_mcp_migration_plan for a step-by-step OAuth 2.1 RFC 9728 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, convert_gpt_prompt_to_skill_md to sanitize prompts into portable SKILL.md + .mcp.json, audit_rfc9728_config to validate RFC 9728 metadata/401 headers/PKCE S256, generate_mcp_migration_plan for a step-by-step OAuth 2.1 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
       }
     };
@@ -1520,6 +1661,18 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           scopes: args.scopes
         });
         out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_rfc9728_config') {
+        const endpointUrl = String(args.endpointUrl || '').trim().slice(0, 500);
+        if (!endpointUrl) throw new Error('endpointUrl is required.');
+        const protectedResourceJson = String(args.protectedResourceJson || '');
+        if (protectedResourceJson.length > 20000) throw new Error('protectedResourceJson exceeds maximum length of 20000 characters.');
+        const res = auditRfc9728Config({
+          endpointUrl,
+          protectedResourceJson,
+          wwwAuthenticateHeader: String(args.wwwAuthenticateHeader || '').slice(0, 1000),
+          pkceMethod: String(args.pkceMethod || '')
+        });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
         if (!assistantName) throw new Error('assistantName is required.');
@@ -1559,14 +1712,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
               tier: 'DIY (Free MIT)',
               price: '$0',
               effort: `~${estimatedDiyHours}h engineering`,
-              includes: 'ActionBridge 9-check CLI linter + free mcp-oauth21-starter (Node 22 & CF Worker HN example) + custom-gpt-to-skill-md.',
+              includes: 'ActionBridge 9-check CLI linter + mcp-oauth21-starter + custom-gpt-to-skill-md + openapi-to-mcp-ts.',
               url: 'https://github.com/yibai2175-ai/mcp-oauth21-starter'
             },
             {
-              tier: 'Pack 06 v3.0 (12 Production Templates)',
+              tier: 'Pack 06 v4.0 (16 Production Templates)',
               price: '$19 w/ MCP19 (reg. $29)',
               effort: '~1-2h customization',
-              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk & Supabase MCP servers (36 tools, 12/12 self-tests).',
+              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase, Google Calendar, Salesforce, Discord & Sentry MCP servers (48 tools, 16/16 self-tests).',
               url: 'https://yibai4.gumroad.com/l/wzhtph'
             },
             {
@@ -1638,7 +1791,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.6.0',
+      version: '1.7.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
