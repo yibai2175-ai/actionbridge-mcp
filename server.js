@@ -119,9 +119,9 @@ const GUMROAD_PRODUCTS = {
     key: 'pack06_mcp_kit',
     id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
     kind: 'download',
-    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v1.0.zip',
+    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
-    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit (5 Templates — Pack 06)'
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v2.0 (8 Templates — Pack 06)'
   },
   mcp_migration_sprint: {
     key: 'mcp_migration_sprint',
@@ -1157,6 +1157,41 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'generate_mcp_migration_plan',
+    description: 'Generate a deterministic step-by-step migration roadmap from a retired Custom GPT Action or Gemini Gem to an OAuth 2.1 (PKCE S256 + RFC 9728) Remote MCP Server, including DIY vs. template kit vs. done-for-you options.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        assistantName: { type: 'string', description: 'Name of the Custom GPT or Gemini Gem to migrate.' },
+        sourceType: {
+          type: 'string',
+          enum: ['custom_gpt', 'gemini_gem', 'openapi_spec'],
+          description: 'Source assistant type.'
+        },
+        authMode: {
+          type: 'string',
+          enum: ['static_api_key', 'bearer_token', 'oauth2', 'none'],
+          description: 'Current upstream authentication mode.'
+        },
+        toolCount: { type: 'integer', description: 'Approximate number of OpenAPI operations / tools (1-50).' },
+        targetRuntime: {
+          type: 'string',
+          enum: ['cloudflare_worker', 'node22', 'both'],
+          description: 'Preferred deployment runtime.'
+        }
+      },
+      required: ['assistantName'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Generate OAuth 2.1 MCP Migration Plan',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -1189,9 +1224,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.4.0'
+            version: '1.5.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, generate_mcp_migration_plan for a step-by-step OAuth 2.1 RFC 9728 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
       }
     };
@@ -1247,6 +1282,66 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           latexText
         });
         out = { ...res, workbenchUrl: `${baseUrl}/lab`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'generate_mcp_migration_plan') {
+        const assistantName = String(args.assistantName || '').trim().slice(0, 120);
+        if (!assistantName) throw new Error('assistantName is required.');
+        const sourceType = ALLOWED_SOURCE_TYPES.has(String(args.sourceType || '')) ? String(args.sourceType) : 'custom_gpt';
+        const authMode = ['static_api_key', 'bearer_token', 'oauth2', 'none'].includes(String(args.authMode || ''))
+          ? String(args.authMode)
+          : 'static_api_key';
+        const rawCount = Number.isFinite(Number(args.toolCount)) ? Math.round(Number(args.toolCount)) : 4;
+        const toolCount = Math.max(1, Math.min(50, rawCount));
+        const targetRuntime = ['cloudflare_worker', 'node22', 'both'].includes(String(args.targetRuntime || ''))
+          ? String(args.targetRuntime)
+          : 'both';
+        const needsOAuthWrap = authMode === 'static_api_key' || authMode === 'bearer_token';
+        const estimatedDiyHours = Math.round((needsOAuthWrap ? 10 : 5) + toolCount * 1.25);
+        out = {
+          assistantName,
+          sourceType,
+          authMode,
+          toolCount,
+          targetRuntime,
+          estimatedDiyHours,
+          rfc9728Checklist: [
+            'Serve GET /.well-known/oauth-protected-resource returning resource, authorization_servers, and scopes_supported.',
+            'Return HTTP 401 with WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource" on unauthenticated POST /mcp requests.',
+            'Enforce OAuth 2.1 Authorization Code + PKCE S256 (reject plain challenges and replay codes).',
+            'Keep upstream static API keys strictly in server environment secrets; never expose them in client configs.',
+            'Validate all upstream URLs with HTTPS + SSRF blocking and emit readOnlyHint/destructiveHint MCP annotations.'
+          ],
+          steps: [
+            { phase: 1, title: 'Audit & Flatten OpenAPI 3.x', detail: `Run the 9-check diagnostic on ${assistantName} (${toolCount} ops) to resolve $ref/allOf schemas and flag retired host links.` },
+            { phase: 2, title: 'Export Portable SKILL.md & Tool Manifests', detail: 'Convert vendor-locked instructions into portable SKILL.md plus .mcp.json configs for Claude Desktop, Cursor, and ChatGPT Connectors.' },
+            { phase: 3, title: `Scaffold ${targetRuntime === 'both' ? 'Cloudflare Worker + Node 22' : targetRuntime} Server`, detail: 'Deploy Streamable HTTP /mcp with RFC 9728 discovery metadata and PKCE S256 token verification.' },
+            { phase: 4, title: 'Verify Client Handshake & Cut Over', detail: 'Run initialize -> tools/list -> read-only tools/call smoke checks, then replace retired share links with your live /mcp endpoint or BYOK portal.' }
+          ],
+          optionsComparison: [
+            {
+              tier: 'DIY (Free MIT)',
+              price: '$0',
+              effort: `~${estimatedDiyHours}h engineering`,
+              includes: 'ActionBridge 9-check CLI linter + free mcp-oauth21-starter (Node 22 & CF Worker HN example).',
+              url: 'https://github.com/yibai2175-ai/mcp-oauth21-starter'
+            },
+            {
+              tier: 'Pack 06 v2.0 (8 Production Templates)',
+              price: '$19 w/ MCP19 (reg. $29)',
+              effort: '~1-2h customization',
+              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear & HubSpot MCP servers (24 tools, 8/8 self-tests).',
+              url: 'https://yibai4.gumroad.com/l/wzhtph'
+            },
+            {
+              tier: '48h Done-For-You Migration Sprint',
+              price: '$149 fixed',
+              effort: '0h internal build',
+              includes: `End-to-end migration of ${assistantName} into OAuth 2.1 Remote MCP + SKILL.md + RFC 9728 verification + BYOK portal.`,
+              url: 'https://yibai4.gumroad.com/l/tzjabr'
+            }
+          ],
+          workbenchUrl: baseUrl,
+          guideUrl: 'https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/'
+        };
       } else {
         return {
           isNotification: false,
@@ -1305,7 +1400,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.4.0',
+      version: '1.5.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),

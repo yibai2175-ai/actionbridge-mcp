@@ -17312,6 +17312,65 @@ var PRESET_REF = {
     }
   }, null, 2)
 };
+var PRESET_STRIPE = {
+  title: "Stripe Billing GPT (Static Key)",
+  sourceType: "custom_gpt",
+  legacyLink: "https://chatgpt.com/g/g-stripe-billing-ops",
+  systemPrompt: "You are a SaaS billing operations assistant. Always call getCustomerInvoices before issuing credits or drafts. Require explicit human approval before calling cancelSubscription.",
+  openapiRaw: JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Stripe Billing GPT (Static Key)", version: "1.5.0" },
+    servers: [{ url: "https://api.stripe.com/v1/" }],
+    components: {
+      securitySchemes: {
+        StripeStaticKey: { type: "apiKey", in: "header", name: "X-API-Key" }
+      }
+    },
+    paths: {
+      "/customers/{customerId}/invoices": {
+        get: {
+          operationId: "getCustomerInvoices",
+          summary: "List recent invoices and payment status for a customer",
+          parameters: [
+            { name: "customerId", in: "path", required: true, schema: { type: "string" }, description: "Stripe customer ID (cus_...)" },
+            { name: "limit", in: "query", required: false, schema: { type: "integer" }, description: "Maximum invoices to return" }
+          ]
+        }
+      },
+      "/invoices": {
+        post: {
+          operationId: "createDraftInvoice",
+          summary: "Create a draft invoice for manual review before finalizing",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["customer", "amount_cents", "currency"],
+                  properties: {
+                    customer: { type: "string", description: "Customer ID (cus_...)" },
+                    amount_cents: { type: "integer", description: "Invoice amount in minor units" },
+                    currency: { type: "string", enum: ["usd", "eur", "gbp"], description: "ISO currency code" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/subscriptions/{subscriptionId}": {
+        delete: {
+          operationId: "cancelSubscription",
+          summary: "Cancel an active recurring billing subscription immediately",
+          parameters: [
+            { name: "subscriptionId", in: "path", required: true, schema: { type: "string" }, description: "Stripe subscription ID (sub_...)" }
+          ]
+        }
+      }
+    }
+  }, null, 2)
+};
 var CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let i = 0;i < 256; i += 1) {
@@ -17589,7 +17648,8 @@ function renderDiagnostic(data) {
   document.getElementById("diag-results").classList.remove("hidden");
   document.getElementById("diag-score").textContent = `${data.score} / 100`;
   const refMeta = data.resolvedRefs > 0 ? ` · ${data.resolvedRefs} $ref resolved` : "";
-  document.getElementById("diag-summary-meta").textContent = `${data.toolCount} MCP tool(s) extracted${refMeta} · slug: ${data.slug}`;
+  const checkCount = Array.isArray(data.checks) ? data.checks.length : 0;
+  document.getElementById("diag-summary-meta").textContent = `${checkCount} checks · ${data.toolCount} MCP tool(s) extracted${refMeta} · slug: ${data.slug}`;
   const toolsStrip = document.getElementById("tools-strip");
   toolsStrip.innerHTML = "";
   for (const t of data.tools) {
@@ -17604,6 +17664,8 @@ function renderDiagnostic(data) {
   for (const c of data.checks) {
     const card = document.createElement("div");
     card.className = "check-item";
+    if (c.id)
+      card.dataset.checkId = c.id;
     const top = document.createElement("div");
     top.className = "check-top";
     const badge = document.createElement("span");
@@ -18374,6 +18436,14 @@ async function boot() {
     document.getElementById("input-legacy-link").value = PRESET_REF.legacyLink;
     document.getElementById("input-prompt").value = PRESET_REF.systemPrompt;
     document.getElementById("input-openapi").value = PRESET_REF.openapiRaw;
+    runDiagnostic();
+  });
+  document.getElementById("preset-stripe")?.addEventListener("click", () => {
+    document.getElementById("input-title").value = PRESET_STRIPE.title;
+    document.getElementById("input-source").value = PRESET_STRIPE.sourceType;
+    document.getElementById("input-legacy-link").value = PRESET_STRIPE.legacyLink;
+    document.getElementById("input-prompt").value = PRESET_STRIPE.systemPrompt;
+    document.getElementById("input-openapi").value = PRESET_STRIPE.openapiRaw;
     runDiagnostic();
   });
   const setRpcTab = (tab) => {

@@ -1,6 +1,6 @@
 {
   "name": "actionbridge-mcp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "mcpName": "io.github.yibai2175-ai/actionbridge-mcp",
   "description": "Migrate retired Custom GPT Actions and personal Gemini Gems into OAuth 2.1 Remote MCP Servers, SKILL.md bundles, and permanent BYOK client portals.",
   "main": "server.js",

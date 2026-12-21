@@ -3,22 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ActionBridge MCP — Migrate Custom GPT Actions &amp; Gemini Gems to OAuth 2.1 MCP</title>
-  <meta name="description" content="Convert retired Custom GPT OpenAPI Actions and personal Gemini Gems into OAuth 2.1 Remote MCP Servers, portable SKILL.md bundles, and standalone BYOK client portals." />
+  <title>ActionBridge MCP v1.5.0 — Migrate Custom GPT Actions &amp; Gemini Gems to OAuth 2.1 MCP</title>
+  <meta name="description" content="9-Check RFC 9728 OpenAPI-to-MCP diagnostic with 4 public MCP tools on /mcp, OAuth 2.1 + PKCE S256 bundles, 10-Model /lab, and 12-SKU /showcase." />
   <link rel="canonical" href="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="ActionBridge Labs" />
-  <meta property="og:title" content="ActionBridge MCP — Migrate Custom GPT Actions &amp; Gemini Gems to OAuth 2.1 MCP" />
-  <meta property="og:description" content="Convert retired Custom GPT OpenAPI Actions and personal Gemini Gems into OAuth 2.1 Remote MCP Servers, portable SKILL.md bundles, and standalone BYOK client portals." />
+  <meta property="og:title" content="ActionBridge MCP v1.5.0 — 9-Check RFC 9728 OAuth 2.1 Migration Workbench" />
+  <meta property="og:description" content="9-Check RFC 9728 diagnostic, 4 public MCP tools on /mcp, SKILL.md &amp; Cloudflare Worker OAuth 2.1 bundles, 10-Model /lab, and BYOK client portals." />
   <meta property="og:url" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="ActionBridge MCP — OAuth 2.1 Remote MCP Migration Workbench" />
-  <meta name="twitter:description" content="Free 30s OpenAPI/MCP compliance diagnostic, SKILL.md exporter, Cloudflare Worker OAuth 2.1 PKCE generator, and BYOK client portals." />
+  <meta name="twitter:title" content="ActionBridge MCP v1.5.0 — OAuth 2.1 Remote MCP Migration Workbench" />
+  <meta name="twitter:description" content="Free 9-Check RFC 9728 diagnostic, 4 public MCP tools on /mcp, SKILL.md exporter, 10-Model /lab, and 12-SKU /showcase." />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "ActionBridge MCP",
+    "softwareVersion": "1.5.0",
     "url": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Web, Node.js",
@@ -51,6 +52,69 @@
       background: var(--accent-primary);
       border-radius: 2px;
     }
+    .pricing-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    @media (max-width: 760px) {
+      .pricing-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .price-strike {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-decoration: line-through;
+      margin-left: 6px;
+    }
+    .gate-offers {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .gate-offers {
+        grid-template-columns: 1fr;
+      }
+    }
+    .gate-offer-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .gate-offer-card strong {
+      font-size: 12.5px;
+      color: var(--text-primary);
+    }
+    .gate-offer-card span {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+    .gate-offer-card code {
+      background: var(--bg-muted);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+    .promo-pill {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--status-pass-bg);
+      color: var(--status-pass-fg);
+      border: 1px solid #b7e4cf;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
   </style>
 </head>
 <body>
@@ -58,12 +122,12 @@
     <div class="container topbar-inner">
       <div class="brand">
         <a href="/" class="brand-mark">ActionBridge Labs</a>
-        <span class="brand-sub">/mcp + SKILL.md + BYOK</span>
+        <span class="brand-sub">v1.5.0 · /mcp · SKILL.md · BYOK</span>
       </div>
       <nav class="nav-links" id="main-nav" aria-label="Main navigation">
         <a href="/" class="active" aria-current="page">Workbench</a>
-        <a href="/showcase">Showcase</a>
-        <a href="/lab">Interactive Lab</a>
+        <a href="/showcase">12-SKU Showcase</a>
+        <a href="/lab">10-Model Lab</a>
         <a href="/claim">Claim Order</a>
       </nav>
       <div class="auth-bar">
@@ -78,23 +142,27 @@
   <main id="main-app">
     <section class="hero">
       <div class="container">
-        <p class="hero-kicker">Consumer Custom GPTs Retired Dec 11 · Personal Gemini Gems Removed Dec 17 · Enterprise Deadline Feb 28</p>
+        <p class="hero-kicker">v1.5.0 · Consumer Custom GPTs Retired Dec 11 · Personal Gemini Gems Removed Dec 17 · Enterprise Deadline Feb 28</p>
         <h1>Rescue your Custom GPT Actions and Gemini Gems before your external links die.</h1>
         <p class="hero-lead">
-          Native platform migrations strip your OpenAPI Actions, reject static API keys, and revoke external share links. Run a 30-second diagnostic to generate a 2026-compliant <strong>Streamable HTTP Remote MCP</strong>, portable <strong>SKILL.md</strong>, and your own <strong>BYOK Client Portal</strong>.
+          Native platform migrations strip your OpenAPI Actions, reject static API keys, and revoke external share links. Run our <strong>9-Check RFC 9728</strong> diagnostic (also exposed via <strong>4 public MCP tools on <code>/mcp</code></strong>) to generate a 2026-compliant <strong>Streamable HTTP Remote MCP</strong>, portable <strong>SKILL.md</strong>, and your own <strong>BYOK Client Portal</strong>.
         </p>
         <div class="hero-metrics">
           <div class="metric-item">
-            <span class="metric-val">OAuth 2.1 + PKCE S256</span>
-            <span class="metric-lbl">Wraps legacy static API keys safely</span>
+            <span class="metric-val">9-Check RFC 9728</span>
+            <span class="metric-lbl">Flags static keys, canonical URI &amp; PKCE S256</span>
           </div>
           <div class="metric-item">
-            <span class="metric-val">RFC 9728 Metadata</span>
-            <span class="metric-lbl">Ready for ChatGPT, Claude &amp; Cursor</span>
+            <span class="metric-val">4 Public MCP Tools</span>
+            <span class="metric-lbl">Live Streamable HTTP endpoint at /mcp</span>
           </div>
           <div class="metric-item">
-            <span class="metric-val">Zero Key Storage BYOK</span>
-            <span class="metric-lbl">Your clients bring their own API keys</span>
+            <span class="metric-val"><a href="/lab">10-Model /lab</a></span>
+            <span class="metric-lbl">Real-time 60fps STEM &amp; LaTeX Auditor</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val"><a href="/showcase">12-SKU /showcase</a></span>
+            <span class="metric-lbl">MCP templates, sprints &amp; visual kits</span>
           </div>
         </div>
       </div>
@@ -113,6 +181,7 @@
                 <button id="preset-gpt" class="btn btn-secondary btn-sm" type="button">Sample: Custom GPT + CRM</button>
                 <button id="preset-gem" class="btn btn-secondary btn-sm" type="button">Sample: Gemini Gem SOP</button>
                 <button id="preset-ref" class="btn btn-secondary btn-sm" type="button">Sample: OpenAPI $ref Commerce</button>
+                <button id="preset-stripe" class="btn btn-secondary btn-sm" type="button">Sample: Stripe Billing GPT (Static Key)</button>
               </div>
             </div>
 
@@ -166,18 +235,18 @@
           <!-- Right Results Column -->
           <div class="panel">
             <div class="panel-head">
-              <h2 class="panel-title">2. 2026 Compliance Audit &amp; Preview</h2>
+              <h2 class="panel-title">2. 9-Check RFC 9728 Audit &amp; Preview</h2>
               <button id="btn-export-bundle" class="btn btn-secondary btn-sm" type="button" disabled>Download Full OAuth 2.1 Bundle</button>
             </div>
 
             <div id="diag-empty">
-              <p class="section-sub">Load a preset or paste your Custom GPT / Gem config on the left, then click <strong>Run 30s MCP Diagnostic</strong>.</p>
+              <p class="section-sub">Load a preset (try <strong>Stripe Billing GPT (Static Key)</strong>) or paste your Custom GPT / Gem config on the left, then click <strong>Run 30s MCP Diagnostic</strong> to run all 9 checks.</p>
             </div>
 
             <div id="diag-results" class="hidden">
               <div class="score-banner">
                 <div>
-                  <div class="metric-lbl">2026 MCP &amp; Portability Readiness</div>
+                  <div class="metric-lbl">9-Check RFC 9728 &amp; Portability Readiness</div>
                   <div id="diag-score" class="score-num">-- / 100</div>
                 </div>
                 <div class="score-meta" id="diag-summary-meta">0 tools extracted</div>
@@ -205,10 +274,22 @@
               </div>
 
               <div id="unlock-gate" class="preview-gate">
-                <p><strong>Ready to deploy?</strong> Unlock full 9-file bundle (<code>SKILL.md</code>, <code>.mcp.json</code>, Cloudflare Worker OAuth 2.1, standalone Node 22 server &amp; client configs) plus your live BYOK client portal with a one-time <strong>$29 Migration Pass</strong>.</p>
+                <p><strong>Ready to fix those blockers?</strong> Unlock the full 9-file bundle (<code>SKILL.md</code>, <code>.mcp.json</code>, Cloudflare Worker OAuth 2.1, standalone Node 22 server &amp; client configs) plus your live BYOK client portal with a one-time <strong>$29 Migration Pass</strong>.</p>
                 <div class="action-row">
                   <a id="gate-buy-pass" class="btn btn-primary btn-sm" href="https://yibai4.gumroad.com/l/axmezq" target="_blank" rel="noopener noreferrer">Get $29 Migration Pass</a>
                   <button id="btn-open-license" class="btn btn-secondary btn-sm" type="button">Already have a License Key?</button>
+                </div>
+                <div class="gate-offers">
+                  <div class="gate-offer-card">
+                    <strong>Pack 06 v2.0 — 8 Production MCP Templates</strong>
+                    <span>Zero-dep Node 22 + Worker templates (Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot). <strong>$19</strong> w/ code <code>MCP19</code> (reg. $29).</span>
+                    <a id="gate-buy-pack06" class="btn btn-accent btn-sm" href="https://yibai4.gumroad.com/l/wzhtph" target="_blank" rel="noopener noreferrer">Get 8 Templates ($19 w/ MCP19)</a>
+                  </div>
+                  <div class="gate-offer-card">
+                    <strong>48h Done-For-You Migration Sprint</strong>
+                    <span>Hand us your retired Custom GPT or Gemini Gem. We convert, deploy &amp; verify OAuth 2.1 RFC 9728 end-to-end. <strong>$149</strong> fixed.</span>
+                    <a id="gate-buy-sprint" class="btn btn-secondary btn-sm" href="https://yibai4.gumroad.com/l/tzjabr" target="_blank" rel="noopener noreferrer">Book $149 48h Sprint</a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -250,7 +331,7 @@
               <div class="price-amt">$29 <span>one-time</span></div>
               <p class="section-sub">Best for creators, educators &amp; consultants replacing dead <code>chatgpt.com/g/</code> or Gem links.</p>
               <ul class="feature-list">
-                <li>Unlimited 30s OpenAPI / Gem compliance audits</li>
+                <li>Unlimited 9-Check RFC 9728 OpenAPI / Gem audits</li>
                 <li>Full cross-platform <code>SKILL.md</code> &amp; <code>.mcp.json</code> export</li>
                 <li>Complete Cloudflare Worker OAuth 2.1 (PKCE + RFC 9728) code bundle</li>
                 <li>1 permanent standalone BYOK client portal (<code>/p/your-slug</code>)</li>
@@ -274,6 +355,38 @@
             </div>
             <a id="buy-pro-link" class="btn btn-accent" href="https://yibai4.gumroad.com/l/yjrbd" target="_blank" rel="noopener noreferrer">Get $19/mo Hosted Pro</a>
           </div>
+
+          <div class="price-card featured">
+            <div>
+              <span class="badge badge-pass">Best Value · Save $10</span>
+              <h3>Pack 06 v2.0 — 8 Production MCP Templates</h3>
+              <div class="price-amt">$19 <span class="price-strike">$29</span> <span class="promo-pill">MCP19</span></div>
+              <p class="section-sub">Ready-to-ship zero-dependency Node 22 &amp; Cloudflare Worker OAuth 2.1 servers with self-tests.</p>
+              <ul class="feature-list">
+                <li>8 production templates: Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear &amp; HubSpot</li>
+                <li>Full RFC 9728 metadata, <code>401 WWW-Authenticate</code> &amp; PKCE S256 verifier</li>
+                <li>Includes <code>worker.ts</code>, <code>server.mjs</code>, <code>SKILL.md</code> &amp; <code>.mcp.json</code> per template</li>
+                <li>Use promo code <code>MCP19</code> at checkout ($19 one-time, reg. $29)</li>
+              </ul>
+            </div>
+            <a id="buy-pack06-link" class="btn btn-primary" href="https://yibai4.gumroad.com/l/wzhtph" target="_blank" rel="noopener noreferrer">Get Pack 06 v2.0 ($19 w/ MCP19)</a>
+          </div>
+
+          <div class="price-card">
+            <div>
+              <span class="badge badge-warning">Done-For-You</span>
+              <h3>48h Done-For-You Migration Sprint</h3>
+              <div class="price-amt">$149 <span>fixed</span></div>
+              <p class="section-sub">Skip the boilerplate. Our team migrates your retired Custom GPT or Gemini Gem into production MCP.</p>
+              <ul class="feature-list">
+                <li>Full OpenAPI-to-MCP conversion &amp; 9-Check RFC 9728 remediation</li>
+                <li>Static API key wrapped safely behind OAuth 2.1 + PKCE S256</li>
+                <li>Deployed Cloudflare Worker or Node 22 server + verified client configs</li>
+                <li>Delivered within 48 hours via your <a href="/claim">Claim Order</a> brief intake</li>
+              </ul>
+            </div>
+            <a id="buy-sprint-link" class="btn btn-accent" href="https://yibai4.gumroad.com/l/tzjabr" target="_blank" rel="noopener noreferrer">Book $149 48h Sprint</a>
+          </div>
         </div>
 
         <div class="license-bar" id="license-section">
@@ -293,11 +406,12 @@
       <div class="container">
         <div class="panel">
           <div class="panel-head">
-            <h2 class="panel-title">Open-Source Local Linter CLI</h2>
-            <span class="badge badge-info">MIT Licensed</span>
+            <h2 class="panel-title">Open-Source Local Linter CLI &amp; Public /mcp Server</h2>
+            <span class="badge badge-info">v1.5.0 · MIT Licensed</span>
           </div>
-          <p class="section-sub" style="margin-bottom:12px;">Inspect sensitive OpenAPI schemas offline in your terminal before exporting your OAuth 2.1 bundle:</p>
-          <pre class="code-box">node bin/actionbridge-lint.mjs ./my-custom-gpt-openapi.json --title "Deal Desk GPT"</pre>
+          <p class="section-sub" style="margin-bottom:12px;">Inspect sensitive OpenAPI schemas offline with our 9-Check RFC 9728 CLI, or connect Claude Code / Cursor directly to our <strong>4 public MCP tools on <code>/mcp</code></strong>:</p>
+          <pre class="code-box">node bin/actionbridge-lint.mjs ./my-custom-gpt-openapi.json --title "Deal Desk GPT"
+claude mcp add --transport http actionbridge https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp</pre>
         </div>
       </div>
     </section>
@@ -397,12 +511,12 @@
   <footer class="footer">
     <div class="container footer-inner">
       <div>
-        <strong>ActionBridge Labs</strong> · Independent developer migration tooling. Not affiliated with OpenAI, Google, or Anthropic.
+        <strong>ActionBridge Labs</strong> · v1.5.0 (9-Check RFC 9728 · 4 public MCP tools on <code>/mcp</code>). Independent developer migration tooling, not affiliated with OpenAI, Google, or Anthropic.
         <br />Support &amp; Billing: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
       </div>
       <div class="footer-links">
-        <a href="/showcase">Showcase</a>
-        <a href="/lab">Interactive Lab</a>
+        <a href="/showcase">12-SKU Showcase</a>
+        <a href="/lab">10-Model Lab</a>
         <a href="/claim">Claim Order</a>
         <a href="https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5" target="_blank" rel="noopener noreferrer">OAuth 2.1 MCP Guide (Dev.to)</a>
         <a href="/showcase#engineering-guides">All Guides</a>

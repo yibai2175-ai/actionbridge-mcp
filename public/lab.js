@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive Physics Sandbox & 8-Check LaTeX Drift Linter
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v3.0 (10-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -96,6 +96,14 @@ const OFFER_CATALOG = {
     url: 'https://yibai4.gumroad.com/l/gngmvv',
     cta: 'Get Pack 05 72-Anim PPTX Decks ($9 w/ DECK9)'
   },
+  pack06: {
+    url: 'https://yibai4.gumroad.com/l/wzhtph',
+    cta: 'Get Pack 06 v2.0 ($19 w/ MCP19)'
+  },
+  migration_sprint: {
+    url: 'https://yibai4.gumroad.com/l/tzjabr',
+    cta: 'Book 48h Migration Sprint ($149)'
+  },
   bundle_all: {
     url: 'https://yibai4.gumroad.com/l/hrtmnw',
     cta: 'Get All-Access Bundle ($45 w/ BUNDLE45)'
@@ -161,6 +169,20 @@ const MODEL_META = {
     tag: '08 · PUBLIC-KEY ARITHMETIC & ECDLP',
     desc: 'Real Weierstrass curve y² = x³ + ax + b with live discriminant Δ = −16(4a³+27b²), animated chord-and-tangent point addition P + Q = R, scalar multiplication 1P..kP, and toy F₂₃ scatter preview.',
     actionLabel: 'Replay P + Q → kP Steps',
+    offerKey: 'pack03'
+  },
+  mohr: {
+    title: "Mohr's Circle & Euler Column Buckling",
+    tag: '09 · SOLID MECHANICS & STABILITY',
+    desc: '2D plane-stress transformation (σ_x, σ_y, τ_xy) → principal stresses (σ₁, σ₂, τ_max, 2θ_p) with rotated stress element vectors coupled to an Euler pinned-pinned column buckling curve (P_cr = π²EI/(KL)²).',
+    actionLabel: 'Snap θ to Principal Angle θ_p',
+    offerKey: 'pack01'
+  },
+  saddle: {
+    title: 'Neural Saddle Point Escape (SGD vs. Heavy-Ball)',
+    tag: '10 · NON-CONVEX ML OPTIMIZATION',
+    desc: 'Contour landscape f(x,y) = x² − y² + 0.15(x⁴ + y⁴) comparing vanilla SGD stalling near the saddle (0, 0) against Polyak Heavy-Ball momentum escaping rapidly to the twin global minima.',
+    actionLabel: 'Replay Race from Step 0',
     offerKey: 'pack03'
   }
 };
@@ -235,6 +257,27 @@ const state = {
     xP: -0.8,
     k: 4,
     animTime: 0.0
+  },
+  mohr: {
+    sigmaX: 65,
+    sigmaY: -25,
+    tauXY: 42,
+    thetaDeg: -18,
+    loadRatio: 0.88,
+    slenderness: 110,
+    phase: 0.0
+  },
+  saddle: {
+    lr: 0.08,
+    beta: 0.86,
+    y0: 0.03,
+    x0: 1.75,
+    animStep: 0.0,
+    maxSteps: 160,
+    bgCanvas: null,
+    bgCacheKey: '',
+    trajKey: '',
+    trajCache: null
   }
 };
 
@@ -3292,6 +3335,1031 @@ function renderEcc(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 9: Mohr's Circle & Euler Column Buckling
+// ---------------------------------------------------------------------------
+function computeMohrQuantities() {
+  const { sigmaX, sigmaY, tauXY, thetaDeg, loadRatio, slenderness } = state.mohr;
+  const sigmaAvg = 0.5 * (sigmaX + sigmaY);
+  const diffHalf = 0.5 * (sigmaX - sigmaY);
+  const R = Math.sqrt(diffHalf * diffHalf + tauXY * tauXY);
+  const sigma1 = sigmaAvg + R;
+  const sigma2 = sigmaAvg - R;
+  const tauMax = R;
+  const twoThetaPRad = Math.atan2(2 * tauXY, sigmaX - sigmaY);
+  const twoThetaPDeg = (twoThetaPRad * 180) / Math.PI;
+  const thetaPDeg = twoThetaPDeg * 0.5;
+
+  const twoTheta = (2 * thetaDeg * Math.PI) / 180;
+  const c2 = Math.cos(twoTheta);
+  const s2 = Math.sin(twoTheta);
+  const sigmaXp = sigmaAvg + diffHalf * c2 + tauXY * s2;
+  const sigmaYp = sigmaAvg - diffHalf * c2 - tauXY * s2;
+  const tauXpYp = -diffHalf * s2 + tauXY * c2;
+
+  // Euler pinned-pinned column (structural steel E = 200 GPa, A = 1000 mm^2 -> P_cr [kN] = sigma_cr [MPa])
+  const E_GPa = 200.0;
+  const sigmaYield = 250.0;
+  const sigmaCr = (Math.PI * Math.PI * E_GPa * 1000.0) / (slenderness * slenderness);
+  const pCrKN = sigmaCr; // for A = 1.0e-3 m^2 = 1000 mm^2
+  const pAppliedKN = pCrKN * loadRatio;
+  const status = loadRatio >= 1.0 ? 'BUCKLED' : (loadRatio >= 0.85 ? 'CRITICAL' : 'STABLE');
+  const regime = sigmaCr > sigmaYield ? 'Inelastic (Short)' : 'Elastic Euler';
+
+  return {
+    sigmaX,
+    sigmaY,
+    tauXY,
+    thetaDeg,
+    loadRatio,
+    slenderness,
+    sigmaAvg,
+    R,
+    sigma1,
+    sigma2,
+    tauMax,
+    twoThetaPRad,
+    twoThetaPDeg,
+    thetaPDeg,
+    sigmaXp,
+    sigmaYp,
+    tauXpYp,
+    E_GPa,
+    sigmaYield,
+    sigmaCr,
+    pCrKN,
+    pAppliedKN,
+    status,
+    regime
+  };
+}
+
+function drawCanvasArrow(c, x1, y1, x2, y2, color, width = 2.6, headLen = 10) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 1.5) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  c.save();
+  c.strokeStyle = color;
+  c.fillStyle = color;
+  c.lineWidth = width;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x1, y1);
+  c.lineTo(x2 - ux * headLen * 0.65, y2 - uy * headLen * 0.65);
+  c.stroke();
+
+  c.beginPath();
+  c.moveTo(x2, y2);
+  c.lineTo(x2 - ux * headLen - uy * headLen * 0.48, y2 - uy * headLen + ux * headLen * 0.48);
+  c.lineTo(x2 - ux * headLen + uy * headLen * 0.48, y2 - uy * headLen - ux * headLen * 0.48);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+function renderMohr(c, theme) {
+  const q = computeMohrQuantities();
+  const phase = state.mohr.phase;
+  const statusColor = q.status === 'BUCKLED' ? theme.rose : (q.status === 'CRITICAL' ? theme.amber : theme.emerald);
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.mohr.tag,
+    `σ₁ = ${q.sigma1.toFixed(1)} MPa  ·  ${q.status} (${(q.loadRatio * 100).toFixed(0)}% P_cr)`,
+    `σ_avg = ${q.sigmaAvg.toFixed(1)} MPa   |   τ_max = ${q.tauMax.toFixed(1)} MPa   |   2θ_p = ${q.twoThetaPDeg.toFixed(1)}°   |   Euler P_cr = π²EI/(KL)² = ${q.pCrKN.toFixed(1)} kN`
+  );
+
+  // LEFT CARD: Mohr's Circle (equal aspect ratio, +tau downward so CCW 2θ matches element)
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    "Mohr's Circle of Plane Stress  (σ–τ Plane)",
+    `θ = ${q.thetaDeg.toFixed(0)}°  (2θ = ${(q.thetaDeg * 2).toFixed(0)}° CCW)`,
+    theme.cyan
+  );
+
+  const mcRect = { x: 142, y: 194, w: 840, h: 684 };
+  const maxAbsStress = Math.max(85, Math.abs(q.sigma1) + 20, Math.abs(q.sigma2) + 20, q.tauMax + 25);
+  const scale = Math.min((mcRect.w * 0.44) / Math.max(1, maxAbsStress - Math.abs(q.sigmaAvg) * 0.0), (mcRect.h * 0.44) / Math.max(40, q.tauMax + 15));
+  const halfSpanX = (mcRect.w * 0.5) / Math.min(scale, (mcRect.w * 0.44) / maxAbsStress);
+  const effScale = Math.min((mcRect.w * 0.42) / maxAbsStress, (mcRect.h * 0.42) / maxAbsStress);
+  const cx = mcRect.x + mcRect.w * 0.5;
+  const cy = mcRect.y + mcRect.h * 0.5;
+  const toX = (s) => cx + s * effScale;
+  const toY = (t) => cy + t * effScale; // +tau downward!
+
+  c.save();
+  drawRoundRectPath(c, mcRect.x, mcRect.y, mcRect.w, mcRect.h, 8);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.clip();
+
+  // Subtle compression/tension background wash
+  c.fillStyle = theme.isDark ? 'rgba(244, 63, 94, 0.05)' : 'rgba(185, 28, 28, 0.04)';
+  c.fillRect(mcRect.x, mcRect.y, cx - mcRect.x, mcRect.h);
+  c.fillStyle = theme.isDark ? 'rgba(56, 189, 248, 0.05)' : 'rgba(15, 76, 129, 0.04)';
+  c.fillRect(cx, mcRect.y, mcRect.x + mcRect.w - cx, mcRect.h);
+
+  // Adaptive gridlines
+  const tickStep = maxAbsStress > 160 ? 50 : (maxAbsStress > 95 ? 40 : 25);
+  c.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.16)';
+  c.lineWidth = 1;
+  for (let v = -Math.ceil(halfSpanX / tickStep) * tickStep - 100; v <= 300; v += tickStep) {
+    const px = toX(v);
+    if (px >= mcRect.x && px <= mcRect.x + mcRect.w) {
+      c.beginPath();
+      c.moveTo(px, mcRect.y);
+      c.lineTo(px, mcRect.y + mcRect.h);
+      c.stroke();
+    }
+    const py = toY(v);
+    if (py >= mcRect.y && py <= mcRect.y + mcRect.h) {
+      c.beginPath();
+      c.moveTo(mcRect.x, py);
+      c.lineTo(mcRect.x + mcRect.w, py);
+      c.stroke();
+    }
+  }
+
+  // Primary axes σ and τ (+τ down)
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(mcRect.x, cy);
+  c.lineTo(mcRect.x + mcRect.w, cy);
+  c.moveTo(cx, mcRect.y);
+  c.lineTo(cx, mcRect.y + mcRect.h);
+  c.stroke();
+
+  // Circle fill & glowing rim
+  const cX = toX(q.sigmaAvg);
+  const cY = toY(0);
+  const rPx = q.R * effScale;
+
+  if (rPx > 1) {
+    c.save();
+    c.fillStyle = theme.isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(15, 76, 129, 0.06)';
+    c.beginPath();
+    c.arc(cX, cY, rPx, 0, Math.PI * 2);
+    c.fill();
+
+    if (theme.isDark) {
+      c.strokeStyle = theme.cyan;
+      c.globalAlpha = 0.24;
+      c.lineWidth = 10;
+      c.shadowColor = theme.cyan;
+      c.shadowBlur = 16;
+      c.beginPath();
+      c.arc(cX, cY, rPx, 0, Math.PI * 2);
+      c.stroke();
+      c.globalAlpha = 1;
+      c.shadowBlur = 0;
+    }
+    c.strokeStyle = theme.cyan;
+    c.lineWidth = 3.2;
+    c.beginPath();
+    c.arc(cX, cY, rPx, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+
+  // Reference angle arc from A (θ=0) to A' (θ)
+  const phiA = Math.atan2(q.tauXY, q.sigmaX - q.sigmaAvg); // in screen coords (+y down)
+  const twoThetaRad = (2 * q.thetaDeg * Math.PI) / 180;
+  if (rPx > 24 && Math.abs(q.thetaDeg) > 0.5) {
+    const arcR = Math.min(rPx * 0.44, 72);
+    c.save();
+    c.strokeStyle = theme.amberSoft;
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.arc(cX, cY, arcR, phiA, phiA - twoThetaRad, twoThetaRad > 0);
+    c.stroke();
+    const midPhi = phiA - twoThetaRad * 0.5;
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = theme.amberSoft;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(`2θ`, cX + Math.cos(midPhi) * (arcR + 18), cY + Math.sin(midPhi) * (arcR + 18));
+    c.restore();
+  }
+
+  // Reference diameter A–B (θ = 0°, dashed)
+  const ax = toX(q.sigmaX);
+  const ay = toY(q.tauXY);
+  const bx = toX(q.sigmaY);
+  const by = toY(-q.tauXY);
+  drawGlowPath(c, [[ax, ay], [bx, by]], theme.muted, 2.0, false, true);
+
+  // Active rotated diameter A'–B' (θ, glowing amber/emerald)
+  const apx = toX(q.sigmaXp);
+  const apy = toY(q.tauXpYp);
+  const bpx = toX(q.sigmaYp);
+  const bpy = toY(-q.tauXpYp);
+  drawGlowPath(c, [[apx, apy], [bpx, bpy]], theme.amber, 3.2, theme.isDark);
+
+  // Key dots: Center, σ1, σ2, τ_max, A, A', B'
+  drawGlowDot(c, cX, cY, 5.5, theme.cyanSoft, false);
+  drawGlowDot(c, toX(q.sigma1), cY, 7.5, theme.emerald, theme.isDark);
+  drawGlowDot(c, toX(q.sigma2), cY, 7.5, theme.rose, theme.isDark);
+  drawGlowDot(c, cX, toY(q.tauMax), 6.0, theme.cyan, false);
+  drawGlowDot(c, cX, toY(-q.tauMax), 6.0, theme.cyan, false);
+  drawGlowDot(c, ax, ay, 6.5, theme.muted, false);
+  drawGlowDot(c, bx, by, 6.0, theme.muted, false);
+  drawGlowDot(c, apx, apy, 9.0, theme.amber, theme.isDark);
+  drawGlowDot(c, bpx, bpy, 7.5, theme.amberSoft, theme.isDark);
+
+  // Crisp point labels
+  c.font = '700 15px "JetBrains Mono", monospace';
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  c.fillStyle = theme.emerald;
+  c.fillText(`σ₁=${q.sigma1.toFixed(1)}`, toX(q.sigma1) + 12, cY - 22);
+  c.textAlign = 'right';
+  c.fillStyle = theme.rose;
+  c.fillText(`σ₂=${q.sigma2.toFixed(1)}`, toX(q.sigma2) - 12, cY - 22);
+  c.textAlign = 'center';
+  c.fillStyle = theme.cyanSoft;
+  c.fillText(`C(${q.sigmaAvg.toFixed(0)}, 0)`, cX, cY + 24);
+  c.fillText(`+τ_max = ${q.tauMax.toFixed(1)}`, cX, Math.min(mcRect.y + mcRect.h - 20, toY(q.tauMax) + 22));
+  c.fillText(`−τ_max = −${q.tauMax.toFixed(1)}`, cX, Math.max(mcRect.y + 20, toY(-q.tauMax) - 22));
+
+  // Label A and A'
+  c.textAlign = q.sigmaX >= q.sigmaAvg ? 'left' : 'right';
+  c.fillStyle = theme.muted;
+  c.fillText(`A (${q.sigmaX.toFixed(0)}, ${q.tauXY.toFixed(0)})`, ax + (q.sigmaX >= q.sigmaAvg ? 12 : -12), ay + 16);
+  c.textAlign = q.sigmaXp >= q.sigmaAvg ? 'left' : 'right';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`A' (${q.sigmaXp.toFixed(1)}, ${q.tauXpYp.toFixed(1)})`, apx + (q.sigmaXp >= q.sigmaAvg ? 14 : -14), apy - 16);
+
+  // Small axis titles inside plot
+  c.font = '600 15px Inter, sans-serif';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'left';
+  c.fillText('COMPRESSION (−σ)', mcRect.x + 14, mcRect.y + 22);
+  c.textAlign = 'right';
+  c.fillText('TENSION (+σ)', mcRect.x + mcRect.w - 14, mcRect.y + 22);
+  c.fillText('+σ (MPa) →', mcRect.x + mcRect.w - 14, cy - 16);
+  c.textAlign = 'left';
+  c.fillText('↓ +τ (CW shear)', cx + 10, mcRect.y + mcRect.h - 20);
+  c.fillText('↑ −τ (CCW shear)', cx + 10, mcRect.y + 42);
+  c.restore();
+
+  // Stroke outer border of Mohr plot
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.6;
+  drawRoundRectPath(c, mcRect.x, mcRect.y, mcRect.w, mcRect.h, 8);
+  c.stroke();
+
+  // Bottom status pill inside Left Card
+  const nearPrincipal = Math.abs(q.tauXpYp) < 1.5;
+  const pillMsg = nearPrincipal
+    ? `PRINCIPAL PLANE ALIGNED  ·  τ_x'y' ≈ 0  (σ₁ = ${q.sigma1.toFixed(1)}, σ₂ = ${q.sigma2.toFixed(1)} MPa)`
+    : `Plane Rotated θ = ${q.thetaDeg.toFixed(0)}°  ·  Principal Angle θ_p = ${q.thetaPDeg.toFixed(1)}°  (2θ_p = ${q.twoThetaPDeg.toFixed(1)}°)`;
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const pw = c.measureText(pillMsg).width + 32;
+  drawRoundRectPath(c, mcRect.x, 902, Math.min(mcRect.w, pw), 38, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+  c.fill();
+  c.strokeStyle = nearPrincipal ? theme.emerald : theme.amber;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  c.fillText(pillMsg, mcRect.x + 16, 921);
+
+  // Legend row
+  c.font = '600 15px Inter, sans-serif';
+  let lx = mcRect.x;
+  const leg = [
+    { col: theme.emerald, lbl: 'σ₁ (Max Principal)' },
+    { col: theme.rose, lbl: 'σ₂ (Min Principal)' },
+    { col: theme.amber, lbl: "A'–B' Rotated (θ)" },
+    { col: theme.muted, lbl: 'A–B Ref (θ=0°)' }
+  ];
+  for (const item of leg) {
+    c.fillStyle = item.col;
+    c.fillRect(lx, 964, 20, 5);
+    c.fillStyle = theme.muted;
+    c.fillText(item.lbl, lx + 28, 966);
+    lx += c.measureText(item.lbl).width + 58;
+  }
+
+  // TOP-RIGHT CARD: Rotated 2D Stress Element & Principal Stress Readout
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Rotated 2D Stress Element & Invariants',
+    `R = τ_max = ${q.tauMax.toFixed(1)} MPa`,
+    theme.amber
+  );
+
+  // Stress element graphic (left sub-region)
+  const elCx = 1264;
+  const elCy = 352;
+  const boxHalf = 62;
+  const rotRad = (-q.thetaDeg * Math.PI) / 180; // CCW visual rotation on screen
+
+  // Reference ghost square (θ = 0°)
+  c.save();
+  c.translate(elCx, elCy);
+  c.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.3)' : 'rgba(100,116,139,0.35)';
+  c.setLineDash([6, 6]);
+  c.lineWidth = 1.6;
+  c.strokeRect(-boxHalf, -boxHalf, boxHalf * 2, boxHalf * 2);
+  c.setLineDash([]);
+
+  // Rotated square element
+  c.rotate(rotRad);
+  drawRoundRectPath(c, -boxHalf, -boxHalf, boxHalf * 2, boxHalf * 2, 4);
+  c.fillStyle = theme.isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(15, 76, 129, 0.10)';
+  c.fill();
+  c.strokeStyle = theme.cyan;
+  c.lineWidth = 2.6;
+  c.stroke();
+
+  // Normal stress arrows σ_x' (on ±x faces)
+  const normScale = 0.36;
+  const sxLen = Math.min(62, Math.max(18, Math.abs(q.sigmaXp) * normScale));
+  const sxCol = q.sigmaXp >= 0 ? theme.emerald : theme.rose;
+  if (Math.abs(q.sigmaXp) > 0.8) {
+    if (q.sigmaXp > 0) {
+      drawCanvasArrow(c, boxHalf + 4, 0, boxHalf + 4 + sxLen, 0, sxCol, 3.0, 10);
+      drawCanvasArrow(c, -boxHalf - 4, 0, -boxHalf - 4 - sxLen, 0, sxCol, 3.0, 10);
+    } else {
+      drawCanvasArrow(c, boxHalf + 4 + sxLen, 0, boxHalf + 4, 0, sxCol, 3.0, 10);
+      drawCanvasArrow(c, -boxHalf - 4 - sxLen, 0, -boxHalf - 4, 0, sxCol, 3.0, 10);
+    }
+  }
+
+  // Normal stress arrows σ_y' (on ±y faces)
+  const syLen = Math.min(62, Math.max(18, Math.abs(q.sigmaYp) * normScale));
+  const syCol = q.sigmaYp >= 0 ? theme.emerald : theme.rose;
+  if (Math.abs(q.sigmaYp) > 0.8) {
+    if (q.sigmaYp > 0) {
+      drawCanvasArrow(c, 0, -boxHalf - 4, 0, -boxHalf - 4 - syLen, syCol, 3.0, 10);
+      drawCanvasArrow(c, 0, boxHalf + 4, 0, boxHalf + 4 + syLen, syCol, 3.0, 10);
+    } else {
+      drawCanvasArrow(c, 0, -boxHalf - 4 - syLen, 0, -boxHalf - 4, syCol, 3.0, 10);
+      drawCanvasArrow(c, 0, boxHalf + 4 + syLen, 0, boxHalf + 4, syCol, 3.0, 10);
+    }
+  }
+
+  // Shear arrows τ_x'y' along all 4 edges
+  const tLen = Math.min(44, Math.max(14, Math.abs(q.tauXpYp) * 0.42));
+  if (Math.abs(q.tauXpYp) > 0.8) {
+    const dir = q.tauXpYp > 0 ? 1 : -1;
+    const off = boxHalf + 11;
+    // +x face
+    drawCanvasArrow(c, off, dir * tLen * 0.5, off, -dir * tLen * 0.5, theme.amber, 2.4, 8);
+    // -x face
+    drawCanvasArrow(c, -off, -dir * tLen * 0.5, -off, dir * tLen * 0.5, theme.amber, 2.4, 8);
+    // -y (top) face
+    drawCanvasArrow(c, -dir * tLen * 0.5, -off, dir * tLen * 0.5, -off, theme.amber, 2.4, 8);
+    // +y (bottom) face
+    drawCanvasArrow(c, dir * tLen * 0.5, off, -dir * tLen * 0.5, off, theme.amber, 2.4, 8);
+  }
+
+  // Element interior label
+  c.font = '700 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.text;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(`θ=${q.thetaDeg.toFixed(0)}°`, 0, 0);
+  c.restore();
+
+  // Readout caption beneath element
+  c.font = '600 14px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.fillText('Dashed: θ = 0° ref  ·  Solid: rotated frame', elCx, 504);
+
+  // Right sub-region: crisp stress invariant table
+  const tx = 1480;
+  const rows = [
+    ["σ₁ (Max Principal)", `${q.sigma1.toFixed(2)} MPa`, theme.emerald],
+    ["σ₂ (Min Principal)", `${q.sigma2.toFixed(2)} MPa`, theme.rose],
+    ["τ_max (In-Plane)", `${q.tauMax.toFixed(2)} MPa`, theme.cyanSoft],
+    ["2θ_p (Principal)", `${q.twoThetaPDeg.toFixed(1)}°`, theme.amberSoft],
+    ["σ_x' (Rotated)", `${q.sigmaXp.toFixed(2)} MPa`, theme.text],
+    ["σ_y' (Rotated)", `${q.sigmaYp.toFixed(2)} MPa`, theme.text],
+    ["τ_x'y' (Shear)", `${q.tauXpYp.toFixed(2)} MPa`, theme.amber]
+  ];
+  rows.forEach(([lbl, val, col], i) => {
+    const ry = 194 + i * 44;
+    drawRoundRectPath(c, tx, ry, 360, 36, 6);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.lineWidth = 1;
+    c.stroke();
+
+    c.font = '600 14px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, tx + 12, ry + 18);
+
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.textAlign = 'right';
+    c.fillText(val, tx + 348, ry + 18);
+  });
+
+  // BOTTOM-RIGHT CARD: Euler Column Buckling Mode Shape & Critical Stress Curve
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'Euler Column Buckling  (Pinned–Pinned, K = 1)',
+    `P/P_cr = ${q.loadRatio.toFixed(2)} · ${q.status}`,
+    statusColor
+  );
+
+  // Left sub-panel: animated column deflection shape
+  const colBox = { x: 1088, y: 650, w: 230, h: 320 };
+  drawRoundRectPath(c, colBox.x, colBox.y, colBox.w, colBox.h, 8);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+
+  const colX = colBox.x + colBox.w * 0.5;
+  const colTop = colBox.y + 58;
+  const colBot = colBox.y + colBox.h - 36;
+  const colH = colBot - colTop;
+
+  // Undeflected centerline
+  c.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.3)' : 'rgba(100,116,139,0.35)';
+  c.setLineDash([5, 5]);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(colX, colTop);
+  c.lineTo(colX, colBot);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Deflection amplitude (Southwell amplification -> buckled mode sway)
+  const sway = q.loadRatio >= 1.0
+    ? (36 + 38 * Math.min(1, q.loadRatio - 0.96)) * Math.sin(phase * 3.1)
+    : Math.min(26, 3.2 / Math.max(0.11, 1.0 - q.loadRatio)) * Math.sin(phase * 2.2);
+
+  const colPts = [];
+  for (let i = 0; i <= 48; i += 1) {
+    const u = i / 48;
+    const dx = sway * Math.sin(Math.PI * u);
+    colPts.push([colX + dx, colTop + colH * u]);
+  }
+  drawGlowPath(c, colPts, statusColor, 5.2, theme.isDark);
+
+  // Pin supports
+  drawGlowDot(c, colX, colTop, 6, theme.text, false);
+  drawGlowDot(c, colX, colBot, 6, theme.text, false);
+  c.beginPath();
+  c.moveTo(colX - 18, colBot + 16);
+  c.lineTo(colX, colBot + 2);
+  c.lineTo(colX + 18, colBot + 16);
+  c.closePath();
+  c.fillStyle = theme.axis;
+  c.fill();
+
+  // Applied compressive load arrow P at top
+  drawCanvasArrow(c, colX, colTop - 44, colX, colTop - 8, statusColor, 3.4, 11);
+  c.font = '700 14px "JetBrains Mono", monospace';
+  c.fillStyle = statusColor;
+  c.textAlign = 'left';
+  c.fillText(`P=${q.pAppliedKN.toFixed(0)}kN`, colX + 14, colTop - 32);
+
+  c.font = '700 13px "JetBrains Mono", monospace';
+  c.textAlign = 'center';
+  c.fillStyle = statusColor;
+  c.fillText(q.status, colX, colBot + 26);
+
+  // Right sub-panel: Euler curve σ_cr vs KL/r
+  const eRect = { x: 1388, y: 656, w: 446, h: 254 };
+  const eMap = drawAxesBox(
+    c,
+    theme,
+    eRect,
+    30,
+    210,
+    0,
+    300,
+    [40, 80, 120, 160, 200],
+    [0, 100, 200, 300],
+    'Slenderness Ratio  KL / r',
+    'σ_cr (MPa)'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(eRect.x, eRect.y, eRect.w, eRect.h);
+  c.clip();
+
+  // Yield cap line (250 MPa steel)
+  const pyYield = eMap.toPxY(q.sigmaYield);
+  c.strokeStyle = theme.amber;
+  c.setLineDash([7, 5]);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(eRect.x, pyYield);
+  c.lineTo(eRect.x + eRect.w, pyYield);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Euler hyperbola σ_cr = π² E / (KL/r)²
+  const ePts = [];
+  for (let lam = 35; lam <= 210; lam += 2) {
+    const sCr = (Math.PI * Math.PI * 200000.0) / (lam * lam);
+    ePts.push([eMap.toPxX(lam), eMap.toPxY(Math.min(340, sCr))]);
+  }
+  drawGlowPath(c, ePts, theme.cyan, 3.2, theme.isDark);
+
+  // Operating point (slenderness, applied stress)
+  const sApplied = Math.min(295, q.pAppliedKN);
+  const sCrPlot = Math.min(295, q.sigmaCr);
+  drawGlowPath(c, [[eMap.toPxX(q.slenderness), eMap.toPxY(0)], [eMap.toPxX(q.slenderness), eMap.toPxY(sCrPlot)]], theme.muted, 1.5, false, true);
+  drawGlowDot(c, eMap.toPxX(q.slenderness), eMap.toPxY(sCrPlot), 6.5, theme.cyanSoft, false);
+  drawGlowDot(c, eMap.toPxX(q.slenderness), eMap.toPxY(sApplied), 8.5, statusColor, theme.isDark);
+
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'right';
+  c.fillText('σ_y ≈ 250 MPa (Yield)', eRect.x + eRect.w - 10, pyYield - 12);
+  c.restore();
+
+  // Compact Euler footer pill inside bottom-right card
+  c.font = '600 14px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'left';
+  c.fillText(`E = 200 GPa · A = 10 cm²  |  P_cr = ${q.pCrKN.toFixed(1)} kN  ·  ${q.regime}`, 1388, 968);
+}
+
+// ---------------------------------------------------------------------------
+// Model 10: Neural Saddle Point Escape (SGD vs. Heavy-Ball Momentum)
+// ---------------------------------------------------------------------------
+function saddleF(x, y) {
+  return x * x - y * y + 0.15 * (x * x * x * x + y * y * y * y);
+}
+
+function saddleGrad(x, y) {
+  return [2 * x + 0.6 * x * x * x, -2 * y + 0.6 * y * y * y];
+}
+
+function computeSaddleTrajectories() {
+  const { lr, beta, x0, y0, maxSteps } = state.saddle;
+  const key = `${lr.toFixed(3)}|${beta.toFixed(3)}|${x0.toFixed(3)}|${y0.toFixed(4)}|${maxSteps}`;
+  if (state.saddle.trajKey === key && state.saddle.trajCache) {
+    return state.saddle.trajCache;
+  }
+
+  const fMin = -10 / 6; // -1.6667 at (0, ±sqrt(10/3))
+  const runOpt = (useMomentum) => {
+    const pts = [];
+    let x = x0;
+    let y = y0;
+    let vx = 0;
+    let vy = 0;
+    let escapeStep = null;
+    let diverged = false;
+    for (let t = 0; t <= maxSteps; t += 1) {
+      const f = saddleF(x, y);
+      const [gx, gy] = saddleGrad(x, y);
+      const gNorm = Math.hypot(gx, gy);
+      pts.push({ t, x, y, f, gNorm });
+      if (escapeStep === null && Math.abs(y) >= 1.25 && f < -1.1) escapeStep = t;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 8 || Math.abs(y) > 8) {
+        diverged = true;
+        break;
+      }
+      if (useMomentum) {
+        vx = beta * vx - lr * gx;
+        vy = beta * vy - lr * gy;
+        x += vx;
+        y += vy;
+      } else {
+        x -= lr * gx;
+        y -= lr * gy;
+      }
+    }
+    return { pts, escapeStep, diverged };
+  };
+
+  const sgd = runOpt(false);
+  const mom = runOpt(true);
+  const res = { key, fMin, sgd, mom };
+  state.saddle.trajKey = key;
+  state.saddle.trajCache = res;
+  return res;
+}
+
+function ensureSaddleBgCanvas(theme, plotW, plotH) {
+  const bgKey = `${theme.isDark ? 'd' : 'p'}|${plotW}x${plotH}`;
+  if (state.saddle.bgCanvas && state.saddle.bgCacheKey === bgKey) {
+    return state.saddle.bgCanvas;
+  }
+
+  const off = document.createElement('canvas');
+  off.width = plotW;
+  off.height = plotH;
+  const oc = off.getContext('2d');
+
+  // Render crisp contour heatmap at 220x220 then upscale smoothly
+  const res = 220;
+  const small = document.createElement('canvas');
+  small.width = res;
+  small.height = res;
+  const sc = small.getContext('2d');
+  const img = sc.createImageData(res, res);
+  const data = img.data;
+  const dom = 2.6;
+  const fLo = -1.75;
+  const fHi = 7.5;
+
+  for (let py = 0; py < res; py += 1) {
+    const y = dom - (py / (res - 1)) * (2 * dom);
+    for (let px = 0; px < res; px += 1) {
+      const x = -dom + (px / (res - 1)) * (2 * dom);
+      const val = saddleF(x, y);
+      const norm = Math.max(0, Math.min(1, (Math.asinh((val - 0.0) * 0.65) - Math.asinh(fLo * 0.65)) / (Math.asinh(fHi * 0.65) - Math.asinh(fLo * 0.65))));
+
+      // Crisp contour lines every Δf = 0.55 + bold zero separatrix
+      const contourFrac = Math.abs(((val % 0.55) + 0.55) % 0.55 - 0.275);
+      const isContour = contourFrac < 0.018;
+      const isSeparatrix = Math.abs(val) < 0.045;
+
+      let r;
+      let g;
+      let b;
+      if (theme.isDark) {
+        // Deep emerald-navy valley -> cobalt -> slate-amber saddle -> crimson ridges
+        if (norm < 0.42) {
+          const u = norm / 0.42;
+          r = 8 + 18 * u;
+          g = 52 + 28 * u;
+          b = 76 + 52 * u;
+        } else if (norm < 0.68) {
+          const u = (norm - 0.42) / 0.26;
+          r = 26 + 54 * u;
+          g = 80 - 20 * u;
+          b = 128 - 26 * u;
+        } else {
+          const u = (norm - 0.68) / 0.32;
+          r = 80 + 96 * u;
+          g = 60 - 16 * u;
+          b = 102 - 42 * u;
+        }
+        if (isContour) { r += 26; g += 34; b += 42; }
+        if (isSeparatrix) { r = 125; g = 211; b = 252; }
+      } else {
+        // Lecture Paper: soft mint valley -> warm cream -> muted terracotta high walls
+        if (norm < 0.42) {
+          const u = norm / 0.42;
+          r = 200 + 36 * u;
+          g = 232 + 12 * u;
+          b = 224 + 14 * u;
+        } else if (norm < 0.68) {
+          const u = (norm - 0.42) / 0.26;
+          r = 236 + 12 * u;
+          g = 244 - 24 * u;
+          b = 238 - 44 * u;
+        } else {
+          const u = (norm - 0.68) / 0.32;
+          r = 248 - 28 * u;
+          g = 220 - 66 * u;
+          b = 194 - 66 * u;
+        }
+        if (isContour) { r -= 26; g -= 26; b -= 24; }
+        if (isSeparatrix) { r = 15; g = 76; b = 129; }
+      }
+
+      const idx = (py * res + px) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      data[idx + 3] = 255;
+    }
+  }
+  sc.putImageData(img, 0, 0);
+
+  oc.imageSmoothingEnabled = true;
+  oc.drawImage(small, 0, 0, plotW, plotH);
+
+  // Subtle vector field arrows
+  const toX = (xv) => ((xv + dom) / (2 * dom)) * plotW;
+  const toY = (yv) => ((dom - yv) / (2 * dom)) * plotH;
+  oc.strokeStyle = theme.isDark ? 'rgba(226, 232, 240, 0.20)' : 'rgba(30, 41, 59, 0.18)';
+  oc.lineWidth = 1.1;
+  for (let gx = -2.2; gx <= 2.21; gx += 0.55) {
+    for (let gy = -2.2; gy <= 2.21; gy += 0.55) {
+      const [dx, dy] = saddleGrad(gx, gy);
+      const len = Math.hypot(dx, dy);
+      if (len < 0.08) continue;
+      const s = 14 * Math.min(1, len / 3.5);
+      const px = toX(gx);
+      const py = toY(gy);
+      oc.beginPath();
+      oc.moveTo(px, py);
+      oc.lineTo(px - (dx / len) * s, py + (dy / len) * s);
+      oc.stroke();
+    }
+  }
+
+  state.saddle.bgCanvas = off;
+  state.saddle.bgCacheKey = bgKey;
+  return off;
+}
+
+function renderSaddle(c, theme) {
+  const { lr, beta, maxSteps, animStep } = state.saddle;
+  const data = computeSaddleTrajectories();
+  const sIdx = Math.min(data.sgd.pts.length - 1, Math.floor(animStep));
+  const mIdx = Math.min(data.mom.pts.length - 1, Math.floor(animStep));
+  const curS = data.sgd.pts[sIdx];
+  const curM = data.mom.pts[mIdx];
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.saddle.tag,
+    `Step ${Math.min(maxSteps, Math.floor(animStep))} / ${maxSteps}  ·  η=${lr.toFixed(2)}, β=${beta.toFixed(2)}`,
+    'f(x, y) = x² − y² + 0.15(x⁴ + y⁴)   |   Saddle (0, 0): λ₁=+2, λ₂=−2   |   Global Minima (0, ±1.826): f* = −1.667'
+  );
+
+  // LEFT CARD: Contour Heatmap & Dual Optimizer Trails
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    'Saddle Contour Landscape & Particle Trails',
+    `x₀ = ${state.saddle.x0.toFixed(2)}, y₀ = ${state.saddle.y0.toFixed(3)}`,
+    theme.cyan
+  );
+
+  const pRect = { x: 126, y: 192, w: 848, h: 684 };
+  const dom = 2.6;
+  const toX = (xv) => pRect.x + ((xv + dom) / (2 * dom)) * pRect.w;
+  const toY = (yv) => pRect.y + ((dom - yv) / (2 * dom)) * pRect.h;
+
+  c.save();
+  drawRoundRectPath(c, pRect.x, pRect.y, pRect.w, pRect.h, 8);
+  c.clip();
+  const bg = ensureSaddleBgCanvas(theme, pRect.w, pRect.h);
+  c.drawImage(bg, pRect.x, pRect.y);
+
+  // Coordinate zero axes
+  c.strokeStyle = theme.isDark ? 'rgba(248, 250, 252, 0.25)' : 'rgba(15, 23, 42, 0.28)';
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.moveTo(toX(0), pRect.y);
+  c.lineTo(toX(0), pRect.y + pRect.h);
+  c.moveTo(pRect.x, toY(0));
+  c.lineTo(pRect.x + pRect.w, toY(0));
+  c.stroke();
+
+  // Critical point markers: Saddle (0, 0) & Global Minima (0, ±1.8257)
+  const yStar = Math.sqrt(10 / 3);
+  drawGlowDot(c, toX(0), toY(0), 7.5, theme.rose, theme.isDark);
+  drawGlowDot(c, toX(0), toY(yStar), 8, theme.emerald, theme.isDark);
+  drawGlowDot(c, toX(0), toY(-yStar), 8, theme.emerald, theme.isDark);
+
+  c.font = '700 14px "JetBrains Mono", monospace';
+  c.textBaseline = 'middle';
+  c.fillStyle = theme.isDark ? '#f8fafc' : '#0f172a';
+  c.textAlign = 'left';
+  c.fillText('Saddle (0, 0)', toX(0) + 12, toY(0) - 16);
+  c.fillStyle = theme.emerald;
+  c.fillText('Min (0, +1.83)', toX(0) + 14, toY(yStar));
+  c.fillText('Min (0, −1.83)', toX(0) + 14, toY(-yStar));
+
+  // Build animated trails
+  const sTrail = [];
+  for (let i = 0; i <= sIdx; i += 1) {
+    sTrail.push([toX(data.sgd.pts[i].x), toY(data.sgd.pts[i].y)]);
+  }
+  const mTrail = [];
+  for (let i = 0; i <= mIdx; i += 1) {
+    mTrail.push([toX(data.mom.pts[i].x), toY(data.mom.pts[i].y)]);
+  }
+
+  // Heavy-Ball trail (emerald/cyan) & Vanilla SGD trail (amber/rose)
+  drawGlowPath(c, sTrail, theme.amber, 3.8, theme.isDark);
+  drawGlowPath(c, mTrail, theme.emerald, 4.2, theme.isDark);
+
+  // Start point
+  drawGlowDot(c, toX(state.saddle.x0), toY(state.saddle.y0), 6.5, theme.text, false);
+
+  // Current moving optimizer particles
+  drawGlowDot(c, toX(curS.x), toY(curS.y), 9.5, theme.amber, theme.isDark);
+  drawGlowDot(c, toX(curM.x), toY(curM.y), 10.5, theme.emerald, theme.isDark);
+
+  // Floating particle tags
+  c.font = '700 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`SGD`, toX(curS.x) + 14, toY(curS.y) - 10);
+  c.fillStyle = theme.emerald;
+  c.fillText(`HB`, toX(curM.x) + 14, toY(curM.y) + 12);
+  c.restore();
+
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.6;
+  drawRoundRectPath(c, pRect.x, pRect.y, pRect.w, pRect.h, 8);
+  c.stroke();
+
+  // Status banner inside left card
+  const escS = data.sgd.escapeStep !== null ? `t=${data.sgd.escapeStep}` : (data.sgd.diverged ? 'DIVERGED' : 'Stalled');
+  const escM = data.mom.escapeStep !== null ? `t=${data.mom.escapeStep}` : (data.mom.diverged ? 'DIVERGED' : 'Stalled');
+  const bannerTxt = `Escape Step  ·  Heavy-Ball (β=${beta.toFixed(2)}): ${escM}   vs.   Vanilla SGD: ${escS}`;
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const bw = c.measureText(bannerTxt).width + 32;
+  drawRoundRectPath(c, pRect.x, 898, Math.min(pRect.w, bw), 38, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.90)' : 'rgba(255, 255, 255, 0.94)';
+  c.fill();
+  c.strokeStyle = theme.emerald;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  c.fillText(bannerTxt, pRect.x + 16, 917);
+
+  // Legend row
+  c.font = '600 15px Inter, sans-serif';
+  const sLeg = [
+    { col: theme.emerald, lbl: 'Heavy-Ball Momentum (β > 0)' },
+    { col: theme.amber, lbl: 'Vanilla SGD (β = 0)' },
+    { col: theme.rose, lbl: 'Saddle (0, 0)' },
+    { col: theme.cyanSoft, lbl: 'f = 0 Separatrix' }
+  ];
+  let lx = pRect.x;
+  for (const item of sLeg) {
+    c.fillStyle = item.col;
+    c.fillRect(lx, 962, 20, 5);
+    c.fillStyle = theme.muted;
+    c.fillText(item.lbl, lx + 28, 964);
+    lx += c.measureText(item.lbl).width + 54;
+  }
+
+  // TOP-RIGHT CARD: Loss Curve f(x_t, y_t) vs Iteration t
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Objective Loss  f(x_t, y_t)  vs.  Iteration',
+    `f* = ${data.fMin.toFixed(3)}`,
+    theme.emerald
+  );
+
+  const lRect = { x: 1144, y: 188, w: 694, h: 288 };
+  const fPeak = Math.max(1.5, Math.min(8.0, Math.max(data.sgd.pts[0].f, data.mom.pts[0].f) + 0.5));
+  const lMap = drawAxesBox(
+    c,
+    theme,
+    lRect,
+    0,
+    maxSteps,
+    -2.0,
+    fPeak,
+    [0, 40, 80, 120, 160],
+    [-1.5, 0, Math.round(fPeak * 0.5), Math.round(fPeak)],
+    'Iteration t',
+    'Loss f(x, y)'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(lRect.x, lRect.y, lRect.w, lRect.h);
+  c.clip();
+
+  // Reference lines: saddle f=0 and global min f*=-1.667
+  c.strokeStyle = theme.rose;
+  c.setLineDash([6, 6]);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(lRect.x, lMap.toPxY(0));
+  c.lineTo(lRect.x + lRect.w, lMap.toPxY(0));
+  c.stroke();
+
+  c.strokeStyle = theme.emerald;
+  c.beginPath();
+  c.moveTo(lRect.x, lMap.toPxY(data.fMin));
+  c.lineTo(lRect.x + lRect.w, lMap.toPxY(data.fMin));
+  c.stroke();
+  c.setLineDash([]);
+
+  // Faint full preview curves
+  const sFull = data.sgd.pts.map((p) => [lMap.toPxX(p.t), lMap.toPxY(Math.max(-2.0, Math.min(fPeak, p.f)))]);
+  const mFull = data.mom.pts.map((p) => [lMap.toPxX(p.t), lMap.toPxY(Math.max(-2.0, Math.min(fPeak, p.f)))]);
+  c.globalAlpha = 0.25;
+  drawGlowPath(c, sFull, theme.amber, 2.0, false);
+  drawGlowPath(c, mFull, theme.emerald, 2.0, false);
+  c.globalAlpha = 1;
+
+  // Animated progress curves
+  drawGlowPath(c, sFull.slice(0, sIdx + 1), theme.amber, 3.4, theme.isDark);
+  drawGlowPath(c, mFull.slice(0, mIdx + 1), theme.emerald, 3.6, theme.isDark);
+  drawGlowDot(c, lMap.toPxX(curS.t), lMap.toPxY(Math.max(-2.0, Math.min(fPeak, curS.f))), 7, theme.amber, theme.isDark);
+  drawGlowDot(c, lMap.toPxX(curM.t), lMap.toPxY(Math.max(-2.0, Math.min(fPeak, curM.f))), 7, theme.emerald, theme.isDark);
+
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.rose;
+  c.textAlign = 'right';
+  c.fillText('Saddle Plateau f = 0', lRect.x + lRect.w - 10, lMap.toPxY(0) - 12);
+  c.restore();
+
+  // BOTTOM-RIGHT CARD: Log Gradient Norm log10(||∇f||) + Escape Telemetry
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'Gradient Norm  log₁₀ ‖∇f(x_t, y_t)‖  & Escape Race',
+    `Δt = ${data.sgd.escapeStep !== null && data.mom.escapeStep !== null ? `${data.sgd.escapeStep - data.mom.escapeStep} steps` : 'Live'}`,
+    theme.amber
+  );
+
+  const gRect = { x: 1144, y: 650, w: 694, h: 222 };
+  const gMap = drawAxesBox(
+    c,
+    theme,
+    gRect,
+    0,
+    maxSteps,
+    -3.5,
+    1.5,
+    [0, 40, 80, 120, 160],
+    [-3, -2, -1, 0, 1],
+    'Iteration t',
+    'log₁₀ ‖∇f‖'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(gRect.x, gRect.y, gRect.w, gRect.h);
+  c.clip();
+
+  const sgFull = data.sgd.pts.map((p) => [gMap.toPxX(p.t), gMap.toPxY(Math.max(-3.5, Math.min(1.5, Math.log10(Math.max(1e-4, p.gNorm)))))]);
+  const mgFull = data.mom.pts.map((p) => [gMap.toPxX(p.t), gMap.toPxY(Math.max(-3.5, Math.min(1.5, Math.log10(Math.max(1e-4, p.gNorm)))))]);
+  c.globalAlpha = 0.25;
+  drawGlowPath(c, sgFull, theme.amber, 2.0, false);
+  drawGlowPath(c, mgFull, theme.emerald, 2.0, false);
+  c.globalAlpha = 1;
+
+  drawGlowPath(c, sgFull.slice(0, sIdx + 1), theme.amber, 3.2, theme.isDark);
+  drawGlowPath(c, mgFull.slice(0, mIdx + 1), theme.emerald, 3.4, theme.isDark);
+  drawGlowDot(c, gMap.toPxX(curS.t), gMap.toPxY(Math.max(-3.5, Math.min(1.5, Math.log10(Math.max(1e-4, curS.gNorm))))), 6.5, theme.amber, theme.isDark);
+  drawGlowDot(c, gMap.toPxX(curM.t), gMap.toPxY(Math.max(-3.5, Math.min(1.5, Math.log10(Math.max(1e-4, curM.gNorm))))), 6.5, theme.emerald, theme.isDark);
+  c.restore();
+
+  // Compact bottom summary strip
+  const boxY = 930;
+  const sBoxes = [
+    ['SGD Loss', `${curS.f.toFixed(3)}`, theme.amber],
+    ['HB Loss', `${curM.f.toFixed(3)}`, theme.emerald],
+    ['SGD ‖∇f‖', `${curS.gNorm.toFixed(3)}`, theme.amberSoft],
+    ['HB ‖∇f‖', `${curM.gNorm.toFixed(3)}`, theme.cyanSoft]
+  ];
+  sBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1090 + idx * 190;
+    drawRoundRectPath(c, bx, boxY, 178, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, boxY + 17);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, boxY + 37);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -3455,6 +4523,46 @@ function renderControlsAndTelemetry() {
     addRange('ctrl-ecc-k', 'Scalar Multiplier k', 1, 6, 1, state.ecc.k, (v) => `${Math.round(v)}P`, (v) => {
       state.ecc.k = Math.round(v);
     });
+  } else if (state.activeModel === 'mohr') {
+    addRange('ctrl-mohr-sx', 'Normal Stress σ_x (MPa)', -120, 120, 1, state.mohr.sigmaX, (v) => `${v.toFixed(0)}`, (v) => {
+      state.mohr.sigmaX = v;
+    });
+    addRange('ctrl-mohr-sy', 'Normal Stress σ_y (MPa)', -120, 120, 1, state.mohr.sigmaY, (v) => `${v.toFixed(0)}`, (v) => {
+      state.mohr.sigmaY = v;
+    });
+    addRange('ctrl-mohr-txy', 'Shear Stress τ_xy (MPa)', -100, 100, 1, state.mohr.tauXY, (v) => `${v.toFixed(0)}`, (v) => {
+      state.mohr.tauXY = v;
+    });
+    addRange('ctrl-mohr-theta', 'Element Rotation θ', -90, 90, 1, state.mohr.thetaDeg, (v) => `${v.toFixed(0)}°`, (v) => {
+      state.mohr.thetaDeg = v;
+    });
+    addRange('ctrl-mohr-load', 'Column Load Ratio P/P_cr', 0.1, 1.4, 0.02, state.mohr.loadRatio, (v) => v.toFixed(2), (v) => {
+      state.mohr.loadRatio = v;
+    });
+    addRange('ctrl-mohr-slam', 'Slenderness Ratio KL/r', 40, 200, 5, state.mohr.slenderness, (v) => `${Math.round(v)}`, (v) => {
+      state.mohr.slenderness = v;
+    });
+  } else if (state.activeModel === 'saddle') {
+    addRange('ctrl-sad-lr', 'Learning Rate η', 0.01, 0.30, 0.01, state.saddle.lr, (v) => v.toFixed(2), (v) => {
+      state.saddle.lr = v;
+      state.saddle.trajKey = '';
+      state.saddle.animStep = 0;
+    });
+    addRange('ctrl-sad-beta', 'Momentum β (Heavy-Ball)', 0.0, 0.95, 0.02, state.saddle.beta, (v) => v.toFixed(2), (v) => {
+      state.saddle.beta = v;
+      state.saddle.trajKey = '';
+      state.saddle.animStep = 0;
+    });
+    addRange('ctrl-sad-y0', 'Initial Saddle Offset y₀', 0.005, 0.25, 0.005, state.saddle.y0, (v) => v.toFixed(3), (v) => {
+      state.saddle.y0 = v;
+      state.saddle.trajKey = '';
+      state.saddle.animStep = 0;
+    });
+    addRange('ctrl-sad-x0', 'Initial Lateral x₀', 0.40, 2.20, 0.05, state.saddle.x0, (v) => v.toFixed(2), (v) => {
+      state.saddle.x0 = v;
+      state.saddle.trajKey = '';
+      state.saddle.animStep = 0;
+    });
   }
 
   updateTelemetryOnly();
@@ -3529,6 +4637,28 @@ function updateTelemetryOnly() {
       [`Public Key Q = ${q.k}P`, kPtStr],
       ['Double-and-Add Cost', `${Math.max(1, q.k.toString(2).length)} steps (${q.k.toString(2)}₂)`]
     ];
+  } else if (state.activeModel === 'mohr') {
+    const q = computeMohrQuantities();
+    items = [
+      ['Principals σ₁ / σ₂', `${q.sigma1.toFixed(1)} / ${q.sigma2.toFixed(1)} MPa`],
+      ['Max Shear τ_max', `${q.tauMax.toFixed(1)} MPa`],
+      ['Principal Angle 2θ_p', `${q.twoThetaPDeg.toFixed(1)}° (θ_p=${q.thetaPDeg.toFixed(1)}°)`],
+      ['Euler P_cr Status', `${q.pCrKN.toFixed(1)} kN · ${q.status}`]
+    ];
+  } else if (state.activeModel === 'saddle') {
+    const data = computeSaddleTrajectories();
+    const sIdx = Math.min(data.sgd.pts.length - 1, Math.floor(state.saddle.animStep));
+    const mIdx = Math.min(data.mom.pts.length - 1, Math.floor(state.saddle.animStep));
+    const curS = data.sgd.pts[sIdx];
+    const curM = data.mom.pts[mIdx];
+    const escS = data.sgd.escapeStep !== null ? `t=${data.sgd.escapeStep}` : (data.sgd.diverged ? 'Diverged' : 'Stalled');
+    const escM = data.mom.escapeStep !== null ? `t=${data.mom.escapeStep}` : (data.mom.diverged ? 'Diverged' : 'Stalled');
+    items = [
+      ['SGD Loss f(x,y)', `${curS.f.toFixed(3)} (${escS})`],
+      ['Heavy-Ball Loss', `${curM.f.toFixed(3)} (${escM})`],
+      ['SGD Grad ‖∇f‖', curS.gNorm.toFixed(4)],
+      ['Heavy-Ball ‖∇f‖', curM.gNorm.toFixed(4)]
+    ];
   }
 
   list.innerHTML = '';
@@ -3592,6 +4722,14 @@ function tick(ts) {
       state.hofstadter.kyPhase = (state.hofstadter.kyPhase + dt * 0.95) % (Math.PI * 2);
     } else if (state.activeModel === 'ecc') {
       state.ecc.animTime += dt;
+    } else if (state.activeModel === 'mohr') {
+      state.mohr.phase += dt;
+    } else if (state.activeModel === 'saddle') {
+      state.saddle.animStep += dt * 22.0;
+      if (state.saddle.animStep > state.saddle.maxSteps + 24) {
+        state.saddle.animStep = 0;
+      }
+      updateTelemetryOnly();
     }
   }
 
@@ -3604,6 +4742,8 @@ function tick(ts) {
   else if (state.activeModel === 'ssh') renderSsh(ctx, theme);
   else if (state.activeModel === 'hofstadter') renderHofstadter(ctx, theme);
   else if (state.activeModel === 'ecc') renderEcc(ctx, theme);
+  else if (state.activeModel === 'mohr') renderMohr(ctx, theme);
+  else if (state.activeModel === 'saddle') renderSaddle(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -4315,6 +5455,19 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     updateTelemetryOnly();
+  } else if (state.activeModel === 'mohr') {
+    const q = computeMohrQuantities();
+    state.mohr.thetaDeg = Math.max(-90, Math.min(90, Math.round(q.thetaPDeg)));
+    const tSlider = document.getElementById('ctrl-mohr-theta');
+    const tVal = document.getElementById('ctrl-mohr-theta-val');
+    if (tSlider) tSlider.value = String(state.mohr.thetaDeg);
+    if (tVal) tVal.textContent = `${state.mohr.thetaDeg.toFixed(0)}°`;
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'saddle') {
+    state.saddle.animStep = 0.0;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
   }
 }
 
@@ -4359,6 +5512,21 @@ function resetCurrentModel() {
     state.ecc.xP = -0.8;
     state.ecc.k = 4;
     state.ecc.animTime = 0.0;
+  } else if (state.activeModel === 'mohr') {
+    state.mohr.sigmaX = 65;
+    state.mohr.sigmaY = -25;
+    state.mohr.tauXY = 42;
+    state.mohr.thetaDeg = -18;
+    state.mohr.loadRatio = 0.88;
+    state.mohr.slenderness = 110;
+    state.mohr.phase = 0.0;
+  } else if (state.activeModel === 'saddle') {
+    state.saddle.lr = 0.08;
+    state.saddle.beta = 0.86;
+    state.saddle.y0 = 0.03;
+    state.saddle.x0 = 1.75;
+    state.saddle.animStep = 0.0;
+    state.saddle.trajKey = '';
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -4428,7 +5596,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=hofstadter, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {
