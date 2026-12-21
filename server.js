@@ -64,9 +64,9 @@ const GUMROAD_PRODUCTS = {
     key: 'pack02',
     id: process.env.GUMROAD_PACK02_PRODUCT_ID || '_j1ku2LxdMDydXkNxFi7bg==',
     kind: 'download',
-    file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v1.0.zip',
+    file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/lekie',
-    label: 'AI Physics Referee Cross-Audit & SymPy Suite ($24)'
+    label: 'AI Physics Referee Cross-Audit & SymPy Suite v2.0 ($24)'
   },
   pack03: {
     key: 'pack03',
@@ -96,9 +96,9 @@ const GUMROAD_PRODUCTS = {
     key: 'bundle_all',
     id: process.env.GUMROAD_BUNDLE_ALL_PRODUCT_ID || 'vJZNGHQfZDR_9YvlYqAmXw==',
     kind: 'download',
-    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v1.0.zip',
+    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/hrtmnw',
-    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle (Packs 01-05)'
+    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle v2.0 (Packs 01-05)'
   },
   custom_anim: {
     key: 'custom_anim',
@@ -111,9 +111,9 @@ const GUMROAD_PRODUCTS = {
     key: 'starter_free',
     id: process.env.GUMROAD_STARTER_FREE_PRODUCT_ID || 'JKEyaLsIdcRa68m-zQzfdQ==',
     kind: 'download',
-    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v1.1.zip',
+    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/adsbb',
-    label: 'Free Python STEM & OpenAPI-to-MCP Starter Pack ($0+)'
+    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v2.0 ($0+)'
   },
   pack06_mcp_kit: {
     key: 'pack06_mcp_kit',
@@ -1224,7 +1224,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.5.0'
+            version: '1.5.1'
           },
           instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, generate_mcp_migration_plan for a step-by-step OAuth 2.1 RFC 9728 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
@@ -1400,7 +1400,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.5.0',
+      version: '1.5.1',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
