@@ -4,21 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Interactive Lab — Yibai Studio × ActionBridge Labs</title>
-  <meta name="description" content="v3.0 real-time 10-model 60fps browser physics, mechanics, quantum, crypto, and ML optimization sandbox with Dark Cinema / Lecture Paper toggle, 1080p PNG export, and an 8-check Physics LaTeX Drift Linter." />
+  <meta name="description" content="v3.5 real-time 12-model 60fps browser physics, chaos, Fourier, mechanics, quantum, crypto, and ML optimization sandbox with Dark Cinema / Lecture Paper toggle, 1080p PNG/WebM export, and an 8-check Physics LaTeX Drift Linter." />
   <link rel="canonical" href="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Yibai Studio × ActionBridge Labs" />
-  <meta property="og:title" content="Interactive Lab v3.0 — 10-Model 60fps Physics Sandbox &amp; 8-Check LaTeX Linter" />
-  <meta property="og:description" content="Manipulate photonic time-reflection, Joukowsky lift, Mohr's circle &amp; Euler buckling, neural saddle escape, and 8×8 2D DCT waves live at 60fps or audit LaTeX deterministically." />
+  <meta property="og:title" content="Interactive Lab v3.5 — 12-Model 60fps Physics Sandbox &amp; 8-Check LaTeX Linter" />
+  <meta property="og:description" content="Manipulate photonic time-reflection, Joukowsky lift, Mohr's circle &amp; Euler buckling, neural saddle escape, chaotic double pendulum Lyapunov divergence, and complex Fourier epicycles live at 60fps." />
   <meta property="og:url" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Interactive STEM Lab v3.0 &amp; Physics LaTeX Drift Linter" />
-  <meta name="twitter:description" content="Free zero-login 10-model 60fps Canvas sandbox with 1080p PNG/WebM export and deterministic 8-check LaTeX drift linter." />
+  <meta name="twitter:title" content="Interactive STEM Lab v3.5 &amp; Physics LaTeX Drift Linter" />
+  <meta name="twitter:description" content="Free zero-login 12-model 60fps Canvas sandbox with 1080p PNG/WebM export and deterministic 8-check LaTeX drift linter." />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "Yibai Studio Interactive STEM Lab & Physics LaTeX Drift Linter",
+    "name": "Yibai Studio Interactive STEM Lab v3.5 & Physics LaTeX Drift Linter",
     "url": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Web",
@@ -556,15 +556,15 @@
   <main>
     <section class="hero lab-hero">
       <div class="container">
-        <p class="hero-kicker">Yibai Studio · Interactive STEM Lab v3.0 · 10-Model 60fps Sandbox &amp; Equation Audit Workbench</p>
+        <p class="hero-kicker">Yibai Studio · Interactive STEM Lab v3.5 · 12-Model 60fps Sandbox &amp; Equation Audit Workbench</p>
         <h1>Interactive 60fps STEM Simulations &amp; 30s Physics LaTeX Drift Linter</h1>
         <p class="hero-lead">
-          Manipulate wave boundaries, circulation lift, Mohr's circle &amp; Euler buckling, neural saddle point escape, and 64-wave cosine reconstruction directly in your browser—toggle Dark Cinema or Lecture Paper palettes, export a 1080p PNG frame, or run an 8-check academic audit on your LaTeX equations.
+          Manipulate wave boundaries, circulation lift, Mohr's circle &amp; Euler buckling, neural saddle point escape, chaotic double pendulum divergence, and complex Fourier epicycles directly in your browser—toggle Dark Cinema or Lecture Paper palettes, export a 1080p PNG/WebM clip, or run an 8-check academic audit on your LaTeX equations.
         </p>
         <div class="hero-metrics">
           <div class="metric-item">
-            <span class="metric-val">10-Model 60fps Canvas</span>
-            <span class="metric-lbl">v3.0 live models · physics, mechanics, quantum, crypto &amp; ML</span>
+            <span class="metric-val">12-Model 60fps Canvas</span>
+            <span class="metric-lbl">v3.5 live models · physics, chaos, Fourier, quantum, crypto &amp; ML</span>
           </div>
           <div class="metric-item">
             <span class="metric-val">PNG + 5s WebM Export</span>
@@ -583,7 +583,7 @@
         <div class="lab-tabs-bar">
           <div class="lab-tabs" role="tablist" aria-label="Interactive Lab Tools">
             <button id="tab-btn-sandbox" class="lab-tab active" type="button" role="tab" aria-selected="true" data-tab="sandbox">
-              01 · 10-Model 60fps Physics &amp; Algorithm Sandbox
+              01 · 12-Model 60fps Physics &amp; Algorithm Sandbox
             </button>
             <button id="tab-btn-linter" class="lab-tab" type="button" role="tab" aria-selected="false" data-tab="linter">
               02 · Free 30s Physics LaTeX &amp; Equation Drift Linter
@@ -610,6 +610,8 @@
                 <button class="model-pill" type="button" data-model="ecc">08 · Elliptic Curve Crypto</button>
                 <button class="model-pill" type="button" data-model="mohr">09 · Mohr's Circle &amp; Buckling</button>
                 <button class="model-pill" type="button" data-model="saddle">10 · Saddle Point Escape</button>
+                <button class="model-pill" type="button" data-model="double_pendulum">11 · Double Pendulum Chaos</button>
+                <button class="model-pill" type="button" data-model="fourier_epicycles">12 · Fourier Epicycles</button>
               </div>
               <div class="studio-actions">
                 <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">
@@ -656,7 +658,7 @@
                 <div id="telemetry-list" class="telemetry-list"></div>
                 <div class="action-row">
                   <a id="sandbox-offer-cta" class="btn btn-primary btn-sm" data-offer="pack01" href="https://yibai4.gumroad.com/l/zndgil" target="_blank" rel="noopener noreferrer">
-                    Get Pack 01 Scripts ($19 w/ EARLY19)
+                    Get Pack 01 v2.0 ($19 w/ EARLY19)
                   </a>
                   <button id="btn-jump-linter" class="btn btn-secondary btn-sm" type="button">
                     Audit LaTeX Equations →
@@ -746,10 +748,10 @@
                   <p id="rec-pack-reason" class="dark-muted" style="margin-bottom:12px;"></p>
                   <div class="action-row">
                     <a id="rec-pack-cta" class="btn btn-primary btn-sm" data-offer="pack02" href="https://yibai4.gumroad.com/l/lekie" target="_blank" rel="noopener noreferrer">
-                      Get Pack 02 SymPy Referee Suite ($24)
+                      Get Pack 02 v2.0 SymPy Referee Suite ($24)
                     </a>
                     <a class="btn btn-accent btn-sm" data-offer="bundle_all" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">
-                      All-Access Creator Bundle ($45 w/ BUNDLE45)
+                      Mega-Bundle v4.0 ($45 w/ BUNDLE45)
                     </a>
                   </div>
                 </div>
@@ -763,40 +765,40 @@
           <article class="funnel-card highlighted">
             <div>
               <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-info">Pack 02 · Symbolic Verification</span>
+                <span class="badge badge-info">Pack 02 v2.0 · Symbolic Verification</span>
                 <span class="promo-pill">SymPy Referee</span>
               </div>
-              <h3>AI Physics Referee Cross-Audit &amp; SymPy Suite</h3>
+              <h3>AI Physics Referee Cross-Audit &amp; SymPy Suite v2.0</h3>
               <div class="price-amt">$24 <span>one-time download</span></div>
-              <p class="dark-muted">Go beyond syntax checks—catch factor-of-2 slips, Berry curvature gauge errors, and winding-number bugs before peer review.</p>
+              <p class="dark-muted">Go beyond syntax checks—catch factor-of-2 slips, Lindblad CPTP positivity violations, Berry curvature gauge errors, and winding-number bugs before peer review.</p>
               <ul class="feature-list">
-                <li>SSH 1D &amp; Haldane 2D Chern Symbolic Audit Scripts</li>
+                <li>SSH 1D, Haldane 2D Chern, Lindblad &amp; Euler SymPy Proofs</li>
                 <li>Automated LaTeX Cross-Ref &amp; Symbol Drift Linter</li>
                 <li>Multi-Model Referee Cross-Audit SOP &amp; Figures</li>
               </ul>
             </div>
             <a class="btn btn-primary" data-offer="pack02" href="https://yibai4.gumroad.com/l/lekie" target="_blank" rel="noopener noreferrer">
-              Get Pack 02 SymPy Referee Suite ($24)
+              Get Pack 02 v2.0 SymPy Referee Suite ($24)
             </a>
           </article>
 
           <article class="funnel-card">
             <div>
               <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-pass">Complete Studio Value</span>
+                <span class="badge badge-pass">Mega-Bundle v4.0 · Best Value</span>
                 <span class="promo-pill">Code: BUNDLE45</span>
               </div>
-              <h3>All-Access Creator Mega-Bundle (Packs 01–05)</h3>
+              <h3>All-Access Creator Mega-Bundle v4.0 (Packs 01–05)</h3>
               <div class="price-amt">$45 <span>w/ BUNDLE45 (reg. $59)</span></div>
-              <p class="dark-muted">Unlock every pure-Python STEM animation source kit, SymPy physics verification suite, visual algorithm scripts, LaTeX modules, and 72-anim lecture decks.</p>
+              <p class="dark-muted">Unlock all 5 upgraded STEM packs v2.0: pure-Python animation source kits, SymPy physics verification suite, visual algorithm scripts, LaTeX modules, and 72-anim lecture decks.</p>
               <ul class="feature-list">
-                <li>All 5 Pure-Python Visual Kits + Dual Dark/Paper Palettes</li>
+                <li>All 5 STEM Packs v2.0 + Dual Dark/Paper Palettes</li>
                 <li>Full SymPy Referee Audit Suite &amp; Curriculum Workbooks</li>
                 <li>Commercial Creator &amp; Classroom License Included</li>
               </ul>
             </div>
             <a class="btn btn-accent" data-offer="bundle_all" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">
-              Get All-Access Bundle ($45 w/ BUNDLE45)
+              Get Mega-Bundle v4.0 ($45 w/ BUNDLE45)
             </a>
           </article>
 
@@ -825,15 +827,15 @@
           <article class="funnel-card">
             <div>
               <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-pass">Pack 01 · Sci-Viz</span>
+                <span class="badge badge-pass">Pack 01 v2.0 · 8 Scenes</span>
                 <span class="promo-pill">Code: EARLY19</span>
               </div>
-              <h3>STEM Visual Explainer Kit v1.0</h3>
+              <h3>STEM Visual Explainer Kit v2.0 (8 Scenes)</h3>
               <div class="price-amt">$19 <span>w/ EARLY19 (reg. $29)</span></div>
-              <p class="dark-muted">5 pure-Python 16:9 + 9:16 animation scenes covering photonic time-reflection, Brillouin dispersion &amp; quantum ensembles.</p>
+              <p class="dark-muted">8 pure-Python 16:9 + 9:16 animation scenes covering photonic time-reflection, double pendulum chaos, complex Fourier epicycles, Joukowsky lift &amp; quantum ensembles.</p>
             </div>
             <a class="btn btn-primary btn-sm" data-offer="pack01" href="https://yibai4.gumroad.com/l/zndgil" target="_blank" rel="noopener noreferrer">
-              Get Pack 01 ($19 w/ EARLY19)
+              Get Pack 01 v2.0 ($19 w/ EARLY19)
             </a>
           </article>
 
@@ -887,20 +889,20 @@
           <article class="funnel-card highlighted">
             <div>
               <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-info">Pack 06 v2.0 · MCP OAuth 2.1</span>
+                <span class="badge badge-info">Pack 06 v3.0 · 12 Templates</span>
                 <span class="promo-pill">Code: MCP19</span>
               </div>
-              <h3>8 Production MCP OAuth 2.1 Templates</h3>
+              <h3>12 Production MCP OAuth 2.1 Templates (v3.0)</h3>
               <div class="price-amt">$19 <span>w/ MCP19 (reg. $29)</span></div>
-              <p class="dark-muted">Ship hardened remote MCP servers faster with 8 production-ready TypeScript &amp; Python templates featuring Streamable HTTP, PKCE S256 OAuth 2.1, rate limiting, and audit gates.</p>
+              <p class="dark-muted">Ship hardened remote MCP servers faster with 12 production-ready TypeScript &amp; Python templates (36 tools) featuring Streamable HTTP, PKCE S256 OAuth 2.1, rate limiting, and audit gates.</p>
               <ul class="feature-list">
-                <li>8 Copy-Paste Production MCP Server Blueprints (v2.0)</li>
-                <li>OAuth 2.1 + PKCE S256 Auth &amp; Token Exchange Patterns</li>
+                <li>12 Copy-Paste Production MCP Server Blueprints (v3.0 · 36 Tools)</li>
+                <li>OAuth 2.1 + PKCE S256 Auth, RFC 9728 &amp; Token Exchange Patterns</li>
                 <li>Docker, Cloud Run &amp; Health-Check Deployment Configs</li>
               </ul>
             </div>
             <a class="btn btn-primary btn-sm" data-offer="pack06" href="https://yibai4.gumroad.com/l/wzhtph" target="_blank" rel="noopener noreferrer">
-              Get Pack 06 v2.0 ($19 w/ MCP19)
+              Get Pack 06 v3.0 ($19 w/ MCP19)
             </a>
           </article>
 

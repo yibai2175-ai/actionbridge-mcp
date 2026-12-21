@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v3.0 (10-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v3.5 (12-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -78,11 +78,11 @@ Equations~\eqref{eq:ssh_chiral} and~\eqref{eq:winding} yield gap $E_{\mathrm{gap
 const OFFER_CATALOG = {
   pack01: {
     url: 'https://yibai4.gumroad.com/l/zndgil',
-    cta: 'Get Pack 01 Scripts ($19 w/ EARLY19)'
+    cta: 'Get Pack 01 v2.0 ($19 w/ EARLY19)'
   },
   pack02: {
     url: 'https://yibai4.gumroad.com/l/lekie',
-    cta: 'Get Pack 02 SymPy Referee Suite ($24)'
+    cta: 'Get Pack 02 v2.0 SymPy Suite ($24)'
   },
   pack03: {
     url: 'https://yibai4.gumroad.com/l/nvhfdx',
@@ -98,7 +98,7 @@ const OFFER_CATALOG = {
   },
   pack06: {
     url: 'https://yibai4.gumroad.com/l/wzhtph',
-    cta: 'Get Pack 06 v2.0 ($19 w/ MCP19)'
+    cta: 'Get Pack 06 v3.0 ($19 w/ MCP19)'
   },
   migration_sprint: {
     url: 'https://yibai4.gumroad.com/l/tzjabr',
@@ -106,7 +106,7 @@ const OFFER_CATALOG = {
   },
   bundle_all: {
     url: 'https://yibai4.gumroad.com/l/hrtmnw',
-    cta: 'Get All-Access Bundle ($45 w/ BUNDLE45)'
+    cta: 'Get Mega-Bundle v4.0 ($45 w/ BUNDLE45)'
   },
   custom_anim: {
     url: 'https://yibai4.gumroad.com/l/kodakm',
@@ -184,6 +184,20 @@ const MODEL_META = {
     desc: 'Contour landscape f(x,y) = x² − y² + 0.15(x⁴ + y⁴) comparing vanilla SGD stalling near the saddle (0, 0) against Polyak Heavy-Ball momentum escaping rapidly to the twin global minima.',
     actionLabel: 'Replay Race from Step 0',
     offerKey: 'pack03'
+  },
+  double_pendulum: {
+    title: 'Chaotic Double Pendulum & Lyapunov Divergence',
+    tag: '11 · NONLINEAR CHAOS & RK4 DYNAMICS',
+    desc: 'Twin RK4 double pendulums launched Δθ₀ = 0.001 rad apart revealing exponential sensitivity to initial conditions via live log₁₀|Δθ(t)| divergence, finite-time Lyapunov exponent λ, and mechanical energy conservation |ΔE/E₀|.',
+    actionLabel: 'Restart Twin Drop (Δθ₀ = 0.001)',
+    offerKey: 'pack01'
+  },
+  fourier_epicycles: {
+    title: 'Complex Fourier Epicycles Drawing Engine',
+    tag: '12 · HARMONIC ANALYSIS & DFT PHASORS',
+    desc: 'Interactive N-harmonic rotating complex phasor chain (N = 1..32) tracing closed parametric and polygonal contours with live |c_k| amplitude spectrum and exact Parseval RMS reconstruction error.',
+    actionLabel: 'Clear & Redraw Trace',
+    offerKey: 'pack01'
   }
 };
 
@@ -278,6 +292,30 @@ const state = {
     bgCacheKey: '',
     trajKey: '',
     trajCache: null
+  },
+  double_pendulum: {
+    m2Ratio: 1.0,
+    l2Ratio: 1.0,
+    g: 9.8,
+    deltaTheta0: 0.001,
+    simTime: 0.0,
+    tMax: 24.0,
+    e0A: 0,
+    e0B: 0,
+    a: { th1: 2.15, th2: 2.40, w1: 0, w2: 0 },
+    b: { th1: 2.151, th2: 2.40, w1: 0, w2: 0 },
+    trailA: [],
+    trailB: [],
+    history: []
+  },
+  fourier_epicycles: {
+    nHarmonics: 12,
+    shape: 'trefoil',
+    speed: 0.85,
+    phase: 0.0,
+    trace: [],
+    cacheKey: '',
+    cache: null
   }
 };
 
@@ -4360,6 +4398,943 @@ function renderSaddle(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 11: Chaotic Double Pendulum & Lyapunov Divergence (Twin RK4)
+// ---------------------------------------------------------------------------
+function wrapAnglePi(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+function dpDeriv(st, m1, m2, l1, l2, g) {
+  const d = st.th1 - st.th2;
+  const cosD = Math.cos(d);
+  const sinD = Math.sin(d);
+  const denom = 2 * m1 + m2 - m2 * Math.cos(2 * d);
+  const dw1 = (
+    -g * (2 * m1 + m2) * Math.sin(st.th1)
+    - m2 * g * Math.sin(st.th1 - 2 * st.th2)
+    - 2 * sinD * m2 * (st.w2 * st.w2 * l2 + st.w1 * st.w1 * l1 * cosD)
+  ) / (l1 * denom);
+  const dw2 = (
+    2 * sinD * (
+      st.w1 * st.w1 * l1 * (m1 + m2)
+      + g * (m1 + m2) * Math.cos(st.th1)
+      + st.w2 * st.w2 * l2 * m2 * cosD
+    )
+  ) / (l2 * denom);
+  return { dth1: st.w1, dth2: st.w2, dw1, dw2 };
+}
+
+function dpStepRK4(st, h, m1, m2, l1, l2, g) {
+  const k1 = dpDeriv(st, m1, m2, l1, l2, g);
+  const s2 = {
+    th1: st.th1 + 0.5 * h * k1.dth1,
+    th2: st.th2 + 0.5 * h * k1.dth2,
+    w1: st.w1 + 0.5 * h * k1.dw1,
+    w2: st.w2 + 0.5 * h * k1.dw2
+  };
+  const k2 = dpDeriv(s2, m1, m2, l1, l2, g);
+  const s3 = {
+    th1: st.th1 + 0.5 * h * k2.dth1,
+    th2: st.th2 + 0.5 * h * k2.dth2,
+    w1: st.w1 + 0.5 * h * k2.dw1,
+    w2: st.w2 + 0.5 * h * k2.dw2
+  };
+  const k3 = dpDeriv(s3, m1, m2, l1, l2, g);
+  const s4 = {
+    th1: st.th1 + h * k3.dth1,
+    th2: st.th2 + h * k3.dth2,
+    w1: st.w1 + h * k3.dw1,
+    w2: st.w2 + h * k3.dw2
+  };
+  const k4 = dpDeriv(s4, m1, m2, l1, l2, g);
+  return {
+    th1: st.th1 + (h / 6) * (k1.dth1 + 2 * k2.dth1 + 2 * k3.dth1 + k4.dth1),
+    th2: st.th2 + (h / 6) * (k1.dth2 + 2 * k2.dth2 + 2 * k3.dth2 + k4.dth2),
+    w1: st.w1 + (h / 6) * (k1.dw1 + 2 * k2.dw1 + 2 * k3.dw1 + k4.dw1),
+    w2: st.w2 + (h / 6) * (k1.dw2 + 2 * k2.dw2 + 2 * k3.dw2 + k4.dw2)
+  };
+}
+
+function dpEnergy(st, m1, m2, l1, l2, g) {
+  const { th1, th2, w1, w2 } = st;
+  const ke = 0.5 * m1 * l1 * l1 * w1 * w1
+    + 0.5 * m2 * (l1 * l1 * w1 * w1 + l2 * l2 * w2 * w2 + 2 * l1 * l2 * w1 * w2 * Math.cos(th1 - th2));
+  const pe = -(m1 + m2) * g * l1 * Math.cos(th1) - m2 * g * l2 * Math.cos(th2);
+  return ke + pe;
+}
+
+function dpPositions(st, l1, l2) {
+  const x1 = l1 * Math.sin(st.th1);
+  const y1 = l1 * Math.cos(st.th1);
+  const x2 = x1 + l2 * Math.sin(st.th2);
+  const y2 = y1 + l2 * Math.cos(st.th2);
+  return { x1, y1, x2, y2 };
+}
+
+function resetDoublePendulumRun() {
+  const dp = state.double_pendulum;
+  const m1 = 1.0;
+  const m2 = dp.m2Ratio;
+  const l1 = 1.0;
+  const l2 = dp.l2Ratio;
+  const g = dp.g;
+  dp.simTime = 0.0;
+  dp.a = { th1: 2.15, th2: 2.40, w1: 0.0, w2: 0.0 };
+  dp.b = { th1: 2.15 + dp.deltaTheta0, th2: 2.40, w1: 0.0, w2: 0.0 };
+  dp.e0A = dpEnergy(dp.a, m1, m2, l1, l2, g);
+  dp.e0B = dpEnergy(dp.b, m1, m2, l1, l2, g);
+  const pA = dpPositions(dp.a, l1, l2);
+  const pB = dpPositions(dp.b, l1, l2);
+  dp.trailA = [[pA.x2, pA.y2]];
+  dp.trailB = [[pB.x2, pB.y2]];
+  dp.history = [{
+    t: 0.0,
+    dTheta: dp.deltaTheta0,
+    logDTheta: Math.log10(dp.deltaTheta0),
+    relEA: 0.0,
+    relEB: 0.0
+  }];
+}
+
+function stepDoublePendulum(dt) {
+  const dp = state.double_pendulum;
+  if (!dp.history.length) resetDoublePendulumRun();
+  const m1 = 1.0;
+  const m2 = dp.m2Ratio;
+  const l1 = 1.0;
+  const l2 = dp.l2Ratio;
+  const g = dp.g;
+
+  const hMax = 0.005;
+  const substeps = Math.max(1, Math.ceil(dt / hMax));
+  const h = dt / substeps;
+  for (let i = 0; i < substeps; i += 1) {
+    dp.a = dpStepRK4(dp.a, h, m1, m2, l1, l2, g);
+    dp.b = dpStepRK4(dp.b, h, m1, m2, l1, l2, g);
+    dp.simTime += h;
+  }
+
+  const pA = dpPositions(dp.a, l1, l2);
+  const pB = dpPositions(dp.b, l1, l2);
+  dp.trailA.push([pA.x2, pA.y2]);
+  dp.trailB.push([pB.x2, pB.y2]);
+  if (dp.trailA.length > 260) dp.trailA.shift();
+  if (dp.trailB.length > 260) dp.trailB.shift();
+
+  const d1 = wrapAnglePi(dp.b.th1 - dp.a.th1);
+  const d2 = wrapAnglePi(dp.b.th2 - dp.a.th2);
+  const dTheta = Math.max(1e-7, Math.hypot(d1, d2));
+  const eA = dpEnergy(dp.a, m1, m2, l1, l2, g);
+  const eB = dpEnergy(dp.b, m1, m2, l1, l2, g);
+  const relEA = Math.abs(eA - dp.e0A) / Math.max(1e-6, Math.abs(dp.e0A));
+  const relEB = Math.abs(eB - dp.e0B) / Math.max(1e-6, Math.abs(dp.e0B));
+
+  const last = dp.history[dp.history.length - 1];
+  if (!last || dp.simTime - last.t >= 0.04) {
+    dp.history.push({
+      t: dp.simTime,
+      dTheta,
+      logDTheta: Math.log10(dTheta),
+      relEA,
+      relEB
+    });
+    if (dp.history.length > 650) dp.history.shift();
+  }
+
+  if (dp.simTime >= dp.tMax) {
+    resetDoublePendulumRun();
+  }
+}
+
+function computeDoublePendulumMetrics() {
+  const dp = state.double_pendulum;
+  if (!dp.history.length) resetDoublePendulumRun();
+  const latest = dp.history[dp.history.length - 1];
+
+  // Linear regression on ln|Δθ(t)| during the exponential growth window
+  const pts = dp.history.filter((p) => p.logDTheta >= -2.98 && p.logDTheta <= -0.35);
+  let lambda = null;
+  let intercept = Math.log(dp.deltaTheta0);
+  let tStart = 0;
+  let tEnd = 0;
+  if (pts.length >= 8) {
+    let sumT = 0;
+    let sumY = 0;
+    let sumTT = 0;
+    let sumTY = 0;
+    for (const p of pts) {
+      const y = Math.log(Math.max(1e-7, p.dTheta));
+      sumT += p.t;
+      sumY += y;
+      sumTT += p.t * p.t;
+      sumTY += p.t * y;
+    }
+    const n = pts.length;
+    const denom = n * sumTT - sumT * sumT;
+    if (Math.abs(denom) > 1e-9) {
+      lambda = (n * sumTY - sumT * sumY) / denom;
+      intercept = (sumY - lambda * sumT) / n;
+      tStart = pts[0].t;
+      tEnd = pts[pts.length - 1].t;
+    }
+  }
+  const relE = Math.max(latest.relEA, latest.relEB);
+  return {
+    dTheta: latest.dTheta,
+    logDTheta: latest.logDTheta,
+    relEA: latest.relEA,
+    relEB: latest.relEB,
+    relE,
+    e0A: dp.e0A,
+    lambda,
+    intercept,
+    tStart,
+    tEnd,
+    regime: latest.dTheta > 0.35 ? 'Diverged (Chaos)' : (latest.dTheta > 0.02 ? 'Exponential Split' : 'Shadowing')
+  };
+}
+
+function renderDoublePendulum(c, theme) {
+  const dp = state.double_pendulum;
+  const m = computeDoublePendulumMetrics();
+  const l1 = 1.0;
+  const l2 = dp.l2Ratio;
+  const m1 = 1.0;
+  const m2 = dp.m2Ratio;
+  const pA = dpPositions(dp.a, l1, l2);
+  const pB = dpPositions(dp.b, l1, l2);
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.double_pendulum.tag,
+    `RK4  |ΔE/E₀| = ${m.relE.toExponential(1)}  ·  ${m.regime}`,
+    `Double Pendulum Twin RK4 (h≤5ms) · m₂/m₁=${m2.toFixed(1)} · L₂/L₁=${l2.toFixed(2)} · g=${dp.g.toFixed(1)} m/s² · Δθ₀=0.001 rad`
+  );
+
+  // LEFT CARD: Twin Pendulum Arena & Fading Trails
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    'Twin Double Pendulum Arena  (Δθ₀ = 0.001 rad)',
+    `t = ${dp.simTime.toFixed(2)} s`,
+    theme.cyan
+  );
+
+  const arena = { x: 86, y: 188, w: 904, h: 690 };
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  const cx = arena.x + arena.w * 0.5;
+  const cy = arena.y + arena.h * 0.45;
+  const maxReach = l1 + l2;
+  const scale = Math.min(arena.w * 0.44, arena.h * 0.46) / maxReach;
+
+  const toPx = (wx, wy) => [cx + wx * scale, cy + wy * scale];
+
+  c.save();
+  drawRoundRectPath(c, arena.x, arena.y, arena.w, arena.h, 10);
+  c.clip();
+
+  // Concentric reach rings and pivot crosshair
+  c.strokeStyle = theme.isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.18)';
+  c.lineWidth = 1.1;
+  c.setLineDash([5, 6]);
+  for (const rFrac of [0.5, 1.0]) {
+    c.beginPath();
+    c.arc(cx, cy, maxReach * rFrac * scale, 0, Math.PI * 2);
+    c.stroke();
+  }
+  c.setLineDash([]);
+  c.beginPath();
+  c.moveTo(arena.x, cy);
+  c.lineTo(arena.x + arena.w, cy);
+  c.moveTo(cx, arena.y);
+  c.lineTo(cx, arena.y + arena.h);
+  c.stroke();
+
+  // Fading bob-2 trails (segmented for smooth alpha fade)
+  const drawFadingTrail = (trail, rgbDark, rgbLight) => {
+    const n = trail.length;
+    if (n < 2) return;
+    const rgb = theme.isDark ? rgbDark : rgbLight;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (let i = 1; i < n; i += 1) {
+      const alpha = (i / n) ** 1.7 * (theme.isDark ? 0.85 : 0.72);
+      const [px0, py0] = toPx(trail[i - 1][0], trail[i - 1][1]);
+      const [px1, py1] = toPx(trail[i][0], trail[i][1]);
+      c.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      c.lineWidth = 1.2 + (i / n) * 2.8;
+      c.beginPath();
+      c.moveTo(px0, py0);
+      c.lineTo(px1, py1);
+      c.stroke();
+    }
+  };
+  drawFadingTrail(dp.trailB, '245, 158, 11', '180, 83, 9');
+  drawFadingTrail(dp.trailA, '56, 189, 248', '15, 76, 129');
+
+  const r1 = 10 + 4.5 * Math.sqrt(m1);
+  const r2 = 10 + 4.5 * Math.sqrt(m2);
+
+  // Twin B rods & bobs (amber)
+  const [b1x, b1y] = toPx(pB.x1, pB.y1);
+  const [b2x, b2y] = toPx(pB.x2, pB.y2);
+  c.globalAlpha = 0.9;
+  drawGlowPath(c, [[cx, cy], [b1x, b1y], [b2x, b2y]], theme.amber, 4.2, theme.isDark);
+  drawGlowDot(c, b1x, b1y, r1 * 0.92, theme.amberSoft, theme.isDark);
+  drawGlowDot(c, b2x, b2y, r2 * 0.96, theme.amber, theme.isDark);
+  c.globalAlpha = 1;
+
+  // Twin A rods & bobs (cyan)
+  const [a1x, a1y] = toPx(pA.x1, pA.y1);
+  const [a2x, a2y] = toPx(pA.x2, pA.y2);
+  drawGlowPath(c, [[cx, cy], [a1x, a1y], [a2x, a2y]], theme.cyan, 4.8, theme.isDark);
+  drawGlowDot(c, a1x, a1y, r1, theme.cyanSoft, theme.isDark);
+  drawGlowDot(c, a2x, a2y, r2, theme.cyan, theme.isDark);
+
+  // Pivot anchor
+  drawGlowDot(c, cx, cy, 8, theme.text, false);
+
+  // Live divergence badge inside arena
+  const badgeStr = `|Δθ(t)| = ${m.dTheta.toFixed(4)} rad  ·  log₁₀|Δθ| = ${m.logDTheta.toFixed(2)}`;
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const bw = c.measureText(badgeStr).width + 30;
+  drawRoundRectPath(c, arena.x + 18, arena.y + 18, bw, 36, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  c.fill();
+  c.strokeStyle = m.dTheta > 0.35 ? theme.rose : theme.cyan;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(badgeStr, arena.x + 33, arena.y + 36);
+  c.restore();
+
+  // Legend row
+  c.font = '600 15px Inter, sans-serif';
+  const legItems = [
+    { col: theme.cyan, lbl: 'Twin A (θ₁₀ = 2.150 rad)' },
+    { col: theme.amber, lbl: 'Twin B (θ₁₀ = 2.151 rad)' },
+    { col: theme.emerald, lbl: 'Lyapunov Fit λ' }
+  ];
+  let lx = arena.x;
+  for (const item of legItems) {
+    c.fillStyle = item.col;
+    c.fillRect(lx, 940, 22, 5);
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(item.lbl, lx + 30, 942);
+    lx += c.measureText(item.lbl).width + 64;
+  }
+
+  const xMax = Math.max(12, Math.ceil(dp.simTime / 4) * 4);
+  const xStep = xMax <= 12 ? 3 : (xMax <= 16 ? 4 : 6);
+  const xTicks = [];
+  for (let xt = 0; xt <= xMax; xt += xStep) xTicks.push(xt);
+
+  // TOP-RIGHT CARD: Phase Divergence log10|Δθ(t)|
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Phase Divergence  log₁₀|Δθ(t)|',
+    m.lambda !== null ? `λ ≈ ${m.lambda.toFixed(2)} s⁻¹` : 'Collecting slope…',
+    theme.amber
+  );
+
+  const dRect = { x: 1144, y: 188, w: 694, h: 288 };
+  const dMap = drawAxesBox(
+    c,
+    theme,
+    dRect,
+    0,
+    xMax,
+    -3.5,
+    0.8,
+    xTicks,
+    [-3, -2, -1, 0],
+    'Time t (s)',
+    'log₁₀|Δθ(t)|'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(dRect.x, dRect.y, dRect.w, dRect.h);
+  c.clip();
+
+  // Reference lines: initial separation & saturation (~π)
+  c.strokeStyle = theme.muted;
+  c.setLineDash([6, 6]);
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(dRect.x, dMap.toPxY(-3.0));
+  c.lineTo(dRect.x + dRect.w, dMap.toPxY(-3.0));
+  c.moveTo(dRect.x, dMap.toPxY(Math.log10(Math.PI)));
+  c.lineTo(dRect.x + dRect.w, dMap.toPxY(Math.log10(Math.PI)));
+  c.stroke();
+  c.setLineDash([]);
+
+  const divPts = dp.history.map((p) => [
+    dMap.toPxX(p.t),
+    dMap.toPxY(Math.max(-3.48, Math.min(0.75, p.logDTheta)))
+  ]);
+  drawGlowPath(c, divPts, theme.amber, 3.2, theme.isDark);
+  if (divPts.length) {
+    const lastPt = divPts[divPts.length - 1];
+    drawGlowDot(c, lastPt[0], lastPt[1], 6.5, theme.amber, theme.isDark);
+  }
+
+  // Fitted Lyapunov line in log10 space
+  if (m.lambda !== null && m.tEnd > m.tStart + 0.5) {
+    const ln10 = Math.LN10;
+    const y0Fit = (m.intercept + m.lambda * m.tStart) / ln10;
+    const y1Fit = (m.intercept + m.lambda * m.tEnd) / ln10;
+    drawGlowPath(
+      c,
+      [[dMap.toPxX(m.tStart), dMap.toPxY(y0Fit)], [dMap.toPxX(m.tEnd), dMap.toPxY(y1Fit)]],
+      theme.emerald,
+      2.6,
+      false,
+      true
+    );
+  }
+
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.fillText('Saturation ≈ log₁₀(π)', dRect.x + dRect.w - 10, dMap.toPxY(Math.log10(Math.PI)) - 12);
+  c.fillText('Δθ₀ = 0.001 rad', dRect.x + dRect.w - 10, dMap.toPxY(-3.0) + 14);
+  c.restore();
+
+  // BOTTOM-RIGHT CARD: Mechanical Energy Drift |ΔE/E0|
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'Energy Conservation  log₁₀|ΔE(t) / E₀|',
+    `E₀ = ${m.e0A.toFixed(2)} J`,
+    theme.emerald
+  );
+
+  const eRect = { x: 1144, y: 650, w: 694, h: 222 };
+  const eMap = drawAxesBox(
+    c,
+    theme,
+    eRect,
+    0,
+    xMax,
+    -11,
+    -2,
+    xTicks,
+    [-10, -8, -6, -4, -2],
+    'Time t (s)',
+    'log₁₀|ΔE/E₀|'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(eRect.x, eRect.y, eRect.w, eRect.h);
+  c.clip();
+
+  const eAPts = dp.history.map((p) => [
+    eMap.toPxX(p.t),
+    eMap.toPxY(Math.max(-10.85, Math.min(-2.1, Math.log10(Math.max(1e-11, p.relEA)))))
+  ]);
+  const eBPts = dp.history.map((p) => [
+    eMap.toPxX(p.t),
+    eMap.toPxY(Math.max(-10.85, Math.min(-2.1, Math.log10(Math.max(1e-11, p.relEB)))))
+  ]);
+  drawGlowPath(c, eBPts, theme.amber, 2.4, false);
+  drawGlowPath(c, eAPts, theme.emerald, 2.8, theme.isDark);
+  c.restore();
+
+  // Compact bottom readout strip
+  const boxY = 930;
+  const dpBoxes = [
+    ['Initial E₀', `${m.e0A.toFixed(2)} J`, theme.cyanSoft],
+    ['Drift |ΔE/E₀|', m.relE.toExponential(2), theme.emerald],
+    ['Lyapunov λ', m.lambda !== null ? `${m.lambda.toFixed(2)} s⁻¹` : '—', theme.amberSoft],
+    ['Sep |Δθ(t)|', `${m.dTheta.toFixed(4)} rad`, m.dTheta > 0.35 ? theme.rose : theme.cyan]
+  ];
+  dpBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1090 + idx * 190;
+    drawRoundRectPath(c, bx, boxY, 178, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, boxY + 17);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, boxY + 37);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model 12: Complex Fourier Epicycles Drawing Engine
+// ---------------------------------------------------------------------------
+function resampleClosedPolygon(vertices, M) {
+  const segLen = [];
+  let total = 0;
+  for (let i = 0; i < vertices.length; i += 1) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % vertices.length];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    segLen.push(d);
+    total += d;
+  }
+  const out = [];
+  let segIdx = 0;
+  let accum = 0;
+  for (let m = 0; m < M; m += 1) {
+    const target = (m / M) * total;
+    while (segIdx < vertices.length - 1 && accum + segLen[segIdx] < target) {
+      accum += segLen[segIdx];
+      segIdx += 1;
+    }
+    const localT = segLen[segIdx] > 1e-9 ? (target - accum) / segLen[segIdx] : 0;
+    const a = vertices[segIdx];
+    const b = vertices[(segIdx + 1) % vertices.length];
+    out.push([a[0] + (b[0] - a[0]) * localT, a[1] + (b[1] - a[1]) * localT]);
+  }
+  return out;
+}
+
+function buildFourierContour(shape, M = 256) {
+  if (shape === 'cardioid') {
+    const pts = [];
+    for (let m = 0; m < M; m += 1) {
+      const t = (m / M) * Math.PI * 2;
+      const r = 1.0 - Math.sin(t);
+      pts.push([r * Math.cos(t) * 0.62, (r * Math.sin(t) + 0.62) * 0.62]);
+    }
+    return pts;
+  }
+  if (shape === 'star') {
+    const verts = [];
+    for (let i = 0; i < 10; i += 1) {
+      const ang = Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = i % 2 === 0 ? 0.96 : 0.40;
+      verts.push([rad * Math.cos(ang), rad * Math.sin(ang)]);
+    }
+    return resampleClosedPolygon(verts, M);
+  }
+  if (shape === 'square') {
+    const s = 0.78;
+    return resampleClosedPolygon([[s, -s], [s, s], [-s, s], [-s, -s]], M);
+  }
+  // Default: trefoil knot projection
+  const pts = [];
+  for (let m = 0; m < M; m += 1) {
+    const t = (m / M) * Math.PI * 2;
+    pts.push([
+      (Math.sin(t) + 2.0 * Math.sin(2.0 * t)) / 3.05,
+      (Math.cos(t) - 2.0 * Math.cos(2.0 * t)) / 3.05
+    ]);
+  }
+  return pts;
+}
+
+function getFourierCache() {
+  const fe = state.fourier_epicycles;
+  if (fe.cacheKey === fe.shape && fe.cache) return fe.cache;
+
+  const M = 256;
+  const pts = buildFourierContour(fe.shape, M);
+  let totalEnergy = 0;
+  for (let m = 0; m < M; m += 1) {
+    totalEnergy += pts[m][0] * pts[m][0] + pts[m][1] * pts[m][1];
+  }
+  totalEnergy /= M;
+
+  const kMax = 64;
+  let c0 = { k: 0, re: 0, im: 0, mag: 0, phase: 0 };
+  const acModes = [];
+  const byK = new Map();
+
+  for (let k = -kMax; k <= kMax; k += 1) {
+    let re = 0;
+    let im = 0;
+    const factor = (-2 * Math.PI * k) / M;
+    for (let m = 0; m < M; m += 1) {
+      const ang = factor * m;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const x = pts[m][0];
+      const y = pts[m][1];
+      re += x * ca - y * sa;
+      im += x * sa + y * ca;
+    }
+    re /= M;
+    im /= M;
+    const mag = Math.hypot(re, im);
+    const mode = { k, re, im, mag, phase: Math.atan2(im, re) };
+    byK.set(k, mode);
+    if (k === 0) c0 = mode;
+    else acModes.push(mode);
+  }
+
+  acModes.sort((a, b) => b.mag - a.mag);
+
+  const acTotal = Math.max(1e-12, totalEnergy - c0.mag * c0.mag);
+  const rmsByN = [Math.sqrt(Math.max(0, totalEnergy - c0.mag * c0.mag))];
+  const energyPctByN = [0];
+  let cumSq = 0;
+  for (let n = 1; n <= 32; n += 1) {
+    const m = acModes[n - 1];
+    cumSq += m.mag * m.mag;
+    const resid = Math.max(0, totalEnergy - c0.mag * c0.mag - cumSq);
+    rmsByN.push(Math.sqrt(resid));
+    energyPctByN.push(Math.min(100, (cumSq / acTotal) * 100));
+  }
+
+  fe.cache = { M, pts, c0, acModes, byK, totalEnergy, acTotal, rmsByN, energyPctByN };
+  fe.cacheKey = fe.shape;
+  return fe.cache;
+}
+
+function evalFourierChain(cache, nHarmonics, tPhase) {
+  let x = cache.c0.re;
+  let y = cache.c0.im;
+  const joints = [[x, y]];
+  const radii = [];
+  const modes = cache.acModes.slice(0, nHarmonics);
+  for (let i = 0; i < modes.length; i += 1) {
+    const m = modes[i];
+    const ang = m.k * tPhase + m.phase;
+    x += m.mag * Math.cos(ang);
+    y += m.mag * Math.sin(ang);
+    radii.push(m.mag);
+    joints.push([x, y]);
+  }
+  return { x, y, joints, radii, modes };
+}
+
+function computeFourierQuantities() {
+  const fe = state.fourier_epicycles;
+  const cache = getFourierCache();
+  const n = Math.max(1, Math.min(32, Math.round(fe.nHarmonics)));
+  const rms = cache.rmsByN[n];
+  const energyPct = cache.energyPctByN[n];
+  const dom = cache.acModes[0];
+  return { n, rms, energyPct, domK: dom ? dom.k : 1, domMag: dom ? dom.mag : 0, cache };
+}
+
+function renderFourierEpicycles(c, theme) {
+  const fe = state.fourier_epicycles;
+  const q = computeFourierQuantities();
+  const { cache, n, rms, energyPct } = q;
+
+  const shapeLabels = {
+    trefoil: 'Trefoil',
+    cardioid: 'Cardioid',
+    star: 'Star Polygon',
+    square: 'Square Pulse'
+  };
+  const shapeName = shapeLabels[fe.shape] || 'Trefoil';
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.fourier_epicycles.tag,
+    `N = ${n} Harmonics  ·  RMS = ${rms.toFixed(4)}`,
+    `Complex Fourier Epicycles · Shape=${shapeName} · ẑ_N(t) = c₀ + Σ c_k e^{ikt} · Energy Kept = ${energyPct.toFixed(2)}%`
+  );
+
+  // LEFT CARD: Epicycle Rotating Phasor Chain
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    980,
+    904,
+    `Epicycle Phasor Chain  —  ${shapeName}`,
+    `N = ${n} / 32 rotating vectors`,
+    theme.cyan
+  );
+
+  const stage = { x: 86, y: 188, w: 904, h: 690 };
+  drawRoundRectPath(c, stage.x, stage.y, stage.w, stage.h, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  const cx = stage.x + stage.w * 0.5;
+  const cy = stage.y + stage.h * 0.5;
+  const scale = Math.min(stage.w, stage.h) * 0.40;
+  const toPx = (wx, wy) => [cx + wx * scale, cy - wy * scale];
+
+  c.save();
+  drawRoundRectPath(c, stage.x, stage.y, stage.w, stage.h, 10);
+  c.clip();
+
+  // Axes hairlines
+  c.strokeStyle = theme.isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(100, 116, 139, 0.2)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(stage.x, cy);
+  c.lineTo(stage.x + stage.w, cy);
+  c.moveTo(cx, stage.y);
+  c.lineTo(cx, stage.y + stage.h);
+  c.stroke();
+
+  // Faint target contour silhouette (dashed)
+  const targetPts = cache.pts.map(([wx, wy]) => toPx(wx, wy));
+  targetPts.push(targetPts[0]);
+  c.save();
+  c.strokeStyle = theme.isDark ? 'rgba(148, 163, 184, 0.34)' : 'rgba(71, 85, 105, 0.30)';
+  c.setLineDash([7, 7]);
+  c.lineWidth = 2.0;
+  c.beginPath();
+  c.moveTo(targetPts[0][0], targetPts[0][1]);
+  for (let i = 1; i < targetPts.length; i += 1) c.lineTo(targetPts[i][0], targetPts[i][1]);
+  c.stroke();
+  c.restore();
+
+  // Faint full closed N-harmonic reconstruction curve
+  const fullPts = [];
+  const sampleN = 240;
+  for (let i = 0; i <= sampleN; i += 1) {
+    const t = (i / sampleN) * Math.PI * 2;
+    const ev = evalFourierChain(cache, n, t);
+    fullPts.push(toPx(ev.x, ev.y));
+  }
+  c.save();
+  c.globalAlpha = theme.isDark ? 0.22 : 0.26;
+  drawGlowPath(c, fullPts, theme.cyanSoft, 2.2, false);
+  c.restore();
+
+  // Rotating epicycle chain at current phase
+  const cur = evalFourierChain(cache, n, fe.phase);
+  for (let i = 0; i < cur.radii.length; i += 1) {
+    const [j0x, j0y] = toPx(cur.joints[i][0], cur.joints[i][1]);
+    const [j1x, j1y] = toPx(cur.joints[i + 1][0], cur.joints[i + 1][1]);
+    const radPx = cur.radii[i] * scale;
+    if (radPx >= 1.5) {
+      c.strokeStyle = theme.isDark ? 'rgba(125, 211, 252, 0.24)' : 'rgba(15, 76, 129, 0.22)';
+      c.lineWidth = 1.25;
+      c.beginPath();
+      c.arc(j0x, j0y, radPx, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.strokeStyle = i === 0 ? theme.amberSoft : (theme.isDark ? 'rgba(248, 250, 252, 0.72)' : 'rgba(15, 23, 42, 0.65)');
+    c.lineWidth = i === 0 ? 2.6 : 1.7;
+    c.beginPath();
+    c.moveTo(j0x, j0y);
+    c.lineTo(j1x, j1y);
+    c.stroke();
+
+    if (radPx >= 4) {
+      c.fillStyle = theme.isDark ? '#e2e8f0' : '#334155';
+      c.beginPath();
+      c.arc(j1x, j1y, 2.6, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  // Active traced path up to current phase
+  if (fe.trace.length >= 2) {
+    const tPx = fe.trace.map(([wx, wy]) => toPx(wx, wy));
+    drawGlowPath(c, tPx, theme.emerald, 3.8, theme.isDark);
+  }
+
+  // Pen tip dot
+  const [penX, penY] = toPx(cur.x, cur.y);
+  drawGlowDot(c, penX, penY, 7.5, theme.emerald, theme.isDark);
+
+  // Status badge
+  const badgeStr = `${shapeName} · N = ${n} · ε_RMS = ${rms.toFixed(4)} (${energyPct.toFixed(1)}% energy)`;
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const bw = c.measureText(badgeStr).width + 30;
+  drawRoundRectPath(c, stage.x + 18, stage.y + 18, bw, 36, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  c.fill();
+  c.strokeStyle = theme.emerald;
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(badgeStr, stage.x + 33, stage.y + 36);
+  c.restore();
+
+  // Legend row
+  c.font = '600 15px Inter, sans-serif';
+  const fLeg = [
+    { col: theme.emerald, lbl: 'Live Epicycle Trace' },
+    { col: theme.amberSoft, lbl: 'Dominant Phasor c_k*' },
+    { col: theme.muted, lbl: 'Target Contour (dashed)' }
+  ];
+  let lx = stage.x;
+  for (const item of fLeg) {
+    c.fillStyle = item.col;
+    c.fillRect(lx, 940, 22, 5);
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(item.lbl, lx + 30, 942);
+    lx += c.measureText(item.lbl).width + 64;
+  }
+
+  // TOP-RIGHT CARD: Harmonic Spectrum |c_k| Bar Chart (k = -16..+16, excl. 0)
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    102,
+    816,
+    438,
+    'Harmonic Amplitude Spectrum  |c_k|',
+    `Highlighted: top ${n} AC modes`,
+    theme.amber
+  );
+
+  const sRect = { x: 1144, y: 188, w: 694, h: 288 };
+  const activeSet = new Set(cache.acModes.slice(0, n).map((m) => m.k));
+  const kList = [];
+  for (let k = -16; k <= 16; k += 1) {
+    if (k !== 0) kList.push(k);
+  }
+  const maxMag = Math.max(0.1, ...kList.map((k) => (cache.byK.get(k)?.mag || 0)));
+  const sMap = drawAxesBox(
+    c,
+    theme,
+    sRect,
+    -17,
+    17,
+    0,
+    maxMag * 1.15,
+    [-16, -8, 0, 8, 16],
+    [0, Number((maxMag * 0.5).toFixed(2)), Number(maxMag.toFixed(2))],
+    'Harmonic Frequency Index k  (c₀ omitted)',
+    '|c_k|'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(sRect.x, sRect.y, sRect.w, sRect.h);
+  c.clip();
+  const barW = Math.max(6, (sRect.w / 34) * 0.72);
+  const pyBase = sMap.toPxY(0);
+  for (const k of kList) {
+    const mode = cache.byK.get(k);
+    const mag = mode ? mode.mag : 0;
+    const isActive = activeSet.has(k);
+    const bx = sMap.toPxX(k) - barW * 0.5;
+    const pyTop = sMap.toPxY(mag);
+    const bh = Math.max(1, pyBase - pyTop);
+    c.fillStyle = isActive
+      ? (k === q.domK ? theme.amber : theme.cyan)
+      : (theme.isDark ? 'rgba(100, 116, 139, 0.35)' : 'rgba(148, 163, 184, 0.45)');
+    c.fillRect(bx, pyTop, barW, bh);
+  }
+  c.restore();
+
+  // BOTTOM-RIGHT CARD: Exact RMS Reconstruction Error vs N
+  drawCardPanel(
+    c,
+    theme,
+    1056,
+    562,
+    816,
+    444,
+    'RMS Reconstruction Error  ε_RMS(N)',
+    'Parseval exact residual',
+    theme.emerald
+  );
+
+  const errRect = { x: 1144, y: 650, w: 694, h: 222 };
+  const errMax = Math.max(0.15, cache.rmsByN[1] * 1.15);
+  const errMap = drawAxesBox(
+    c,
+    theme,
+    errRect,
+    1,
+    32,
+    0,
+    errMax,
+    [1, 8, 16, 24, 32],
+    [0, Number((errMax * 0.5).toFixed(2)), Number(errMax.toFixed(2))],
+    'Retained AC Harmonics N',
+    'ε_RMS'
+  );
+
+  c.save();
+  c.beginPath();
+  c.rect(errRect.x, errRect.y, errRect.w, errRect.h);
+  c.clip();
+
+  const errPts = [];
+  for (let i = 1; i <= 32; i += 1) {
+    errPts.push([errMap.toPxX(i), errMap.toPxY(cache.rmsByN[i])]);
+  }
+  drawGlowPath(c, errPts, theme.cyanSoft, 3.0, theme.isDark);
+  // Active vertical cursor & highlighted prefix
+  const pxN = errMap.toPxX(n);
+  c.strokeStyle = theme.emerald;
+  c.setLineDash([5, 5]);
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(pxN, errRect.y);
+  c.lineTo(pxN, errRect.y + errRect.h);
+  c.stroke();
+  c.setLineDash([]);
+  drawGlowPath(c, errPts.slice(0, n), theme.emerald, 3.4, theme.isDark);
+  drawGlowDot(c, pxN, errMap.toPxY(rms), 7.5, theme.emerald, theme.isDark);
+  c.restore();
+
+  // Compact bottom readout strip
+  const boxY = 930;
+  const feBoxes = [
+    ['Active N', `${n} / 32`, theme.cyanSoft],
+    ['RMS Error', rms.toFixed(4), theme.emerald],
+    ['Energy Kept', `${energyPct.toFixed(2)}%`, theme.amberSoft],
+    ['Dominant k*', `k = ${q.domK >= 0 ? `+${q.domK}` : q.domK}`, theme.cyan]
+  ];
+  feBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1090 + idx * 190;
+    drawRoundRectPath(c, bx, boxY, 178, 52, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, boxY + 17);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, boxY + 37);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -4563,6 +5538,56 @@ function renderControlsAndTelemetry() {
       state.saddle.trajKey = '';
       state.saddle.animStep = 0;
     });
+  } else if (state.activeModel === 'double_pendulum') {
+    addRange('ctrl-dp-m2', 'Mass Ratio m₂ / m₁', 0.3, 3.0, 0.1, state.double_pendulum.m2Ratio, (v) => v.toFixed(1), (v) => {
+      state.double_pendulum.m2Ratio = v;
+      resetDoublePendulumRun();
+    });
+    addRange('ctrl-dp-l2', 'Length Ratio L₂ / L₁', 0.4, 1.8, 0.05, state.double_pendulum.l2Ratio, (v) => v.toFixed(2), (v) => {
+      state.double_pendulum.l2Ratio = v;
+      resetDoublePendulumRun();
+    });
+    addRange('ctrl-dp-g', 'Gravity g (m/s²)', 2.0, 20.0, 0.2, state.double_pendulum.g, (v) => v.toFixed(1), (v) => {
+      state.double_pendulum.g = v;
+      resetDoublePendulumRun();
+    });
+  } else if (state.activeModel === 'fourier_epicycles') {
+    addRange('ctrl-fe-n', 'Epicycle Harmonics N', 1, 32, 1, state.fourier_epicycles.nHarmonics, (v) => `${Math.round(v)} / 32`, (v) => {
+      state.fourier_epicycles.nHarmonics = Math.round(v);
+      state.fourier_epicycles.trace = [];
+      state.fourier_epicycles.phase = 0.0;
+    });
+    addRange('ctrl-fe-speed', 'Drawing Speed ω', 0.2, 2.5, 0.1, state.fourier_epicycles.speed, (v) => `${v.toFixed(1)}×`, (v) => {
+      state.fourier_epicycles.speed = v;
+    });
+
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-fe-shape');
+    lbl.textContent = 'Target Closed Shape';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-fe-shape';
+    sel.className = 'slider-select';
+    for (const [val, text] of [['trefoil', 'Trefoil'], ['cardioid', 'Cardioid'], ['star', 'Star Polygon'], ['square', 'Square Pulse']]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.fourier_epicycles.shape === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      state.fourier_epicycles.shape = sel.value;
+      state.fourier_epicycles.cacheKey = '';
+      state.fourier_epicycles.trace = [];
+      state.fourier_epicycles.phase = 0.0;
+      updateTelemetryOnly();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
   }
 
   updateTelemetryOnly();
@@ -4659,6 +5684,22 @@ function updateTelemetryOnly() {
       ['SGD Grad ‖∇f‖', curS.gNorm.toFixed(4)],
       ['Heavy-Ball ‖∇f‖', curM.gNorm.toFixed(4)]
     ];
+  } else if (state.activeModel === 'double_pendulum') {
+    const m = computeDoublePendulumMetrics();
+    items = [
+      ['Divergence |Δθ(t)|', `${m.dTheta.toFixed(4)} rad`],
+      ['Lyapunov Exponent λ', m.lambda !== null ? `${m.lambda.toFixed(2)} s⁻¹` : 'Estimating…'],
+      ['Energy Drift |ΔE/E₀|', m.relE.toExponential(2)],
+      ['Elapsed Time t', `${state.double_pendulum.simTime.toFixed(2)} s · ${m.regime}`]
+    ];
+  } else if (state.activeModel === 'fourier_epicycles') {
+    const q = computeFourierQuantities();
+    items = [
+      ['Active Harmonics N', `${q.n} / 32 modes`],
+      ['RMS Error ε_RMS', q.rms.toFixed(4)],
+      ['Spectral Energy Kept', `${q.energyPct.toFixed(2)}%`],
+      ['Dominant Mode k*', `k = ${q.domK >= 0 ? `+${q.domK}` : q.domK} (|c|=${q.domMag.toFixed(3)})`]
+    ];
   }
 
   list.innerHTML = '';
@@ -4730,6 +5771,20 @@ function tick(ts) {
         state.saddle.animStep = 0;
       }
       updateTelemetryOnly();
+    } else if (state.activeModel === 'double_pendulum') {
+      stepDoublePendulum(dt);
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'fourier_epicycles') {
+      const fe = state.fourier_epicycles;
+      const cache = getFourierCache();
+      fe.phase += dt * fe.speed;
+      if (fe.phase >= Math.PI * 2) {
+        fe.phase -= Math.PI * 2;
+        fe.trace = [];
+      }
+      const ev = evalFourierChain(cache, fe.nHarmonics, fe.phase);
+      fe.trace.push([ev.x, ev.y]);
+      if (fe.trace.length > 520) fe.trace.shift();
     }
   }
 
@@ -4744,6 +5799,8 @@ function tick(ts) {
   else if (state.activeModel === 'ecc') renderEcc(ctx, theme);
   else if (state.activeModel === 'mohr') renderMohr(ctx, theme);
   else if (state.activeModel === 'saddle') renderSaddle(ctx, theme);
+  else if (state.activeModel === 'double_pendulum') renderDoublePendulum(ctx, theme);
+  else if (state.activeModel === 'fourier_epicycles') renderFourierEpicycles(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -4786,7 +5843,7 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
       ],
       recommendedPack: {
         id: 'pack02',
-        name: 'Pack 02 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
+        name: 'Pack 02 v2.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
         price: '$24',
         offerKey: 'pack02',
         reason: 'Paste equations to run all 8 consistency & SymPy checks.'
@@ -5020,17 +6077,17 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
     recommendedPack: critCount > 0
       ? {
           id: 'pack02',
-          name: 'Pack 02 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
+          name: 'Pack 02 v2.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
           price: '$24',
           offerKey: 'pack02',
-          reason: `Caught ${critCount} critical issue(s). Run local SymPy Hamiltonian & Berry curvature verification.`
+          reason: `Caught ${critCount} critical issue(s). Run local SymPy Hamiltonian, Lindblad & Berry curvature verification.`
         }
       : {
           id: 'bundle_all',
-          name: 'All-Access Creator Bundle ($45 w/ BUNDLE45)',
+          name: 'All-Access Creator Mega-Bundle v4.0 ($45 w/ BUNDLE45)',
           price: '$45 w/ BUNDLE45',
           offerKey: 'bundle_all',
-          reason: 'Equations look crisp! Pair symbolic checks with all 5 Python visual & curriculum packs.'
+          reason: 'Equations look crisp! Pair symbolic checks with all 5 upgraded STEM packs v2.0.'
         }
   };
 }
@@ -5468,6 +6525,17 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     updateTelemetryOnly();
+  } else if (state.activeModel === 'double_pendulum') {
+    resetDoublePendulumRun();
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
+  } else if (state.activeModel === 'fourier_epicycles') {
+    state.fourier_epicycles.phase = 0.0;
+    state.fourier_epicycles.trace = [];
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
   }
 }
 
@@ -5527,6 +6595,18 @@ function resetCurrentModel() {
     state.saddle.x0 = 1.75;
     state.saddle.animStep = 0.0;
     state.saddle.trajKey = '';
+  } else if (state.activeModel === 'double_pendulum') {
+    state.double_pendulum.m2Ratio = 1.0;
+    state.double_pendulum.l2Ratio = 1.0;
+    state.double_pendulum.g = 9.8;
+    resetDoublePendulumRun();
+  } else if (state.activeModel === 'fourier_epicycles') {
+    state.fourier_epicycles.nHarmonics = 12;
+    state.fourier_epicycles.shape = 'trefoil';
+    state.fourier_epicycles.speed = 0.85;
+    state.fourier_epicycles.phase = 0.0;
+    state.fourier_epicycles.trace = [];
+    state.fourier_epicycles.cacheKey = '';
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -5534,6 +6614,7 @@ function resetCurrentModel() {
 
 function initLab() {
   initJoukParticles(state.joukowsky.particleCount);
+  resetDoublePendulumRun();
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -5596,7 +6677,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {

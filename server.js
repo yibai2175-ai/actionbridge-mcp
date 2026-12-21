@@ -72,33 +72,33 @@ const GUMROAD_PRODUCTS = {
     key: 'pack03',
     id: process.env.GUMROAD_PACK03_PRODUCT_ID || 'nyDGmFZYIn5jFoN8lrgLXw==',
     kind: 'download',
-    file: 'Pack03_Visual_Algorithms_Quantum_Python_Suite_v1.0.zip',
+    file: 'Pack03_Visual_Algorithms_Quantum_Python_Suite_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/nvhfdx',
-    label: 'Visual Algorithms & Quantum Wave Python Source Suite v1.0 (Pack 03)'
+    label: 'Visual Algorithms & Quantum Wave Python Source Suite v2.0 (7 Scenes — Pack 03)'
   },
   pack04: {
     key: 'pack04',
     id: process.env.GUMROAD_PACK04_PRODUCT_ID || 'P8RbxPjFFwpwf7fzOMmdCA==',
     kind: 'download',
-    file: 'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v1.0.zip',
+    file: 'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/evgdqu',
-    label: 'AP/IB/Olympiad Physics & Calculus LaTeX + Python Visual Kit v1.0 (Pack 04)'
+    label: 'AP/IB/Olympiad Physics & Calculus LaTeX + Python Visual Kit v2.0 (Pack 04 — 6 Workbooks)'
   },
   pack05: {
     key: 'pack05',
     id: process.env.GUMROAD_PACK05_PRODUCT_ID || 'CgPdiC0fX_0FhPp7l1J4_A==',
     kind: 'download',
-    file: 'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v1.0.zip',
+    file: 'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v2.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/gngmvv',
-    label: '72-Animation British-Editorial & Neon Cinema PPTX Motion Deck Pack v1.0 (Pack 05)'
+    label: '100+ Animation British-Editorial & Neon Cinema PPTX Motion Deck Pack v2.0 (Pack 05)'
   },
   bundle_all: {
     key: 'bundle_all',
     id: process.env.GUMROAD_BUNDLE_ALL_PRODUCT_ID || 'vJZNGHQfZDR_9YvlYqAmXw==',
     kind: 'download',
-    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v3.0.zip',
+    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v4.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/hrtmnw',
-    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle v3.0 (Packs 01-05)'
+    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle v4.0 (All 5 Packs v2.0 — $106 Value)'
   },
   custom_anim: {
     key: 'custom_anim',
@@ -1192,8 +1192,231 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'convert_gpt_prompt_to_skill_md',
+    description: 'Deterministically convert a Custom GPT prompt/JSON export or Gemini Gem instruction dump into a portable YAML-frontmatter SKILL.md, canonical Streamable HTTP .mcp.json config, and vendor-lock/secret audit report (zero LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        assistantName: { type: 'string', description: 'Display name of the Custom GPT or Gemini Gem (max 120 chars).' },
+        promptText: { type: 'string', description: 'Raw system prompt, Markdown dump, or Custom GPT/gizmo JSON export (max 20000 chars).' },
+        sourceType: {
+          type: 'string',
+          enum: ['custom_gpt', 'gemini_gem', 'openapi_spec'],
+          description: 'Origin platform format.'
+        },
+        mcpUrl: { type: 'string', description: 'Optional target Streamable HTTP MCP base URL (normalized to /mcp).' },
+        scopes: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional OAuth 2.1 scopes to declare in .mcp.json (default ["mcp:read"]).'
+        }
+      },
+      required: ['assistantName', 'promptText'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Convert Custom GPT / Gem Prompt to SKILL.md',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function convertPromptToSkillMd({ assistantName, promptText, sourceType, mcpUrl, scopes }) {
+  let effectiveName = assistantName;
+  let bodyText = promptText;
+  const trimmed = promptText.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const gizmo = parsed.gizmo && typeof parsed.gizmo === 'object' ? parsed.gizmo : null;
+      const extractedName = gizmo?.display?.name || parsed.name || parsed.title;
+      const extractedPrompt = gizmo?.instructions || parsed.instructions || parsed.system_prompt || parsed.prompt;
+      if (typeof extractedPrompt === 'string' && extractedPrompt.trim()) {
+        bodyText = extractedPrompt;
+        if (!effectiveName && typeof extractedName === 'string' && extractedName.trim()) {
+          effectiveName = extractedName.trim().slice(0, 120);
+        }
+      }
+    } catch {
+      // Fall back to raw text handling
+    }
+  }
+
+  const slug = String(effectiveName || 'migrated-assistant')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'migrated-assistant';
+
+  const normalizedScopes = Array.isArray(scopes) && scopes.length > 0
+    ? [...new Set(scopes.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10))]
+    : ['mcp:read'];
+
+  let cleanMcpUrl = 'https://example-mcp.workers.dev/mcp';
+  if (typeof mcpUrl === 'string' && mcpUrl.trim()) {
+    const rawUrl = mcpUrl.trim().slice(0, 300).replace(/\/+$/, '');
+    cleanMcpUrl = rawUrl.endsWith('/mcp') ? rawUrl : `${rawUrl}/mcp`;
+  }
+
+  const findings = [];
+  const recordFinding = (ruleId, severity, action, match, replacement) => {
+    findings.push({
+      ruleId,
+      severity,
+      action,
+      match: ruleId === 'static_secret_token' ? `[redacted len=${match.length}]` : match.slice(0, 120),
+      replacement
+    });
+  };
+
+  let sanitized = bodyText;
+  const rules = [
+    {
+      ruleId: 'static_secret_token',
+      severity: 'high',
+      action: 'REDACTED',
+      regex: /\b(?:sk_live_[A-Za-z0-9]{10,}|sk_test_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g,
+      replacement: '[REDACTED_STATIC_SECRET]'
+    },
+    {
+      ruleId: 'static_secret_token',
+      severity: 'high',
+      action: 'REDACTED',
+      regex: /(Bearer\s+)[A-Za-z0-9._~+/=-]{20,}/gi,
+      replacement: '$1[REDACTED_STATIC_SECRET]'
+    },
+    {
+      ruleId: 'code_interpreter',
+      severity: 'medium',
+      action: 'REPLACED',
+      regex: /\bcode_interpreter\b/g,
+      replacement: 'mcp_sandbox_exec'
+    },
+    {
+      ruleId: 'dalle',
+      severity: 'medium',
+      action: 'REPLACED',
+      regex: /\b(?:dall-e-3|DALL-E|dalle)\b/g,
+      replacement: 'mcp_image_generate'
+    },
+    {
+      ruleId: 'browse_web',
+      severity: 'medium',
+      action: 'REPLACED',
+      regex: /\b(?:web_browsing|web_search_tool|browse_web)\b/g,
+      replacement: 'mcp_web_fetch'
+    },
+    {
+      ruleId: 'file_search',
+      severity: 'medium',
+      action: 'REPLACED',
+      regex: /\b(?:vector_store_id|file_search|my_files)\b/g,
+      replacement: 'mcp_knowledge_search'
+    },
+    {
+      ruleId: 'chatgpt_url',
+      severity: 'medium',
+      action: 'STRIPPED',
+      regex: /https?:\/\/(?:chatgpt|chat\.openai)\.com\/g\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=-]+/gi,
+      replacement: '[removed retired Custom GPT URL]'
+    },
+    {
+      ruleId: 'gemini_url',
+      severity: 'medium',
+      action: 'STRIPPED',
+      regex: /https?:\/\/gemini\.google\.com\/gem[s]?\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=-]+/gi,
+      replacement: '[removed retired Gemini Gem URL]'
+    },
+    {
+      ruleId: 'drive_url',
+      severity: 'low',
+      action: 'FLAGGED',
+      regex: /https?:\/\/(?:drive|docs)\.google\.com\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=-]+/gi,
+      replacement: null
+    },
+    {
+      ruleId: 'workspace_ext',
+      severity: 'low',
+      action: 'FLAGGED',
+      regex: /(?:@Google Drive|Google Workspace extension|Google (?:Docs|Sheets|Slides|Gmail|Calendar))/gi,
+      replacement: null
+    },
+    {
+      ruleId: 'static_api_key',
+      severity: 'medium',
+      action: 'FLAGGED',
+      regex: /\b(?:X-API-Key|x-api-token|GPT Actions?)\b/gi,
+      replacement: null
+    }
+  ];
+
+  for (const rule of rules) {
+    sanitized = sanitized.replace(rule.regex, (matched, p1) => {
+      recordFinding(rule.ruleId, rule.severity, rule.action, matched, rule.replacement || 'Manual MCP resource / OAuth 2.1 migration');
+      if (!rule.replacement) return matched;
+      if (rule.replacement.startsWith('$1') && typeof p1 === 'string') {
+        return p1 + rule.replacement.slice(2);
+      }
+      return rule.replacement;
+    });
+  }
+
+  const highCount = findings.filter((f) => f.severity === 'high').length;
+  const mediumCount = findings.filter((f) => f.severity === 'medium').length;
+  const lowCount = findings.filter((f) => f.severity === 'low').length;
+  const portabilityScore = Math.max(0, 100 - highCount * 20 - mediumCount * 10 - lowCount * 5);
+
+  const summary = {
+    totalFindings: findings.length,
+    redacted: findings.filter((f) => f.action === 'REDACTED').length,
+    replaced: findings.filter((f) => f.action === 'REPLACED').length,
+    stripped: findings.filter((f) => f.action === 'STRIPPED').length,
+    flagged: findings.filter((f) => f.action === 'FLAGGED').length,
+    portabilityScore
+  };
+
+  const yamlName = JSON.stringify(effectiveName);
+  const yamlDesc = JSON.stringify(`Portable MCP skill migrated from ${sourceType} (${normalizedScopes.join(', ')})`);
+  const auditLines = findings.length > 0
+    ? findings.slice(0, 20).map((f) => `- [${f.action}] \`${f.ruleId}\` (${f.severity}) -> \`${f.replacement}\``).join('\n')
+    : '- [CLEAN] No vendor-locked tokens, retired URLs, or static secrets detected.';
+
+  const skillMd = `---\nname: ${slug}\ntitle: ${yamlName}\ndescription: ${yamlDesc}\nsource_type: ${sourceType}\nmcp_endpoint: ${JSON.stringify(cleanMcpUrl)}\noauth_scopes:\n${normalizedScopes.map((s) => `  - ${JSON.stringify(s)}`).join('\n')}\nportability_score: ${portabilityScore}\n---\n\n# ${effectiveName}\n\n${sanitized.trim()}\n\n## MCP & OAuth 2.1 Migration Notes\n\n- Configure client transports against Streamable HTTP endpoint: \`${cleanMcpUrl}\`\n- Protect upstream static API keys server-side behind OAuth 2.1 (PKCE S256) + RFC 9728 metadata.\n\n### Vendor-Lock Audit (${findings.length} findings · Score ${portabilityScore}/100)\n\n${auditLines}\n`;
+
+  const mcpJson = {
+    mcpServers: {
+      [slug]: {
+        type: 'http',
+        url: cleanMcpUrl,
+        auth: {
+          type: 'oauth2.1',
+          pkce: 'S256',
+          rfc9728: true,
+          scopes: normalizedScopes
+        }
+      }
+    }
+  };
+
+  return {
+    assistantName: effectiveName,
+    slug,
+    sourceType,
+    mcpUrl: cleanMcpUrl,
+    scopes: normalizedScopes,
+    summary,
+    findings,
+    skillMd,
+    mcpJson,
+    cliRepo: 'https://github.com/yibai2175-ai/custom-gpt-to-skill-md',
+    browserToolUrl: 'https://yibai2175-ai.github.io/tools/skill-md-converter/'
+  };
+}
 
 function handlePublicMcpRpc(rpc, baseUrl) {
   if (!rpc || typeof rpc !== 'object' || rpc.jsonrpc !== '2.0') {
@@ -1224,9 +1447,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.5.2'
+            version: '1.6.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, generate_mcp_migration_plan for a step-by-step OAuth 2.1 RFC 9728 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, convert_gpt_prompt_to_skill_md to sanitize prompts into portable SKILL.md + .mcp.json, generate_mcp_migration_plan for a step-by-step OAuth 2.1 RFC 9728 roadmap, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
       }
     };
@@ -1282,6 +1505,21 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           latexText
         });
         out = { ...res, workbenchUrl: `${baseUrl}/lab`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'convert_gpt_prompt_to_skill_md') {
+        const assistantName = String(args.assistantName || '').trim().slice(0, 120);
+        const promptText = String(args.promptText || '');
+        if (!assistantName) throw new Error('assistantName is required.');
+        if (!promptText.trim()) throw new Error('promptText is required.');
+        if (promptText.length > 20000) throw new Error('promptText exceeds maximum length of 20000 characters.');
+        const sourceType = ALLOWED_SOURCE_TYPES.has(String(args.sourceType || '')) ? String(args.sourceType) : 'custom_gpt';
+        const res = convertPromptToSkillMd({
+          assistantName,
+          promptText,
+          sourceType,
+          mcpUrl: args.mcpUrl,
+          scopes: args.scopes
+        });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
         if (!assistantName) throw new Error('assistantName is required.');
@@ -1321,14 +1559,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
               tier: 'DIY (Free MIT)',
               price: '$0',
               effort: `~${estimatedDiyHours}h engineering`,
-              includes: 'ActionBridge 9-check CLI linter + free mcp-oauth21-starter (Node 22 & CF Worker HN example).',
+              includes: 'ActionBridge 9-check CLI linter + free mcp-oauth21-starter (Node 22 & CF Worker HN example) + custom-gpt-to-skill-md.',
               url: 'https://github.com/yibai2175-ai/mcp-oauth21-starter'
             },
             {
-              tier: 'Pack 06 v2.0 (8 Production Templates)',
+              tier: 'Pack 06 v3.0 (12 Production Templates)',
               price: '$19 w/ MCP19 (reg. $29)',
               effort: '~1-2h customization',
-              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear & HubSpot MCP servers (24 tools, 8/8 self-tests).',
+              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk & Supabase MCP servers (36 tools, 12/12 self-tests).',
               url: 'https://yibai4.gumroad.com/l/wzhtph'
             },
             {
@@ -1400,7 +1638,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.5.2',
+      version: '1.6.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
