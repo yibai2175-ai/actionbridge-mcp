@@ -89,7 +89,7 @@ const REF_SPEC = JSON.stringify({
 }, null, 2);
 
 function printUsage() {
-  console.log(`ActionBridge CLI v1.3.0 — 2026 Custom GPT & Gemini Gem -> MCP / SKILL.md Linter
+  console.log(`ActionBridge CLI v1.4.0 — 2026 Custom GPT & Gemini Gem -> MCP / SKILL.md Linter
 
 Usage:
   npx actionbridge-lint <openapi.json|openapi.yaml> [--title "My Assistant"] [--json] [--export-dir ./bundle]
@@ -124,8 +124,29 @@ async function main() {
       openapiRaw: SAMPLE_SPEC,
       legacyLink: 'https://chatgpt.com/g/g-demo-deal-desk'
     });
-    if (!res || res.toolCount !== 2 || !res.skillMd.includes('name: saas-crm-deal-desk-gpt')) {
+    const probeCheck = res?.checks?.find((c) => c.id === 'RFC9728_CANONICAL_PROBE');
+    if (
+      !res ||
+      res.toolCount !== 2 ||
+      res.checks.length !== 9 ||
+      !probeCheck ||
+      probeCheck.status !== 'PASS' ||
+      !res.skillMd.includes('name: saas-crm-deal-desk-gpt')
+    ) {
       console.error('Self-test (SAMPLE_SPEC) failed:', res);
+      process.exit(1);
+    }
+
+    const driftRes = diagnoseMigration({
+      title: 'Trailing Slash Probe Test',
+      sourceType: 'custom_gpt',
+      systemPrompt: 'Probe canonical RFC 9728 alignment.',
+      openapiRaw: SAMPLE_SPEC,
+      mcpEndpoint: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp/'
+    });
+    const driftProbe = driftRes?.checks?.find((c) => c.id === 'RFC9728_CANONICAL_PROBE');
+    if (!driftProbe || driftProbe.status !== 'WARN' || driftProbe.severity !== 'warning') {
+      console.error('Self-test (RFC9728 trailing-slash probe) failed:', driftProbe);
       process.exit(1);
     }
 
@@ -139,7 +160,8 @@ async function main() {
     const props = refundTool?.inputSchema?.properties || {};
     if (
       refRes.toolCount !== 1 ||
-      refRes.resolvedRefs < 4 ||
+      refRes.checks.length !== 9 ||
+      refRes.resolvedRefs !== 6 ||
       !props.orderId ||
       !props.reason ||
       !props.amountUsd ||
@@ -152,20 +174,31 @@ async function main() {
 
     const bundle = generateExportBundle({
       bridge: refRes,
-      baseServiceUrl: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app'
+      baseServiceUrl: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/'
     });
+    const workerTs = bundle.files['cloudflare-worker/src/index.ts'] || '';
+    const nodeMjs = bundle.files['node-server/server.mjs'] || '';
     const fileCount = Object.keys(bundle.files || {}).length;
     if (
       fileCount !== 9 ||
-      !bundle.files['node-server/server.mjs']?.includes('X-Shopify-Access-Token') ||
-      !bundle.files['cloudflare-worker/src/index.ts']?.includes('X-Shopify-Access-Token')
+      bundle.mcpEndpoint.endsWith('/') ||
+      !nodeMjs.includes('X-Shopify-Access-Token') ||
+      !workerTs.includes('X-Shopify-Access-Token') ||
+      !workerTs.includes('WWW-Authenticate') ||
+      !workerTs.includes('Bearer resource_metadata=') ||
+      !workerTs.includes('/.well-known/oauth-protected-resource') ||
+      !workerTs.includes('401') ||
+      !nodeMjs.includes('WWW-Authenticate') ||
+      !nodeMjs.includes('Bearer resource_metadata=') ||
+      !nodeMjs.includes('/.well-known/oauth-protected-resource') ||
+      !nodeMjs.includes('401')
     ) {
-      console.error('Self-test (9-file bundle) failed. Count:', fileCount, Object.keys(bundle.files || {}));
+      console.error('Self-test (9-file bundle / RFC9728) failed. Count:', fileCount, Object.keys(bundle.files || {}));
       process.exit(1);
     }
 
     console.log(
-      `[PASS] Self-test OK: score=${res.score}/100, tools=${res.toolCount}, checks=${res.checks.length}, refProps=${Object.keys(props).join(',')}, refsResolved=${refRes.resolvedRefs}, bundleFiles=${fileCount}`
+      `[PASS] Self-test OK: score=${res.score}/100, tools=${res.toolCount}, checks=${res.checks.length}, refProps=${Object.keys(props).join(',')}, refsResolved=${refRes.resolvedRefs}, bundleFiles=${fileCount}, rfc9728=PASS(worker+node 401 WWW-Authenticate)`
     );
     process.exit(0);
   }

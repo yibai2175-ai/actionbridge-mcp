@@ -29,7 +29,8 @@ const DOWNLOADABLE_PRODUCT_KEYS = new Set([
   'pack04',
   'pack05',
   'bundle_all',
-  'starter_free'
+  'starter_free',
+  'pack06_mcp_kit'
 ]);
 
 const GUMROAD_PRODUCTS = {
@@ -113,6 +114,21 @@ const GUMROAD_PRODUCTS = {
     file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v1.1.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/adsbb',
     label: 'Free Python STEM & OpenAPI-to-MCP Starter Pack ($0+)'
+  },
+  pack06_mcp_kit: {
+    key: 'pack06_mcp_kit',
+    id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
+    kind: 'download',
+    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v1.0.zip',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit (5 Templates — Pack 06)'
+  },
+  mcp_migration_sprint: {
+    key: 'mcp_migration_sprint',
+    id: process.env.GUMROAD_SPRINT_PRODUCT_ID || 'IbN1ms81BUHH0vnfCgf_Fw==',
+    kind: 'custom_anim',
+    checkoutUrl: 'https://yibai4.gumroad.com/l/tzjabr',
+    label: '48h Done-For-You Custom GPT / Gemini Gem → OAuth 2.1 MCP Migration Sprint ($149)'
   }
 };
 
@@ -395,7 +411,10 @@ async function verifyPurchaseClaim({ email = '', saleId = '', licenseKey = '', p
     GUMROAD_PRODUCTS.pack04,
     GUMROAD_PRODUCTS.pack05,
     GUMROAD_PRODUCTS.bundle_all,
-    GUMROAD_PRODUCTS.custom_anim
+    GUMROAD_PRODUCTS.custom_anim,
+    GUMROAD_PRODUCTS.starter_free,
+    GUMROAD_PRODUCTS.pack06_mcp_kit,
+    GUMROAD_PRODUCTS.mcp_migration_sprint
   ];
   const candidates = productFilter ? allProducts.filter(productFilter) : allProducts;
   let lastErr = 'License key did not match any active product.';
@@ -1170,7 +1189,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.3.1'
+            version: '1.4.0'
           },
           instructions: 'Use diagnose_openapi_mcp_migration to audit OpenAPI/GPT/Gem migrations, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
@@ -1286,7 +1305,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.3.1',
+      version: '1.4.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
@@ -1739,8 +1758,8 @@ app.post('/api/claim/custom-brief', async (req, res) => {
     if (!claim.ok) {
       return res.status(claim.status || 402).json({ error: claim.error });
     }
-    if (claim.product.key !== 'custom_anim') {
-      return res.status(403).json({ error: 'This order is not for a Custom STEM Animation.' });
+    if (claim.product.key !== 'custom_anim' && claim.product.key !== 'mcp_migration_sprint') {
+      return res.status(403).json({ error: 'This order is not for a Custom STEM Animation or Migration Sprint.' });
     }
 
     const contactEmail = String(body.contactEmail || claim.emailLower || email || '').trim().toLowerCase();

@@ -564,7 +564,7 @@
         <div class="hero-metrics">
           <div class="metric-item">
             <span class="metric-val">60fps Live Canvas</span>
-            <span class="metric-lbl">6 interactive physics, quantum &amp; algorithm models</span>
+            <span class="metric-lbl">8 real-time 60fps models · physics, quantum &amp; crypto</span>
           </div>
           <div class="metric-item">
             <span class="metric-val">PNG + 5s WebM Export</span>
@@ -606,6 +606,8 @@
                 <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
                 <button class="model-pill" type="button" data-model="bloch">5. Quantum Bloch Lindblad</button>
                 <button class="model-pill" type="button" data-model="ssh">6. Topological SSH Winding</button>
+                <button class="model-pill" type="button" data-model="hofstadter">07 · Hofstadter Butterfly</button>
+                <button class="model-pill" type="button" data-model="ecc">08 · Elliptic Curve Crypto</button>
               </div>
               <div class="studio-actions">
                 <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">
@@ -616,6 +618,9 @@
                 </button>
                 <button id="btn-record-webm" class="btn btn-primary btn-sm" type="button">
                   Record 5s 1080p Clip (.webm)
+                </button>
+                <button id="btn-share-model" class="btn btn-secondary btn-sm" type="button">
+                  Copy Share Link
                 </button>
               </div>
             </div>
@@ -720,7 +725,10 @@
                 <div class="score-banner">
                   <div>
                     <div class="telemetry-lbl">Manuscript Notation Readiness</div>
-                    <div id="latex-score" class="score-num" style="color:#f8fafc;">-- / 100</div>
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;">
+                      <div id="latex-score" class="score-num" style="color:#f8fafc;">-- / 100</div>
+                      <span id="latex-verdict-badge" class="badge badge-info">UNDECIDED</span>
+                    </div>
                   </div>
                   <div id="latex-summary-meta" class="score-meta">0 equations · 0 symbols</div>
                 </div>

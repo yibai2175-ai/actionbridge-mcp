@@ -148,6 +148,20 @@ const MODEL_META = {
     desc: 'Momentum-space Bloch loop (d_x(k), d_y(k)) coupled to an exact N=16 open-chain real-space Jacobi eigensolver revealing protected mid-gap edge modes when w > v.',
     actionLabel: 'Toggle Trivial ↔ Topological',
     offerKey: 'pack02'
+  },
+  hofstadter: {
+    title: 'Hofstadter Butterfly & Magnetic Subband Chern Gaps',
+    tag: '07 · FRACTAL QUANTUM HALL SPECTRUM',
+    desc: 'Exact Harper equation Jacobi eigenspectrum E(α) across rational flux α = p/q (q = 2..18) revealing the iconic self-similar fractal butterfly and TKNN Diophantine Chern integers.',
+    actionLabel: 'Cycle Magic Flux p/q',
+    offerKey: 'pack02'
+  },
+  ecc: {
+    title: 'Elliptic Curve Cryptography & Chord-Tangent Group Law',
+    tag: '08 · PUBLIC-KEY ARITHMETIC & ECDLP',
+    desc: 'Real Weierstrass curve y² = x³ + ax + b with live discriminant Δ = −16(4a³+27b²), animated chord-and-tangent point addition P + Q = R, scalar multiplication 1P..kP, and toy F₂₃ scatter preview.',
+    actionLabel: 'Replay P + Q → kP Steps',
+    offerKey: 'pack03'
   }
 };
 
@@ -203,6 +217,24 @@ const state = {
     kCursor: 0.8,
     cacheKey: '',
     cache: null
+  },
+  hofstadter: {
+    q: 8,
+    p: 3,
+    t2Ratio: 1.0,
+    kyPhase: 0.35,
+    presetIdx: 0,
+    cacheKey: '',
+    cache: null,
+    bgCanvas: null,
+    bgCacheKey: ''
+  },
+  ecc: {
+    a: -1.0,
+    b: 1.0,
+    xP: -0.8,
+    k: 4,
+    animTime: 0.0
   }
 };
 
@@ -2477,6 +2509,789 @@ function renderSsh(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 7: Hofstadter Butterfly & Exact Harper Equation Jacobi Spectrum
+// ---------------------------------------------------------------------------
+const HOFSTADTER_PRESETS = [
+  { p: 1, q: 3 },
+  { p: 2, q: 5 },
+  { p: 3, q: 8 },
+  { p: 1, q: 4 },
+  { p: 3, q: 7 },
+  { p: 5, q: 12 }
+];
+
+function gcdInt(a, b) {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x || 1;
+}
+
+function solveHarperBands(p, q, t2Ratio, t1 = 1.0) {
+  const g = gcdInt(p, q);
+  const pr = p / g;
+  const qr = q / g;
+  const alpha = pr / qr;
+  const t2 = t1 * t2Ratio;
+
+  const evalCorner = (kxSign, ky) => {
+    if (qr === 2) {
+      const h00 = 2 * t2 * Math.cos(ky);
+      const h11 = 2 * t2 * Math.cos(2 * Math.PI * alpha + ky);
+      const h01 = kxSign > 0 ? 2 * t1 : 0;
+      return jacobiSymmetricEigen([
+        [h00, h01],
+        [h01, h11]
+      ]).map((m) => m.e);
+    }
+    const H = Array.from({ length: qr }, () => Array(qr).fill(0));
+    for (let m = 0; m < qr; m += 1) {
+      H[m][m] = 2 * t2 * Math.cos(2 * Math.PI * alpha * m + ky);
+      if (m < qr - 1) {
+        H[m][m + 1] = t1;
+        H[m + 1][m] = t1;
+      }
+    }
+    H[0][qr - 1] = kxSign > 0 ? t1 : -t1;
+    H[qr - 1][0] = kxSign > 0 ? t1 : -t1;
+    return jacobiSymmetricEigen(H).map((m) => m.e);
+  };
+
+  // Real-symmetric magnetic Brillouin zone corners capture exact subband extrema
+  const corners = [
+    evalCorner(1, 0),
+    evalCorner(1, Math.PI / qr),
+    evalCorner(-1, 0),
+    evalCorner(-1, Math.PI / qr)
+  ];
+
+  const bands = [];
+  for (let n = 0; n < qr; n += 1) {
+    let eMin = Infinity;
+    let eMax = -Infinity;
+    for (let ci = 0; ci < corners.length; ci += 1) {
+      const v = corners[ci][n];
+      if (v < eMin) eMin = v;
+      if (v > eMax) eMax = v;
+    }
+    bands.push([eMin, eMax]);
+  }
+  return { p: pr, q: qr, alpha, bands };
+}
+
+function solveDiophantineChern(r, p, q) {
+  // TKNN Diophantine equation: r = q * s + p * t with |t| <= q / 2
+  const half = Math.floor(q / 2);
+  let bestT = 0;
+  for (let t = -half; t <= half; t += 1) {
+    if ((r - p * t) % q === 0) {
+      bestT = t;
+      break;
+    }
+  }
+  return bestT;
+}
+
+function computeHofstadterCache(t2Ratio) {
+  const key = t2Ratio.toFixed(3);
+  if (state.hofstadter.cacheKey === key && state.hofstadter.cache) return state.hofstadter.cache;
+
+  const slices = [];
+  const eBound = 2 * (1.0 + t2Ratio);
+  // q = 2..18 exact Harper butterfly spectrum (symmetric about alpha = 0.5)
+  for (let q = 2; q <= 18; q += 1) {
+    for (let p = 1; p < q; p += 1) {
+      if (gcdInt(p, q) !== 1) continue;
+      slices.push(solveHarperBands(p, q, t2Ratio, 1.0));
+    }
+  }
+  // Boundary points alpha = 0 and alpha = 1: single band [-2(t1+t2), +2(t1+t2)]
+  const cache = { slices, eBound, key, sliceCount: slices.length };
+  state.hofstadter.cacheKey = key;
+  state.hofstadter.cache = cache;
+  state.hofstadter.bgCacheKey = '';
+  return cache;
+}
+
+function getHofstadterSliceData() {
+  const { p, q, t2Ratio } = state.hofstadter;
+  const g = gcdInt(p, q);
+  const pr = p / g;
+  const qr = q / g;
+  const cur = solveHarperBands(pr, qr, t2Ratio, 1.0);
+  const gaps = [];
+  for (let r = 1; r < cur.bands.length; r += 1) {
+    const lo = cur.bands[r - 1][1];
+    const hi = cur.bands[r][0];
+    const width = Math.max(0, hi - lo);
+    const chern = solveDiophantineChern(r, pr, qr);
+    gaps.push({ r, lo, hi, width, chern });
+  }
+  let maxGap = { r: 1, lo: 0, hi: 0, width: 0, chern: 0 };
+  for (const gap of gaps) {
+    if (gap.width > maxGap.width) maxGap = gap;
+  }
+  return { ...cur, rawP: p, rawQ: q, gaps, maxGap };
+}
+
+function ensureHofstadterBgCanvas(theme, cache, plotW, plotH) {
+  const bgKey = `${cache.key}|${theme.isDark ? 'd' : 'p'}|${plotW}x${plotH}`;
+  if (state.hofstadter.bgCanvas && state.hofstadter.bgCacheKey === bgKey) {
+    return state.hofstadter.bgCanvas;
+  }
+  const off = document.createElement('canvas');
+  off.width = plotW;
+  off.height = plotH;
+  const oc = off.getContext('2d');
+  const eLim = Math.max(4.2, cache.eBound + 0.15);
+
+  const toX = (a) => a * plotW;
+  const toY = (e) => plotH * 0.5 - (e / (2 * eLim)) * (plotH * 0.92);
+
+  // Subtle horizontal energy gridlines
+  oc.strokeStyle = theme.isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.16)';
+  oc.lineWidth = 1;
+  for (let eg = -4; eg <= 4; eg += 2) {
+    const yy = toY(eg);
+    oc.beginPath();
+    oc.moveTo(0, yy);
+    oc.lineTo(plotW, yy);
+    oc.stroke();
+  }
+  for (let ag = 0.25; ag < 1; ag += 0.25) {
+    const xx = toX(ag);
+    oc.beginPath();
+    oc.moveTo(xx, 0);
+    oc.lineTo(xx, plotH);
+    oc.stroke();
+  }
+
+  // Draw crisp vertical subband intervals colored by energy & subband density
+  for (const sl of cache.slices) {
+    const x = toX(sl.alpha);
+    const lineW = sl.q <= 5 ? 5.5 : (sl.q <= 10 ? 3.8 : 2.5);
+    const alphaGlow = sl.q <= 8 ? 0.92 : 0.78;
+    for (let bi = 0; bi < sl.bands.length; bi += 1) {
+      const [eLo, eHi] = sl.bands[bi];
+      const y1 = toY(eHi);
+      const y2 = toY(eLo);
+      const eMid = 0.5 * (eLo + eHi);
+      const frac = Math.min(1, Math.abs(eMid) / eLim);
+      let col;
+      if (theme.isDark) {
+        const r = Math.round(45 + 205 * Math.pow(frac, 1.3));
+        const g = Math.round(188 + 45 * (1 - frac) - 45 * frac * frac);
+        const b = Math.round(252 - 190 * Math.pow(frac, 1.5));
+        col = `rgba(${r},${g},${b},${alphaGlow})`;
+      } else {
+        const r = Math.round(15 + 155 * Math.pow(frac, 1.3));
+        const g = Math.round(76 + 15 * (1 - frac));
+        const b = Math.round(145 - 125 * Math.pow(frac, 1.4));
+        col = `rgba(${r},${g},${b},${alphaGlow})`;
+      }
+      oc.strokeStyle = col;
+      oc.lineWidth = lineW;
+      oc.lineCap = 'round';
+      oc.beginPath();
+      oc.moveTo(x, y1);
+      oc.lineTo(x, Math.max(y1 + 1.5, y2));
+      oc.stroke();
+      if (theme.isDark && sl.q <= 12) {
+        oc.strokeStyle = col.replace(/[\d.]+\)$/, '0.18)');
+        oc.lineWidth = lineW * 2.4;
+        oc.beginPath();
+        oc.moveTo(x, y1);
+        oc.lineTo(x, Math.max(y1 + 1.5, y2));
+        oc.stroke();
+      }
+    }
+  }
+
+  state.hofstadter.bgCanvas = off;
+  state.hofstadter.bgCacheKey = bgKey;
+  return off;
+}
+
+function renderHofstadter(c, theme) {
+  const { t2Ratio, kyPhase } = state.hofstadter;
+  const cache = computeHofstadterCache(t2Ratio);
+  const sl = getHofstadterSliceData();
+  const eLim = Math.max(4.2, cache.eBound + 0.15);
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.hofstadter.tag,
+    `α = ${sl.p}/${sl.q}  ·  Chern C = ${sl.maxGap.chern >= 0 ? '+' : ''}${sl.maxGap.chern}`,
+    `Harper Equation: t₁(ψ_{m+1}+ψ_{m−1}) + 2t₂cos(2παm + k_y)ψ_m = Eψ_m   |   q = 2..18 (${cache.sliceCount} rational slices)`
+  );
+
+  // LEFT CARD: Iconic Hofstadter Butterfly Fractal
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1000,
+    904,
+    'Hofstadter Butterfly Spectrum  E(α = p/q)',
+    `t₂/t₁ = ${t2Ratio.toFixed(2)} · q = 2..18`,
+    theme.cyan
+  );
+
+  const plotX = 128;
+  const plotY = 198;
+  const plotW = 884;
+  const plotH = 682;
+
+  c.save();
+  drawRoundRectPath(c, plotX, plotY, plotW, plotH, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.clip();
+
+  const bgCanvas = ensureHofstadterBgCanvas(theme, cache, plotW, plotH);
+  c.drawImage(bgCanvas, plotX, plotY);
+
+  // Highlight active vertical slice alpha = p/q
+  const sliceX = plotX + sl.alpha * plotW;
+  const toPyY = (e) => plotY + plotH * 0.5 - (e / (2 * eLim)) * (plotH * 0.92);
+  c.strokeStyle = theme.amber;
+  c.lineWidth = 2.6;
+  c.setLineDash([8, 6]);
+  c.beginPath();
+  c.moveTo(sliceX, plotY);
+  c.lineTo(sliceX, plotY + plotH);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Highlight the subbands of the active slice right on top of the butterfly
+  for (const [eLo, eHi] of sl.bands) {
+    const y1 = toPyY(eHi);
+    const y2 = toPyY(eLo);
+    drawGlowPath(c, [[sliceX, y1], [sliceX, Math.max(y1 + 2, y2)]], theme.amberSoft, 7.0, theme.isDark);
+  }
+  c.restore();
+
+  // Plot border & axis labels
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.6;
+  c.strokeRect(plotX, plotY, plotW, plotH);
+
+  c.font = '500 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  [0, 0.25, 0.5, 0.75, 1.0].forEach((a) => {
+    c.fillText(a === 0 ? '0' : (a === 1 ? '1' : a.toFixed(2)), plotX + a * plotW, plotY + plotH + 10);
+  });
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  [-4, -2, 0, 2, 4].forEach((ev) => {
+    if (Math.abs(ev) <= eLim + 0.05) {
+      c.fillText(String(ev), plotX - 10, toPyY(ev));
+    }
+  });
+  c.textAlign = 'center';
+  c.font = '600 17px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('Magnetic Flux per Plaquette  α = p/q = Φ / Φ₀', plotX + plotW * 0.5, plotY + plotH + 38);
+  c.save();
+  c.translate(plotX - 52, plotY + plotH * 0.5);
+  c.rotate(-Math.PI / 2);
+  c.fillText('Energy  E / t₁', 0, 0);
+  c.restore();
+
+  // Floating active slice badge
+  const pillStr = `Active Slice α = ${sl.p}/${sl.q} (${sl.alpha.toFixed(3)})`;
+  c.font = '700 15px "JetBrains Mono", monospace';
+  const pw = c.measureText(pillStr).width + 26;
+  const pxPill = Math.min(plotX + plotW - pw - 14, Math.max(plotX + 14, sliceX - pw * 0.5));
+  drawRoundRectPath(c, pxPill, plotY + 14, pw, 34, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.90)' : 'rgba(255, 255, 255, 0.94)';
+  c.fill();
+  c.strokeStyle = theme.amber;
+  c.lineWidth = 1.6;
+  c.stroke();
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(pillStr, pxPill + pw * 0.5, plotY + 31);
+  c.textAlign = 'left';
+
+  // RIGHT-TOP CARD: Magnetic Subband Ladder & Live ky Eigenvalues
+  drawCardPanel(
+    c,
+    theme,
+    1076,
+    102,
+    796,
+    512,
+    `Subband Structure at α = ${sl.p}/${sl.q}`,
+    `${sl.q} Magnetic Subbands`,
+    theme.amber
+  );
+
+  // Compute live eigenvalues at sweeping ky = kyPhase (kx = 0)
+  let liveEigs = [];
+  if (sl.q === 2) {
+    liveEigs = jacobiSymmetricEigen([
+      [2 * t2Ratio * Math.cos(kyPhase), 2],
+      [2, 2 * t2Ratio * Math.cos(2 * Math.PI * sl.alpha + kyPhase)]
+    ]).map((m) => m.e);
+  } else {
+    const Hlive = Array.from({ length: sl.q }, () => Array(sl.q).fill(0));
+    for (let m = 0; m < sl.q; m += 1) {
+      Hlive[m][m] = 2 * t2Ratio * Math.cos(2 * Math.PI * sl.alpha * m + kyPhase);
+      if (m < sl.q - 1) { Hlive[m][m + 1] = 1; Hlive[m + 1][m] = 1; }
+    }
+    Hlive[0][sl.q - 1] = 1;
+    Hlive[sl.q - 1][0] = 1;
+    liveEigs = jacobiSymmetricEigen(Hlive).map((m) => m.e);
+  }
+
+  const ladX = 1152;
+  const ladY = 198;
+  const ladW = 682;
+  const ladH = 374;
+  drawRoundRectPath(c, ladX, ladY, ladW, ladH, 10);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+
+  const ladToY = (e) => ladY + ladH * 0.5 - (e / (2 * eLim)) * (ladH * 0.9);
+  // Highlight largest topological gap
+  if (sl.maxGap.width > 0.02) {
+    const gyTop = ladToY(sl.maxGap.hi);
+    const gyBot = ladToY(sl.maxGap.lo);
+    c.fillStyle = theme.isDark ? 'rgba(52, 211, 153, 0.14)' : 'rgba(11, 99, 67, 0.11)';
+    c.fillRect(ladX + 2, gyTop, ladW - 4, Math.max(4, gyBot - gyTop));
+    c.font = '700 14px "JetBrains Mono", monospace';
+    c.fillStyle = theme.emerald;
+    c.textAlign = 'right';
+    c.fillText(`ΔE_max = ${sl.maxGap.width.toFixed(3)}  |  C = ${sl.maxGap.chern >= 0 ? '+' : ''}${sl.maxGap.chern}`, ladX + ladW - 14, 0.5 * (gyTop + gyBot));
+    c.textAlign = 'left';
+  }
+
+  // Draw subbands + live moving eigenvalue dot
+  const barW = Math.min(48, (ladW - 120) / sl.q * 0.72);
+  for (let i = 0; i < sl.q; i += 1) {
+    const [eLo, eHi] = sl.bands[i];
+    const cxBar = ladX + 64 + ((i + 0.5) / sl.q) * (ladW - 128);
+    const yTop = ladToY(eHi);
+    const yBot = ladToY(eLo);
+    const bh = Math.max(5, yBot - yTop);
+    drawRoundRectPath(c, cxBar - barW * 0.5, yTop, barW, bh, 4);
+    c.fillStyle = theme.isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(15, 76, 129, 0.42)';
+    c.fill();
+    c.strokeStyle = theme.cyan;
+    c.lineWidth = 1.8;
+    c.stroke();
+
+    // Moving k_y eigenvalue marker
+    const ey = ladToY(liveEigs[i]);
+    drawGlowDot(c, cxBar, ey, 6, theme.amber, theme.isDark);
+  }
+
+  // Subband Y ticks
+  c.font = '500 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  [-4, -2, 0, 2, 4].forEach((ev) => {
+    if (Math.abs(ev) <= eLim + 0.05) c.fillText(String(ev), ladX - 10, ladToY(ev));
+  });
+  c.textAlign = 'left';
+  c.font = '500 14px "JetBrains Mono", monospace';
+  c.fillText(`Live Harper eigenvalues at k_x = 0, k_y = ${kyPhase.toFixed(2)} rad`, ladX + 12, ladY + ladH + 18);
+
+  // RIGHT-BOTTOM CARD: TKNN Diophantine Chern Readout
+  drawCardPanel(
+    c,
+    theme,
+    1076,
+    638,
+    796,
+    368,
+    'TKNN Quantized Hall Gaps (r = q·s + p·C)',
+    'σ_xy = C · e²/h',
+    theme.emerald
+  );
+
+  const sortedGaps = [...sl.gaps].sort((a, b) => b.width - a.width).slice(0, 4);
+  if (!sortedGaps.length) {
+    c.font = '600 18px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.fillText('Single gapless band — raise q to open Hall gaps.', 1110, 742);
+  } else {
+    sortedGaps.forEach((g, idx) => {
+      const gx = 1106 + (idx % 2) * 378;
+      const gy = 730 + Math.floor(idx / 2) * 124;
+      drawRoundRectPath(c, gx, gy, 358, 106, 12);
+      c.fillStyle = theme.cardWell;
+      c.fill();
+      c.strokeStyle = idx === 0 ? theme.emerald : theme.border;
+      c.lineWidth = idx === 0 ? 2 : 1.4;
+      c.stroke();
+
+      c.font = '600 14px "JetBrains Mono", monospace';
+      c.fillStyle = theme.muted;
+      c.fillText(`Gap r = ${g.r} / ${sl.q}`, gx + 18, gy + 28);
+      c.fillStyle = idx === 0 ? theme.emerald : theme.cyanSoft;
+      c.font = '700 26px "JetBrains Mono", monospace';
+      c.fillText(`C = ${g.chern >= 0 ? '+' : ''}${g.chern}`, gx + 18, gy + 66);
+
+      c.textAlign = 'right';
+      c.font = '600 14px "JetBrains Mono", monospace';
+      c.fillStyle = theme.text;
+      c.fillText(`ΔE = ${g.width.toFixed(3)}`, gx + 340, gy + 36);
+      c.fillStyle = theme.muted;
+      c.fillText(`[${g.lo.toFixed(2)}, ${g.hi.toFixed(2)}]`, gx + 340, gy + 70);
+      c.textAlign = 'left';
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Model 8: Elliptic Curve Cryptography (y² = x³ + ax + b & Scalar Mult kP)
+// ---------------------------------------------------------------------------
+function eccEvalRhs(x, a, b) {
+  return x * x * x + a * x + b;
+}
+
+function eccFindValidX(xStart, a, b) {
+  if (eccEvalRhs(xStart, a, b) >= 0.02) return xStart;
+  // Search slightly right for nearest valid real point on curve
+  let bestX = xStart;
+  let bestDist = Infinity;
+  for (let i = 0; i <= 200; i += 1) {
+    const xv = -3.0 + (i / 200) * 6.5;
+    if (eccEvalRhs(xv, a, b) >= 0.02) {
+      const d = Math.abs(xv - xStart);
+      if (d < bestDist) { bestDist = d; bestX = xv; }
+    }
+  }
+  return bestX;
+}
+
+function eccAddPoints(P, Q, a) {
+  if (!P) return { pt: Q, slope: null, isDouble: false, atInfinity: !Q };
+  if (!Q) return { pt: P, slope: null, isDouble: false, atInfinity: !P };
+  const dx = Q.x - P.x;
+  const dy = Q.y - P.y;
+  let lambda;
+  let isDouble = false;
+  if (Math.abs(dx) < 1e-7) {
+    if (Math.abs(dy) > 1e-6 || Math.abs(P.y) < 1e-6) {
+      return { pt: null, slope: Infinity, isDouble: Math.abs(dy) < 1e-6, atInfinity: true };
+    }
+    isDouble = true;
+    lambda = (3 * P.x * P.x + a) / (2 * P.y);
+  } else {
+    lambda = dy / dx;
+  }
+  const xR = lambda * lambda - P.x - Q.x;
+  const yRefl = lambda * (P.x - xR) - P.y; // R = (xR, yRefl) after reflection across x-axis
+  return {
+    pt: { x: xR, y: yRefl },
+    negR: { x: xR, y: -yRefl },
+    slope: lambda,
+    isDouble,
+    atInfinity: false
+  };
+}
+
+function computeEccQuantities() {
+  const { a, b, xP, k } = state.ecc;
+  const disc = -16 * (4 * a * a * a + 27 * b * b);
+  const effXP = eccFindValidX(xP, a, b);
+  const yP = Math.sqrt(Math.max(0, eccEvalRhs(effXP, a, b)));
+  const P = { x: effXP, y: yP };
+  const steps = [{ n: 1, pt: P, prev: null, negR: null, slope: null, isDouble: false, atInfinity: false }];
+  let cur = P;
+  for (let n = 2; n <= Math.max(1, Math.min(6, Math.round(k))); n += 1) {
+    const res = eccAddPoints(cur, P, a);
+    steps.push({ n, pt: res.pt, prev: cur, negR: res.negR, slope: res.slope, isDouble: res.isDouble, atInfinity: res.atInfinity });
+    cur = res.pt;
+  }
+  const kInt = Math.max(1, Math.min(6, Math.round(k)));
+  return { a, b, disc, singular: Math.abs(disc) < 1.2, P, k: kInt, kP: cur, steps };
+}
+
+function computeToyFpPoints(a, b, modP = 23) {
+  const ai = ((Math.round(a) % modP) + modP) % modP;
+  const bi = ((Math.round(b) % modP) + modP) % modP;
+  const pts = [];
+  for (let x = 0; x < modP; x += 1) {
+    const rhs = (x * x * x + ai * x + bi) % modP;
+    for (let y = 0; y < modP; y += 1) {
+      if ((y * y) % modP === rhs) pts.push([x, y]);
+    }
+  }
+  return { pts, ai, bi, modP };
+}
+
+function renderEcc(c, theme) {
+  const q = computeEccQuantities();
+  const { a, b, disc, P, steps, k } = q;
+  const eqSignA = a === 0 ? '' : (a > 0 ? ` + ${a.toFixed(1)}x` : ` − ${Math.abs(a).toFixed(1)}x`);
+  const eqStr = `y² = x³${eqSignA} + ${b.toFixed(1)}`;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.ecc.tag,
+    `Δ = ${disc.toFixed(1)}  ·  ${q.singular ? 'NEAR-SINGULAR' : 'NON-SINGULAR'}`,
+    `${eqStr}   |   Δ = −16(4a³+27b²)   |   Scalar Mult Q = ${k}P`
+  );
+
+  // Determine active geometric construction step (cycles smoothly from step 2..k)
+  const stepCount = steps.length;
+  const activeIdx = stepCount <= 1 ? 0 : 1 + (Math.floor(state.ecc.animTime * 0.55) % (stepCount - 1));
+  const activeStep = steps[activeIdx];
+  const fracPhase = stepCount <= 1 ? 1.0 : ((state.ecc.animTime * 0.55) % 1.0);
+
+  // Dynamic plot bounds that nicely frame curve and active chord/tangent
+  let maxAbsX = 3.8;
+  let maxAbsY = 4.6;
+  steps.forEach((s) => {
+    if (s.pt && Number.isFinite(s.pt.x) && Number.isFinite(s.pt.y) && Math.abs(s.pt.x) < 12 && Math.abs(s.pt.y) < 12) {
+      maxAbsX = Math.max(maxAbsX, Math.abs(s.pt.x) + 1.0);
+      maxAbsY = Math.max(maxAbsY, Math.abs(s.pt.y) + 1.0);
+    }
+  });
+  maxAbsX = Math.min(8.0, maxAbsX);
+  maxAbsY = Math.min(9.0, maxAbsY);
+
+  // LEFT CARD: Real Elliptic Curve & Animated Chord/Tangent Addition
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    992,
+    904,
+    `Elliptic Curve Group Law:  ${eqStr}`,
+    activeStep.n === 1 ? 'Generator P' : `${activeStep.n - 1}P + P = ${activeStep.n}P`,
+    theme.cyan
+  );
+
+  const cRect = { x: 128, y: 194, w: 866, h: 682 };
+  const xTicks = [-6, -4, -2, 0, 2, 4, 6].filter((v) => Math.abs(v) <= maxAbsX + 0.1);
+  const yTicks = [-8, -6, -4, -2, 0, 2, 4, 6, 8].filter((v) => Math.abs(v) <= maxAbsY + 0.1);
+  const cMap = drawAxesBox(c, theme, cRect, -maxAbsX, maxAbsX, -maxAbsY, maxAbsY, xTicks, yTicks, 'x', 'y');
+
+  c.save();
+  c.beginPath();
+  c.rect(cRect.x, cRect.y, cRect.w, cRect.h);
+  c.clip();
+
+  // Sample real branches of y = ±sqrt(x³ + ax + b) cleanly separating disconnected components
+  const samples = 520;
+  let upperSeg = [];
+  let lowerSeg = [];
+  const flushSegs = () => {
+    if (upperSeg.length > 1) drawGlowPath(c, upperSeg, theme.cyan, 3.6, theme.isDark);
+    if (lowerSeg.length > 1) drawGlowPath(c, lowerSeg, theme.cyan, 3.6, theme.isDark);
+    upperSeg = [];
+    lowerSeg = [];
+  };
+  for (let i = 0; i <= samples; i += 1) {
+    const xv = -maxAbsX + (2 * maxAbsX * i) / samples;
+    const rhs = eccEvalRhs(xv, a, b);
+    if (rhs >= 0) {
+      const yv = Math.sqrt(rhs);
+      upperSeg.push([cMap.toPxX(xv), cMap.toPxY(yv)]);
+      lowerSeg.push([cMap.toPxX(xv), cMap.toPxY(-yv)]);
+    } else if (upperSeg.length > 0) {
+      flushSegs();
+    }
+  }
+  flushSegs();
+
+  // Draw active chord or tangent line + reflection across x-axis
+  if (activeStep.prev && activeStep.pt && Number.isFinite(activeStep.slope) && !activeStep.atInfinity) {
+    const pA = activeStep.prev;
+    const pNegR = activeStep.negR;
+    const pR = activeStep.pt;
+    const linePts = [
+      [cMap.toPxX(-maxAbsX - 1), cMap.toPxY(pA.y + activeStep.slope * (-maxAbsX - 1 - pA.x))],
+      [cMap.toPxX(maxAbsX + 1), cMap.toPxY(pA.y + activeStep.slope * (maxAbsX + 1 - pA.x))]
+    ];
+    drawGlowPath(c, linePts, theme.amberSoft, 2.6, false, true);
+
+    // Animated vertical reflection line from -R to R
+    if (fracPhase > 0.35) {
+      const tRefl = Math.min(1, (fracPhase - 0.35) / 0.45);
+      const yMid = pNegR.y + (pR.y - pNegR.y) * tRefl;
+      drawGlowPath(
+        c,
+        [[cMap.toPxX(pNegR.x), cMap.toPxY(pNegR.y)], [cMap.toPxX(pR.x), cMap.toPxY(yMid)]],
+        theme.rose,
+        2.6,
+        theme.isDark,
+        true
+      );
+      drawGlowDot(c, cMap.toPxX(pNegR.x), cMap.toPxY(pNegR.y), 6.5, theme.rose, false);
+      c.font = '700 15px "JetBrains Mono", monospace';
+      c.fillStyle = theme.rose;
+      c.fillText(`−${activeStep.n}P`, cMap.toPxX(pNegR.x) + 10, cMap.toPxY(pNegR.y) - 6);
+    }
+  }
+
+  // Plot all computed scalar multiples 1P..kP
+  steps.forEach((s) => {
+    if (!s.pt) return;
+    const px = cMap.toPxX(s.pt.x);
+    const py = cMap.toPxY(s.pt.y);
+    const isTarget = s.n === k;
+    const isCur = s.n === activeStep.n;
+    const col = isTarget ? theme.emerald : (isCur ? theme.amber : theme.cyanSoft);
+    drawGlowDot(c, px, py, isTarget || isCur ? 9.5 : 7, col, theme.isDark && (isTarget || isCur));
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = theme.isDark ? '#f8fafc' : '#0f172a';
+    c.fillText(s.n === 1 ? 'P' : `${s.n}P`, px + 12, py - 10);
+  });
+  c.restore();
+
+  // Status banner inside left plot
+  const modeStr = activeStep.n === 1
+    ? `Generator P = (${P.x.toFixed(2)}, ${P.y.toFixed(2)})`
+    : (activeStep.atInfinity
+      ? `${activeStep.n - 1}P + P = 𝒪 (Point at Infinity)`
+      : `${activeStep.isDouble ? 'Tangent Double' : 'Chord Add'}: ${activeStep.n - 1}P + P = ${activeStep.n}P   (λ = ${activeStep.slope.toFixed(2)})`);
+  c.font = '600 16px "JetBrains Mono", monospace';
+  const stW = c.measureText(modeStr).width + 32;
+  drawRoundRectPath(c, cRect.x + 16, cRect.y + 16, stW, 36, 8);
+  c.fillStyle = theme.isDark ? 'rgba(8, 14, 31, 0.90)' : 'rgba(255, 255, 255, 0.94)';
+  c.fill();
+  c.strokeStyle = activeStep.isDouble ? theme.amber : theme.emerald;
+  c.lineWidth = 1.6;
+  c.stroke();
+  c.fillStyle = theme.text;
+  c.textBaseline = 'middle';
+  c.fillText(modeStr, cRect.x + 32, cRect.y + 34);
+
+  // RIGHT-TOP CARD: Scalar Multiplication Ladder 1P -> kP
+  drawCardPanel(
+    c,
+    theme,
+    1068,
+    102,
+    804,
+    460,
+    `Scalar Multiplication Ladder (1P → ${k}P)`,
+    `Δ = ${disc.toFixed(2)}`,
+    theme.amber
+  );
+
+  steps.forEach((s, idx) => {
+    const ry = 188 + idx * 58;
+    const isAct = idx === activeIdx;
+    const isFinal = s.n === k;
+    drawRoundRectPath(c, 1098, ry, 744, 48, 8);
+    c.fillStyle = isAct
+      ? (theme.isDark ? 'rgba(245, 158, 11, 0.16)' : 'rgba(180, 83, 9, 0.10)')
+      : theme.cardWell;
+    c.fill();
+    c.strokeStyle = isFinal ? theme.emerald : (isAct ? theme.amber : theme.border);
+    c.lineWidth = isFinal || isAct ? 1.8 : 1.1;
+    c.stroke();
+
+    c.font = '700 17px "JetBrains Mono", monospace';
+    c.fillStyle = isFinal ? theme.emerald : (isAct ? theme.amberSoft : theme.cyanSoft);
+    c.textBaseline = 'middle';
+    c.fillText(s.n === 1 ? '1P (Gen)' : `${s.n}P`, 1118, ry + 24);
+
+    c.font = '500 16px "JetBrains Mono", monospace';
+    c.fillStyle = theme.text;
+    const coordStr = s.pt
+      ? `(${s.pt.x.toFixed(3)}, ${s.pt.y.toFixed(3)})`
+      : '𝒪 (Point at Infinity)';
+    c.fillText(coordStr, 1244, ry + 24);
+
+    c.textAlign = 'right';
+    c.fillStyle = theme.muted;
+    c.font = '500 14px "JetBrains Mono", monospace';
+    const opStr = s.n === 1
+      ? 'Base point'
+      : (s.isDouble ? `Tangent λ = ${Number.isFinite(s.slope) ? s.slope.toFixed(2) : '∞'}` : `Chord λ = ${Number.isFinite(s.slope) ? s.slope.toFixed(2) : '∞'}`);
+    c.fillText(opStr, 1824, ry + 24);
+    c.textAlign = 'left';
+  });
+
+  // RIGHT-BOTTOM CARD: ECDLP Trapdoor & Toy Finite Field F_23 Scatter
+  drawCardPanel(
+    c,
+    theme,
+    1068,
+    586,
+    804,
+    420,
+    'ECDLP Trapdoor & Finite-Field F₂₃ Geometry',
+    `Q = ${k}P  (${k.toString(2)}₂)`,
+    theme.emerald
+  );
+
+  // Left sub-box: Toy F_23 scatter plot
+  const fp = computeToyFpPoints(a, b, 23);
+  const fBox = { x: 1102, y: 672, w: 300, h: 300 };
+  drawRoundRectPath(c, fBox.x, fBox.y, fBox.w, fBox.h, 8);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+
+  fp.pts.forEach(([fx, fy]) => {
+    const px = fBox.x + 18 + (fx / 22) * (fBox.w - 36);
+    const py = fBox.y + fBox.h - 18 - (fy / 22) * (fBox.h - 36);
+    c.fillStyle = theme.cyan;
+    c.beginPath();
+    c.arc(px, py, 3.8, 0, Math.PI * 2);
+    c.fill();
+  });
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.fillText(`F₂₃: y²≡x³+${fp.ai}x+${fp.bi} (${fp.pts.length} pts)`, fBox.x + 12, fBox.y + fBox.h + 18);
+
+  // Right sub-box: Forward vs Reverse hardness summary
+  const tx = 1430;
+  c.textBaseline = 'top';
+  c.font = '700 18px Inter, sans-serif';
+  c.fillStyle = theme.emerald;
+  c.fillText('Forward: Compute Q = kP (EASY)', tx, 682);
+  c.font = '500 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.text;
+  c.fillText(`Double-and-Add: k = ${k} = (${k.toString(2)})₂`, tx, 712);
+  c.fillStyle = theme.muted;
+  c.fillText(`Cost: O(log₂ k) ≈ ${Math.max(1, k.toString(2).length)} steps`, tx, 738);
+  c.fillText(`256-bit key: ≤ 512 group ops (~µs)`, tx, 764);
+
+  c.strokeStyle = theme.border;
+  c.beginPath();
+  c.moveTo(tx, 804);
+  c.lineTo(1840, 804);
+  c.stroke();
+
+  c.font = '700 18px Inter, sans-serif';
+  c.fillStyle = theme.rose;
+  c.fillText('Reverse: Find k from P, Q (HARD)', tx, 822);
+  c.font = '500 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.text;
+  c.fillText('Pollard-rho ECDLP: O(√p)', tx, 852);
+  c.fillStyle = theme.muted;
+  c.fillText('Over F₂₅₆ (secp256k1): ~2¹²⁸ ops', tx, 878);
+  c.fillText('Why F_p scatter kills real-line order:', tx, 910);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('mod p wraps smoothly → pseudo-random', tx, 934);
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -2607,6 +3422,39 @@ function renderControlsAndTelemetry() {
     addRange('ctrl-ssh-mz', 'Sublattice Mass m_z', 0.0, 0.5, 0.02, state.ssh.mz, (v) => v.toFixed(2), (v) => {
       state.ssh.mz = v;
     });
+  } else if (state.activeModel === 'hofstadter') {
+    addRange('ctrl-hof-q', 'Denominator q (Subbands)', 3, 14, 1, state.hofstadter.q, (v) => String(Math.round(v)), (v) => {
+      const nextQ = Math.round(v);
+      state.hofstadter.q = nextQ;
+      const pSlider = document.getElementById('ctrl-hof-p');
+      const pVal = document.getElementById('ctrl-hof-p-val');
+      if (state.hofstadter.p >= nextQ) state.hofstadter.p = nextQ - 1;
+      if (state.hofstadter.p < 1) state.hofstadter.p = 1;
+      if (pSlider) {
+        pSlider.max = String(Math.max(1, nextQ - 1));
+        pSlider.value = String(state.hofstadter.p);
+      }
+      if (pVal) pVal.textContent = String(state.hofstadter.p);
+    });
+    addRange('ctrl-hof-p', 'Flux Numerator p (1..q−1)', 1, Math.max(1, state.hofstadter.q - 1), 1, Math.min(state.hofstadter.p, state.hofstadter.q - 1), (v) => String(Math.round(v)), (v) => {
+      state.hofstadter.p = Math.max(1, Math.min(state.hofstadter.q - 1, Math.round(v)));
+    });
+    addRange('ctrl-hof-t2', 'Anisotropy t₂ / t₁', 0.5, 1.8, 0.05, state.hofstadter.t2Ratio, (v) => v.toFixed(2), (v) => {
+      state.hofstadter.t2Ratio = v;
+    });
+  } else if (state.activeModel === 'ecc') {
+    addRange('ctrl-ecc-a', 'Curve Parameter a', -3.0, 2.0, 0.1, state.ecc.a, (v) => v.toFixed(1), (v) => {
+      state.ecc.a = v;
+    });
+    addRange('ctrl-ecc-b', 'Curve Parameter b', 0.5, 3.5, 0.1, state.ecc.b, (v) => v.toFixed(1), (v) => {
+      state.ecc.b = v;
+    });
+    addRange('ctrl-ecc-xp', 'Generator Coord x_P', -1.5, 1.8, 0.05, state.ecc.xP, (v) => v.toFixed(2), (v) => {
+      state.ecc.xP = v;
+    });
+    addRange('ctrl-ecc-k', 'Scalar Multiplier k', 1, 6, 1, state.ecc.k, (v) => `${Math.round(v)}P`, (v) => {
+      state.ecc.k = Math.round(v);
+    });
   }
 
   updateTelemetryOnly();
@@ -2663,6 +3511,23 @@ function updateTelemetryOnly() {
       ['Bulk Gap 2√((v−w)²+m²)', q.bulkGap.toFixed(3)],
       ['Lowest |E_edge|', Math.abs(q.edgeA.e).toFixed(5)],
       ['End-Site Weight', `${((q.density[0] + q.density[15]) * 100).toFixed(1)}%`]
+    ];
+  } else if (state.activeModel === 'hofstadter') {
+    const sl = getHofstadterSliceData();
+    items = [
+      ['Reduced Flux α = p/q', `${sl.p} / ${sl.q} (${sl.alpha.toFixed(3)})`],
+      ['Magnetic Subbands', `${sl.q} bands`],
+      ['Largest Hall Gap ΔE', sl.maxGap.width.toFixed(3)],
+      ['TKNN Chern Integer C', `${sl.maxGap.chern >= 0 ? '+' : ''}${sl.maxGap.chern} (r=${sl.maxGap.r})`]
+    ];
+  } else if (state.activeModel === 'ecc') {
+    const q = computeEccQuantities();
+    const kPtStr = q.kP ? `(${q.kP.x.toFixed(2)}, ${q.kP.y.toFixed(2)})` : '𝒪 (∞)';
+    items = [
+      ['Discriminant Δ', `${q.disc.toFixed(1)} (${q.singular ? 'Singular!' : 'Valid'})`],
+      ['Generator P', `(${q.P.x.toFixed(2)}, ${q.P.y.toFixed(2)})`],
+      [`Public Key Q = ${q.k}P`, kPtStr],
+      ['Double-and-Add Cost', `${Math.max(1, q.k.toString(2).length)} steps (${q.k.toString(2)}₂)`]
     ];
   }
 
@@ -2723,6 +3588,10 @@ function tick(ts) {
       updateTelemetryOnly();
     } else if (state.activeModel === 'ssh') {
       state.ssh.kCursor = (state.ssh.kCursor + dt * 1.05) % (Math.PI * 2);
+    } else if (state.activeModel === 'hofstadter') {
+      state.hofstadter.kyPhase = (state.hofstadter.kyPhase + dt * 0.95) % (Math.PI * 2);
+    } else if (state.activeModel === 'ecc') {
+      state.ecc.animTime += dt;
     }
   }
 
@@ -2733,6 +3602,8 @@ function tick(ts) {
   else if (state.activeModel === 'dct') renderDct(ctx, theme);
   else if (state.activeModel === 'bloch') renderBloch(ctx, theme);
   else if (state.activeModel === 'ssh') renderSsh(ctx, theme);
+  else if (state.activeModel === 'hofstadter') renderHofstadter(ctx, theme);
+  else if (state.activeModel === 'ecc') renderEcc(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -2996,10 +3867,12 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
   }
   score = Math.max(10, Math.min(100, score));
   const critCount = checks.filter((x) => x.severity === 'critical').length;
+  const verdict = critCount === 0 && score >= 85 ? 'VERIFIED' : (critCount > 0 || score < 60 ? 'REFUTED' : 'UNDECIDED');
 
   return {
     title: cleanTitle,
     score,
+    verdict,
     equationCount: displayBlocks.length,
     symbolCount: symbols.length,
     symbols,
@@ -3025,6 +3898,18 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
 // ---------------------------------------------------------------------------
 // Linter UI Logic
 // ---------------------------------------------------------------------------
+function resolveLatexVerdict(data) {
+  const raw = typeof data?.verdict === 'string'
+    ? data.verdict.trim().toUpperCase()
+    : (typeof data?.verdict?.status === 'string' ? data.verdict.status.trim().toUpperCase() : '');
+  if (raw === 'VERIFIED' || raw === 'REFUTED' || raw === 'UNDECIDED') return raw;
+  const critCount = (data?.checks || []).filter((chk) => chk.severity === 'critical').length;
+  const score = Number(data?.score ?? 0);
+  if (critCount === 0 && score >= 85) return 'VERIFIED';
+  if (critCount > 0 || score < 60) return 'REFUTED';
+  return 'UNDECIDED';
+}
+
 function renderLatexAuditReport(data, modeLabel) {
   document.getElementById('latex-empty').classList.add('hidden');
   document.getElementById('latex-results').classList.remove('hidden');
@@ -3034,6 +3919,12 @@ function renderLatexAuditReport(data, modeLabel) {
   engineBadge.className = `badge ${modeLabel.includes('Server') ? 'badge-pass' : 'badge-info'}`;
 
   document.getElementById('latex-score').textContent = `${data.score} / 100`;
+  const verdictBadge = document.getElementById('latex-verdict-badge');
+  if (verdictBadge) {
+    const verdict = resolveLatexVerdict(data);
+    verdictBadge.textContent = verdict;
+    verdictBadge.className = `badge ${verdict === 'VERIFIED' ? 'badge-pass' : (verdict === 'REFUTED' ? 'badge-critical' : 'badge-warning')}`;
+  }
   document.getElementById('latex-summary-meta').textContent =
     `${data.equationCount} display equation(s) · ${data.symbolCount} unique symbol(s)`;
 
@@ -3313,13 +4204,48 @@ function selectModel(modelKey) {
   renderControlsAndTelemetry();
 }
 
-function toggleTheme() {
-  state.themeKey = state.themeKey === 'dark' ? 'paper' : 'dark';
+function applyTheme(themeKey) {
+  state.themeKey = themeKey === 'paper' ? 'paper' : 'dark';
   const isPaper = state.themeKey === 'paper';
   document.getElementById('studio-shell').classList.toggle('paper-mode', isPaper);
   const btn = document.getElementById('btn-theme-toggle');
-  btn.setAttribute('aria-pressed', String(isPaper));
-  btn.textContent = isPaper ? 'Theme: Lecture Paper ↔ Dark Cinema' : 'Theme: Dark Cinema ↔ Lecture Paper';
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(isPaper));
+    btn.textContent = isPaper ? 'Theme: Lecture Paper ↔ Dark Cinema' : 'Theme: Dark Cinema ↔ Lecture Paper';
+  }
+}
+
+function toggleTheme() {
+  applyTheme(state.themeKey === 'dark' ? 'paper' : 'dark');
+}
+
+async function shareCurrentModel() {
+  const shareUrl = `${window.location.origin}/lab?model=${state.activeModel}&theme=${state.themeKey}`;
+  const btn = document.getElementById('btn-share-model');
+  const markCopied = () => {
+    if (!btn) return;
+    btn.textContent = 'Copied Link ✓';
+    setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1800);
+  };
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(shareUrl);
+      markCopied();
+      return;
+    }
+  } catch {
+    // fall through to textarea copy fallback
+  }
+  const tmp = document.createElement('textarea');
+  tmp.value = shareUrl;
+  tmp.setAttribute('readonly', '');
+  tmp.style.position = 'fixed';
+  tmp.style.opacity = '0';
+  document.body.appendChild(tmp);
+  tmp.select();
+  try { document.execCommand('copy'); } catch { /* ignore */ }
+  tmp.remove();
+  markCopied();
 }
 
 function downloadCanvasPng() {
@@ -3378,6 +4304,17 @@ function handleModelAction() {
     state.ssh.w = isTopo ? 0.65 : 1.45;
     state.ssh.cacheKey = '';
     renderControlsAndTelemetry();
+  } else if (state.activeModel === 'hofstadter') {
+    state.hofstadter.presetIdx = (state.hofstadter.presetIdx + 1) % HOFSTADTER_PRESETS.length;
+    const preset = HOFSTADTER_PRESETS[state.hofstadter.presetIdx];
+    state.hofstadter.p = preset.p;
+    state.hofstadter.q = preset.q;
+    renderControlsAndTelemetry();
+  } else if (state.activeModel === 'ecc') {
+    state.ecc.animTime = 0.0;
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
   }
 }
 
@@ -3410,6 +4347,18 @@ function resetCurrentModel() {
     state.ssh.mz = 0.0;
     state.ssh.kCursor = 0.8;
     state.ssh.cacheKey = '';
+  } else if (state.activeModel === 'hofstadter') {
+    state.hofstadter.q = 8;
+    state.hofstadter.p = 3;
+    state.hofstadter.t2Ratio = 1.0;
+    state.hofstadter.kyPhase = 0.35;
+    state.hofstadter.presetIdx = 0;
+  } else if (state.activeModel === 'ecc') {
+    state.ecc.a = -1.0;
+    state.ecc.b = 1.0;
+    state.ecc.xP = -0.8;
+    state.ecc.k = 4;
+    state.ecc.animTime = 0.0;
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -3430,6 +4379,8 @@ function initLab() {
   document.getElementById('btn-download-png').addEventListener('click', downloadCanvasPng);
   const recordBtn = document.getElementById('btn-record-webm');
   if (recordBtn) recordBtn.addEventListener('click', recordCanvasVideoClip);
+  const shareBtn = document.getElementById('btn-share-model');
+  if (shareBtn) shareBtn.addEventListener('click', shareCurrentModel);
   document.getElementById('btn-sim-action').addEventListener('click', handleModelAction);
   document.getElementById('btn-sim-reset').addEventListener('click', resetCurrentModel);
   document.getElementById('btn-sim-play').addEventListener('click', () => {
@@ -3477,8 +4428,12 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=dct)
+  // Deep link support (?tab=linter or #linter, ?model=hofstadter, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
+  const reqTheme = params.get('theme');
+  if (reqTheme === 'paper' || reqTheme === 'dark') {
+    applyTheme(reqTheme);
+  }
   const reqModel = params.get('model');
   if (reqModel && MODEL_META[reqModel]) {
     selectModel(reqModel);
