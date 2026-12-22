@@ -1222,15 +1222,15 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(labHtml.includes('.lab-promo-bar'), 'lab.html missing .lab-promo-bar');
   });
 
-  it('GET /llms.txt returns 200 with 109-route GEO Hub, 20/20 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
+  it('GET /llms.txt returns 200 with 115-route GEO Hub, 21/21 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
     const res = await fetch(`${BASE_URL}/llms.txt`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /text\/plain/i);
     const llms = await res.text();
 
     for (const needle of [
-      '109',
-      '20/20',
+      '115',
+      '21/21',
       '52',
       '228/379',
       '60.2%',
@@ -1254,6 +1254,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     }
 
     assert.equal(llms.includes('82-Route'), false, '/llms.txt still contains stale 82-Route');
+    assert.equal(llms.includes('109-route'), false, '/llms.txt still contains stale 109-route');
+    assert.equal(llms.includes('20/20'), false, '/llms.txt still contains stale 20/20');
     assert.equal(llms.includes('19 Free'), false, '/llms.txt still contains stale 19 Free');
     assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(llms), false, '/llms.txt contains raw CJK characters');
   });
@@ -1844,5 +1846,254 @@ describe('Tab 4 — Offline curl -i Header & PRM Auditor (?tab=headers)', () => 
   });
 });
 
+describe('Wave 27 — /showcase Bundle Savings & Currency Estimator + /llms.txt sync', () => {
+  it('GET /showcase exposes #bundle-estimator, #btn-curr-usd, #btn-curr-jpy, &yen;155/$ rate & USD checkout notice', async () => {
+    const res = await fetch(`${BASE_URL}/showcase`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    for (const marker of [
+      'id="bundle-estimator"',
+      'id="btn-curr-usd"',
+      'id="btn-curr-jpy"',
+      '&yen;155/$',
+      'Gumroad checks out in USD',
+      'aria-live="polite"',
+      'Bundle Savings &amp; Currency Estimator'
+    ]) {
+      assert.ok(html.includes(marker), `showcase.html missing estimator marker: ${marker}`);
+    }
+  });
 
+  it('GET /showcase exposes all 6 pack checkboxes, exact prices, MCP19 toggle & optional $149 48h Sprint add-on', async () => {
+    const html = await (await fetch(`${BASE_URL}/showcase`)).text();
+    const expected = [
+      ['est-pack-01', '29'],
+      ['est-pack-02', '24'],
+      ['est-pack-03', '19'],
+      ['est-pack-04', '19'],
+      ['est-pack-05', '15'],
+      ['est-pack-06', '29']
+    ];
+    for (const [id, price] of expected) {
+      assert.ok(html.includes(`id="${id}"`), `showcase.html missing checkbox #${id}`);
+      assert.ok(
+        new RegExp(`id="${id}"[^>]*data-price="${price}"`).test(html),
+        `showcase.html checkbox #${id} missing data-price="${price}"`
+      );
+    }
+    assert.ok(html.includes('data-promo-price="19"'), 'showcase.html Pack 06 missing data-promo-price="19"');
+    assert.ok(html.includes('id="est-mcp19-toggle"'), 'showcase.html missing #est-mcp19-toggle');
+    assert.ok(html.includes('id="est-addon-sprint"'), 'showcase.html missing #est-addon-sprint');
+    assert.ok(html.includes('data-price="149"'), 'showcase.html Sprint add-on missing data-price="149"');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/tzjabr'), 'showcase.html missing Sprint tzjabr link');
+  });
 
+  it('GET /showcase exposes Bundle Saves You callout, BUNDLE45 copy button, direct Buy link & quick select controls', async () => {
+    const html = await (await fetch(`${BASE_URL}/showcase`)).text();
+    for (const marker of [
+      'Bundle Saves You',
+      'id="est-buy-bundle"',
+      'https://yibai4.gumroad.com/l/hrtmnw',
+      'id="btn-est-select-all"',
+      'id="btn-est-clear"',
+      'aria-label="Copy promo code BUNDLE45 from estimator"',
+      'BUNDLE45'
+    ]) {
+      assert.ok(html.includes(marker), `showcase.html missing estimator CTA marker: ${marker}`);
+    }
+  });
+
+  it('GET /showcase links /playground?tab=headers and both new EN MCP guides', async () => {
+    const html = await (await fetch(`${BASE_URL}/showcase`)).text();
+    assert.ok(html.includes('href="/playground?tab=headers"'), 'showcase.html missing /playground?tab=headers link');
+    assert.ok(
+      html.includes('https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/'),
+      'showcase.html missing fix-mcp-session-id-cors-308 EN guide link'
+    );
+    assert.ok(
+      html.includes('https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/'),
+      'showcase.html missing custom-gpt-actions-to-oauth21-mcp EN guide link'
+    );
+  });
+
+  it('showcase.html inline JS parses cleanly and accurately computes savings, JPY conversion, MCP19 & Sprint totals', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/showcase.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(scripts.length >= 1, 'Missing inline script in showcase.html');
+    for (const src of scripts) {
+      assert.doesNotThrow(() => new vm.Script(src, { filename: 'public/showcase.html' }), 'showcase.html inline JS syntax error');
+    }
+
+    function makeEl(id, attrs = {}, checked = false) {
+      const classes = new Set();
+      const listeners = {};
+      return {
+        id,
+        checked,
+        hidden: false,
+        textContent: '',
+        attrs: { ...attrs },
+        classList: {
+          add(c) { classes.add(c); },
+          remove(c) { classes.delete(c); },
+          toggle(c, force) {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c); else classes.add(c);
+            } else if (force) {
+              classes.add(c);
+            } else {
+              classes.delete(c);
+            }
+          },
+          contains(c) { return classes.has(c); }
+        },
+        getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+        dispatch(type) { (listeners[type] || []).forEach((fn) => fn({ target: this })); },
+        closest() { return this._parent || null; }
+      };
+    }
+
+    const els = new Map();
+    const reg = (id, attrs = {}, checked = false) => {
+      const el = makeEl(id, attrs, checked);
+      el._parent = makeEl(id + '-wrap');
+      els.set(id, el);
+      return el;
+    };
+
+    const panel = reg('bundle-estimator');
+    const btnUsd = reg('btn-curr-usd');
+    const btnJpy = reg('btn-curr-jpy');
+    const btnAll = reg('btn-est-select-all');
+    const btnClear = reg('btn-est-clear');
+    const mcp19 = reg('est-mcp19-toggle', {}, false);
+    const sprint = reg('est-addon-sprint', { 'data-price': '149' }, false);
+    const p1 = reg('est-pack-01', { 'data-est-pack': 'pack01', 'data-price': '29' }, true);
+    const p2 = reg('est-pack-02', { 'data-est-pack': 'pack02', 'data-price': '24' }, true);
+    const p3 = reg('est-pack-03', { 'data-est-pack': 'pack03', 'data-price': '19' }, false);
+    const p4 = reg('est-pack-04', { 'data-est-pack': 'pack04', 'data-price': '19' }, false);
+    const p5 = reg('est-pack-05', { 'data-est-pack': 'pack05', 'data-price': '15' }, false);
+    const p6 = reg('est-pack-06', { 'data-est-pack': 'pack06', 'data-price': '29', 'data-promo-price': '19' }, true);
+    const packInputs = [p1, p2, p3, p4, p5, p6];
+
+    const p6Price = reg('est-pack-06-price', { 'data-est-price-usd': '29' });
+    reg('est-pack-06-sub');
+    reg('est-mcp19-label');
+    reg('est-mcp19-reg');
+    reg('est-selected-count');
+    const alaCarte = reg('est-alacarte-val');
+    const bundleVal = reg('est-bundle-val');
+    reg('est-bundle-reg');
+    const sprintRow = reg('est-sprint-row');
+    reg('est-sprint-val');
+    const grandRow = reg('est-grand-row');
+    const grandVal = reg('est-grand-val');
+    const callout = reg('est-callout');
+    const headline = reg('est-callout-headline');
+    const detail = reg('est-callout-detail');
+    const buyBtn = reg('est-buy-bundle');
+    const sprintCta = reg('est-sprint-cta');
+
+    panel.querySelectorAll = (sel) => {
+      if (sel === 'input[data-est-pack]') return packInputs;
+      if (sel === '[data-est-price-usd]') return [p6Price];
+      return [];
+    };
+
+    const mockDoc = {
+      getElementById: (id) => els.get(id) || null,
+      querySelectorAll: () => []
+    };
+
+    vm.runInNewContext(scripts[0], {
+      document: mockDoc,
+      navigator: {},
+      setTimeout,
+      clearTimeout
+    });
+
+    // Default: Pack 01 ($29) + Pack 02 ($24) + Pack 06 ($29) = $82 vs $45 => saves $37 (45%)
+    assert.equal(alaCarte.textContent, '$82');
+    assert.equal(bundleVal.textContent, '$45');
+    assert.equal(headline.textContent, 'Bundle Saves You $37 (45%)');
+    assert.equal(callout.classList.contains('neutral'), false);
+
+    // Toggle JPY
+    btnJpy.dispatch('click');
+    assert.equal(btnJpy.getAttribute('aria-pressed'), 'true');
+    assert.equal(btnUsd.getAttribute('aria-pressed'), 'false');
+    assert.equal(alaCarte.textContent, '\u00a512,710');
+    assert.equal(bundleVal.textContent, '\u00a56,975');
+    assert.ok(detail.textContent.includes('\u00a55,735'), `Expected JPY savings in detail, got: ${detail.textContent}`);
+    assert.ok(buyBtn.textContent.includes('\u00a56,975'));
+
+    // Back to USD + enable MCP19 (Pack 06 $19 => $72 vs $45 => saves $27 / 38%)
+    btnUsd.dispatch('click');
+    mcp19.checked = true;
+    mcp19.dispatch('change');
+    assert.equal(p6Price.textContent, '$19');
+    assert.equal(alaCarte.textContent, '$72');
+    assert.equal(headline.textContent, 'Bundle Saves You $27 (38%)');
+
+    // Select all 6 with MCP19 off => $135 vs $45 => saves $90 (67%)
+    mcp19.checked = false;
+    mcp19.dispatch('change');
+    btnAll.dispatch('click');
+    assert.equal(alaCarte.textContent, '$135');
+    assert.equal(headline.textContent, 'Bundle Saves You $90 (67%)');
+
+    // Toggle $149 Sprint add-on => shows combined $194
+    sprint.checked = true;
+    sprint.dispatch('change');
+    assert.equal(sprintRow.hidden, false);
+    assert.equal(grandRow.hidden, false);
+    assert.equal(sprintCta.hidden, false);
+    assert.equal(grandVal.textContent, '$194');
+
+    // Clear all packs => neutral callout
+    btnClear.dispatch('click');
+    assert.equal(alaCarte.textContent, '$0');
+    assert.equal(callout.classList.contains('neutral'), true);
+  });
+
+  it('GET /llms.txt documents 21/21 EN/JP tools (incl. Token Cost ROI Calculator), 4 new bilingual guides & /showcase estimator', async () => {
+    const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
+    for (const needle of [
+      '115-route',
+      '21/21',
+      'https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
+      'https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
+      'https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
+      'https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
+      'https://yibai2175-ai.github.io/jp/guides/fix-mcp-session-id-cors-308/',
+      'https://yibai2175-ai.github.io/jp/guides/custom-gpt-actions-to-oauth21-mcp/',
+      'Bundle Savings & Currency Estimator'
+    ]) {
+      assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
+    }
+  });
+
+  it('OPSEC & mobile safety: showcase.html zero Google Fonts, zero raw CJK, zero banned slugs & zero raw minmax(>=240px)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/showcase.html'), 'utf8');
+    assert.equal(/fonts\.googleapis\.com/i.test(html), false, 'showcase.html contains fonts.googleapis.com');
+    assert.equal(/fonts\.gstatic\.com/i.test(html), false, 'showcase.html contains fonts.gstatic.com');
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(html), false, 'showcase.html contains raw CJK characters');
+    assert.equal(html.includes('pack06-production-mcp-oauth21-kit'), false, 'showcase.html contains banned 404 slug');
+    const rawMinmaxHazards = [...html.matchAll(/minmax\(\s*(\d+)px\s*,/gi)].filter((m) => Number(m[1]) >= 240);
+    assert.deepEqual(rawMinmaxHazards, [], 'showcase.html contains raw minmax(>=240px) hazard');
+    assert.ok(html.includes('min-width: 0;'), 'showcase.html missing min-width: 0');
+    assert.ok(html.includes('overflow-wrap: anywhere;'), 'showcase.html missing overflow-wrap: anywhere');
+  });
+
+  it('OPSEC: showcase.html only references the 12 verified Gumroad slugs', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/showcase.html'), 'utf8');
+    const allowed = new Set(['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'yjrbd', 'kodakm']);
+    const found = [...html.matchAll(/https:\/\/yibai4\.gumroad\.com\/l\/([a-z0-9-]+)/gi)].map((m) => m[1]);
+    assert.equal(new Set(found).size, 12, `Expected 12 unique verified Gumroad slugs, got ${new Set(found).size}`);
+    for (const s of found) {
+      assert.ok(allowed.has(s), `Unexpected unverified Gumroad slug in showcase.html: ${s}`);
+    }
+  });
+});

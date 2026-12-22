@@ -377,6 +377,335 @@
       white-space: nowrap;
     }
 
+    /* Wave 27 — Interactive Bundle Savings & Currency Estimator */
+    .estimator-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-top: 3px solid var(--accent-secondary);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      padding: 18px 20px;
+      margin-bottom: 24px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .estimator-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px 16px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      min-width: 0;
+    }
+
+    .estimator-head h3 {
+      margin: 4px 0 2px;
+      font-size: 18px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    .estimator-head p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    .curr-toggle-group {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-canvas);
+      flex-shrink: 0;
+    }
+
+    .btn-curr {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 7px 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-curr + .btn-curr {
+      border-left: 1px solid var(--border-subtle);
+    }
+
+    .btn-curr[aria-pressed="true"] {
+      background: var(--accent-primary);
+      color: #ffffff;
+    }
+
+    .estimator-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      min-width: 0;
+    }
+
+    .est-packs-col {
+      min-width: 0;
+    }
+
+    .est-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .est-toolbar-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-est-mini {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .btn-est-mini:hover {
+      border-color: var(--accent-primary);
+      background: var(--bg-muted);
+    }
+
+    .est-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .est-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 9px 10px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      cursor: pointer;
+      min-width: 0;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .est-item:hover {
+      border-color: var(--border-strong);
+    }
+
+    .est-item.is-checked {
+      background: #f5fbfa;
+      border-color: var(--accent-secondary);
+    }
+
+    .est-item input[type="checkbox"] {
+      margin-top: 2px;
+      accent-color: var(--accent-secondary);
+      flex-shrink: 0;
+      width: 15px;
+      height: 15px;
+    }
+
+    .est-item-text {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      flex: 1;
+      overflow-wrap: anywhere;
+    }
+
+    .est-item-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .est-item-price {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+      font-size: 12.5px;
+      color: var(--accent-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .est-item-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .est-options-row {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .est-addon-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 9px 10px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: #fcfaf4;
+      cursor: pointer;
+      min-width: 0;
+      font-size: 12.5px;
+      overflow-wrap: anywhere;
+    }
+
+    .est-addon-box.is-checked {
+      background: #fef4e2;
+      border-style: solid;
+      border-color: #d97706;
+    }
+
+    .est-addon-box input[type="checkbox"] {
+      margin-top: 2px;
+      accent-color: #b45309;
+      flex-shrink: 0;
+    }
+
+    .est-summary-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .est-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      min-width: 0;
+    }
+
+    .est-row-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .est-row-val.strike {
+      color: var(--text-muted);
+      text-decoration: line-through;
+      font-weight: 600;
+    }
+
+    .est-savings-callout {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #86efac;
+      background: var(--status-pass-bg);
+      color: var(--status-pass-fg);
+      font-size: 13px;
+      line-height: 1.4;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .est-savings-callout strong {
+      display: block;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .est-savings-callout.neutral {
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .est-cta-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .est-cta-row .btn {
+      flex: 1 1 160px;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .est-note {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .companion-guides-strip {
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-primary);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      gap: 8px 14px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .companion-guides-strip a {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 820px) {
+      .estimator-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
     @media (max-width: 640px) {
       .topbar {
         position: static;
@@ -476,6 +805,8 @@
         <div class="bench-proof-bar" aria-label="52-Server 2026 MCP Compliance Benchmark proof">
           <span class="badge badge-info">52-Server Benchmark</span>
           <strong>228/379 PASS &middot; 3/52 Full 7/7 (5.8%)</strong>
+          <span aria-hidden="true">&middot;</span>
+          <a href="/playground?tab=headers">Offline curl -i Header Auditor &rarr;</a>
           <span aria-hidden="true">&middot;</span>
           <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">Read 52-Server Benchmark Report &rarr;</a>
           <span aria-hidden="true">&middot;</span>
@@ -782,6 +1113,149 @@
             <p class="section-sub">Instant self-serve ZIP downloads via <a href="/claim">/claim</a> or bespoke 48-hour delivery (plus 2 Pass/Pro offers below &amp; the <a href="https://yibai4.gumroad.com/l/adsbb" target="_blank" rel="noopener noreferrer">Free $0+ Starter Pack v4.0</a> = 12 Gumroad SKUs). Support: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a></p>
           </div>
           <a href="https://yibai4.gumroad.com/l/hrtmnw" class="btn btn-accent btn-sm" target="_blank" rel="noopener noreferrer">Save w/ All-Access Bundle ($45 · BUNDLE45)</a>
+        </div>
+
+        <div class="estimator-panel" id="bundle-estimator" aria-labelledby="bundle-estimator-heading">
+          <div class="estimator-head">
+            <div style="min-width:0;flex:1 1 240px;">
+              <span class="badge badge-pass">Interactive Calculator &middot; Zero-Dependency</span>
+              <h3 id="bundle-estimator-heading">Bundle Savings &amp; Currency Estimator</h3>
+              <p>Select the downloadable kits you need to compare a-la-carte pricing against the <strong>All-Access Bundle ($45 w/ <code>BUNDLE45</code>, reg. $59)</strong>. JPY display uses an approx. <code>&yen;155/$</code> reference rate &mdash; <strong>Gumroad checks out in USD.</strong></p>
+            </div>
+            <div class="curr-toggle-group" role="group" aria-label="Estimator display currency">
+              <button type="button" class="btn-curr" id="btn-curr-usd" data-currency="USD" aria-pressed="true">USD ($)</button>
+              <button type="button" class="btn-curr" id="btn-curr-jpy" data-currency="JPY" aria-pressed="false">JPY (&yen;155/$)</button>
+            </div>
+          </div>
+
+          <div class="estimator-body">
+            <div class="est-packs-col">
+              <div class="est-toolbar">
+                <span id="est-selected-count">3 of 6 downloadable packs selected</span>
+                <div class="est-toolbar-actions">
+                  <button type="button" class="btn-est-mini" id="btn-est-select-all">Select All 6</button>
+                  <button type="button" class="btn-est-mini" id="btn-est-clear">Clear</button>
+                </div>
+              </div>
+
+              <div class="est-grid">
+                <label class="est-item is-checked" for="est-pack-01">
+                  <input type="checkbox" id="est-pack-01" data-est-pack="pack01" data-price="29" checked />
+                  <span class="est-item-text">
+                    <span class="est-item-top">
+                      <span>Pack 01</span>
+                      <span class="est-item-price" data-est-price-usd="29">$29</span>
+                    </span>
+                    <span class="est-item-sub">STEM Visual Explainer Kit (10 scenes)</span>
+                  </span>
+                </label>
+
+                <label class="est-item is-checked" for="est-pack-02">
+                  <input type="checkbox" id="est-pack-02" data-est-pack="pack02" data-price="24" checked />
+                  <span class="est-item-text">
+                    <span class="est-item-top">
+                      <span>Pack 02</span>
+                      <span class="est-item-price" data-est-price-usd="24">$24</span>
+                    </span>
+                    <span class="est-item-sub">SymPy Referee &amp; arXiv CLI (8 suites)</span>
+                  </span>
+                </label>
+
+                <label class="est-item" for="est-pack-03">
+                  <input type="checkbox" id="est-pack-03" data-est-pack="pack03" data-price="19" />
+                  <span class="est-item-text">
+                    <span class="est-item-top">
+                      <span>Pack 03</span>
+                      <span class="est-item-price" data-est-price-usd="19">$19</span>
+                    </span>
+                    <span class="est-item-sub">Visual Algorithms &amp; Quantum (7 scenes)</span>
+                  </span>
+                </label>
+
+                <label class="est-item" for="est-pack-04">
+                  <input type="checkbox" id="est-pack-04" data-est-pack="pack04" data-price="19" />
+                  <span class="est-item-text">
+                    <span class="est-item-top">
+                      <span>Pack 04</span>
+                      <span class="est-item-price" data-est-price-usd="19">$19</span>
+                    </span>
+                    <span class="est-item-sub">AP/IB/Olympiad LaTeX (6 workbooks)</span>
+                  </span>
+                </label>
+
+                <label class="est-item" for="est-pack-05">
+                  <input type="checkbox" id="est-pack-05" data-est-pack="pack05" data-price="15" />
+                  <span class="est-item-text">
+                    <span class="est-item-top">
+                      <span>Pack 05</span>
+                      <span class="est-item-price" data-est-price-usd="15">$15</span>
+                    </span>
+                    <span class="est-item-sub">Dual-Theme PPTX Decks (232 anims)</span>
+                  </span>
+                </label>
+
+                <label class="est-item is-checked" for="est-pack-06">
+                  <input type="checkbox" id="est-pack-06" data-est-pack="pack06" data-price="29" data-promo-price="19" checked />
+                  <span class="est-item-text">
+                    <span class="est-item-top">
+                      <span>Pack 06</span>
+                      <span class="est-item-price" id="est-pack-06-price" data-est-price-usd="29">$29</span>
+                    </span>
+                    <span class="est-item-sub" id="est-pack-06-sub">OAuth 2.1 MCP Kit (22 templates; $19 w/ <code>MCP19</code>)</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="est-options-row">
+                <label class="est-addon-box" for="est-mcp19-toggle">
+                  <input type="checkbox" id="est-mcp19-toggle" />
+                  <span>Compare Pack 06 at promo price (<strong id="est-mcp19-label">$19</strong> w/ <code>MCP19</code> instead of <span id="est-mcp19-reg">$29</span> reg.)</span>
+                </label>
+
+                <label class="est-addon-box" for="est-addon-sprint">
+                  <input type="checkbox" id="est-addon-sprint" data-price="149" />
+                  <span>
+                    <strong>Optional Add-On: 48h Migration Sprint</strong> (<span class="est-item-price" data-est-price-usd="149">$149</span> fixed &middot; <a href="https://yibai4.gumroad.com/l/tzjabr" target="_blank" rel="noopener noreferrer">tzjabr</a>) &mdash; Done-For-You OpenAPI &rarr; OAuth 2.1 MCP deploy (billed separately from downloadable Bundle).
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="est-summary-card" aria-live="polite">
+              <div class="est-row">
+                <span>Selected packs (a-la-carte)</span>
+                <span class="est-row-val" id="est-alacarte-val">$82</span>
+              </div>
+              <div class="est-row">
+                <span>All-Access Bundle (<code>BUNDLE45</code>, reg. <span id="est-bundle-reg">$59</span>)</span>
+                <span class="est-row-val" id="est-bundle-val">$45</span>
+              </div>
+              <div class="est-row" id="est-sprint-row" hidden>
+                <span>+ 48h Migration Sprint (<code>tzjabr</code>)</span>
+                <span class="est-row-val" id="est-sprint-val">$149</span>
+              </div>
+              <div class="est-row" id="est-grand-row" hidden>
+                <span><strong>Combined total w/ Bundle</strong></span>
+                <span class="est-row-val" id="est-grand-val">$194</span>
+              </div>
+
+              <div class="est-savings-callout" id="est-callout">
+                <strong id="est-callout-headline">Bundle Saves You $37 (45%)</strong>
+                <span id="est-callout-detail">Approx. &yen;5,735 saved vs. buying selected packs individually.</span>
+              </div>
+
+              <div class="est-cta-row">
+                <a class="btn btn-accent btn-sm" id="est-buy-bundle" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">Buy Bundle ($45 w/ BUNDLE45) &rarr;</a>
+                <button type="button" class="btn-copy-code" data-copy-code="BUNDLE45" aria-label="Copy promo code BUNDLE45 from estimator">Copy BUNDLE45</button>
+              </div>
+
+              <p class="est-note">
+                JPY figures use an approximate <code>&yen;155/$</code> reference rate for quick estimation; <strong>Gumroad checks out in USD.</strong>
+                Before buying, test your live headers in the <a href="/playground?tab=headers">Offline curl -i Header Auditor</a>.
+                <a id="est-sprint-cta" href="https://yibai4.gumroad.com/l/tzjabr" target="_blank" rel="noopener noreferrer" hidden> Book 48h Sprint ($149) &rarr;</a>
+              </p>
+            </div>
+          </div>
         </div>
 
         <div class="offers-grid-3">
@@ -1096,6 +1570,15 @@
             <a class="btn btn-primary btn-sm" href="https://dev.to/yibai2175/jpeg-64-wave-2d-dct-prng-spectral-artifacts-and-180-degree-shutter-motion-blur-from-scratch-in-41om" target="_blank" rel="noopener noreferrer">Read Tutorial on Dev.to &rarr;</a>
           </article>
         </div>
+
+        <div class="companion-guides-strip" aria-label="New MCP protocol implementation guides and offline header auditor">
+          <span class="badge badge-info">New MCP Guides</span>
+          <a href="https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/" target="_blank" rel="noopener noreferrer">Fix Mcp-Session-Id, CORS &amp; HTTP 308 Guide &rarr;</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/" target="_blank" rel="noopener noreferrer">Custom GPT Actions &rarr; OAuth 2.1 MCP Guide &rarr;</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="/playground?tab=headers">Offline curl -i Header Auditor (/playground?tab=headers) &rarr;</a>
+        </div>
       </div>
     </section>
 
@@ -1187,6 +1670,187 @@
           }, 2000);
         });
       });
+    })();
+
+    (function () {
+      const panel = document.getElementById('bundle-estimator');
+      if (!panel) return;
+
+      const BUNDLE_PRICE_USD = 45;
+      const BUNDLE_REG_USD = 59;
+      const JPY_RATE = 155;
+      const SPRINT_PRICE_USD = 149;
+      const YEN = String.fromCharCode(165);
+
+      let currency = 'USD';
+
+      const btnUsd = document.getElementById('btn-curr-usd');
+      const btnJpy = document.getElementById('btn-curr-jpy');
+      const btnSelectAll = document.getElementById('btn-est-select-all');
+      const btnClear = document.getElementById('btn-est-clear');
+      const mcp19Toggle = document.getElementById('est-mcp19-toggle');
+      const sprintToggle = document.getElementById('est-addon-sprint');
+      const packInputs = Array.from(panel.querySelectorAll('input[data-est-pack]'));
+      const pack06Input = document.getElementById('est-pack-06');
+      const pack06PriceEl = document.getElementById('est-pack-06-price');
+      const pack06SubEl = document.getElementById('est-pack-06-sub');
+      const mcp19Label = document.getElementById('est-mcp19-label');
+      const mcp19Reg = document.getElementById('est-mcp19-reg');
+      const selectedCountEl = document.getElementById('est-selected-count');
+      const alaCarteEl = document.getElementById('est-alacarte-val');
+      const bundleEl = document.getElementById('est-bundle-val');
+      const bundleRegEl = document.getElementById('est-bundle-reg');
+      const sprintRow = document.getElementById('est-sprint-row');
+      const sprintValEl = document.getElementById('est-sprint-val');
+      const grandRow = document.getElementById('est-grand-row');
+      const grandValEl = document.getElementById('est-grand-val');
+      const callout = document.getElementById('est-callout');
+      const calloutHeadline = document.getElementById('est-callout-headline');
+      const calloutDetail = document.getElementById('est-callout-detail');
+      const buyBundleBtn = document.getElementById('est-buy-bundle');
+      const sprintCta = document.getElementById('est-sprint-cta');
+
+      function fmtUsd(usd) {
+        return '$' + Math.round(usd).toLocaleString('en-US');
+      }
+
+      function fmtJpy(usd) {
+        return YEN + Math.round(usd * JPY_RATE).toLocaleString('en-US');
+      }
+
+      function fmtMoney(usd) {
+        return currency === 'JPY' ? fmtJpy(usd) : fmtUsd(usd);
+      }
+
+      function updateEstimator() {
+        const useMcp19 = Boolean(mcp19Toggle && mcp19Toggle.checked);
+        const includeSprint = Boolean(sprintToggle && sprintToggle.checked);
+
+        if (pack06Input && pack06PriceEl) {
+          const p6Price = useMcp19 ? 19 : 29;
+          pack06Input.setAttribute('data-active-price', String(p6Price));
+          pack06PriceEl.setAttribute('data-est-price-usd', String(p6Price));
+        }
+        if (pack06SubEl) {
+          pack06SubEl.textContent = useMcp19
+            ? 'OAuth 2.1 MCP Kit (22 templates; MCP19 applied)'
+            : 'OAuth 2.1 MCP Kit (22 templates; ' + fmtMoney(19) + ' w/ MCP19)';
+        }
+        if (mcp19Label) mcp19Label.textContent = fmtMoney(19);
+        if (mcp19Reg) mcp19Reg.textContent = fmtMoney(29);
+
+        panel.querySelectorAll('[data-est-price-usd]').forEach(function (el) {
+          const usd = Number(el.getAttribute('data-est-price-usd')) || 0;
+          el.textContent = fmtMoney(usd);
+        });
+
+        let selectedCount = 0;
+        let packsTotalUsd = 0;
+        packInputs.forEach(function (inp) {
+          const label = inp.closest('.est-item');
+          if (label) label.classList.toggle('is-checked', inp.checked);
+          if (inp.checked) {
+            selectedCount += 1;
+            const active = inp.id === 'est-pack-06' && useMcp19
+              ? Number(inp.getAttribute('data-promo-price'))
+              : Number(inp.getAttribute('data-price'));
+            packsTotalUsd += active || 0;
+          }
+        });
+
+        if (mcp19Toggle) {
+          const mcpBox = mcp19Toggle.closest('.est-addon-box');
+          if (mcpBox) mcpBox.classList.toggle('is-checked', mcp19Toggle.checked);
+        }
+        if (sprintToggle) {
+          const sprintBox = sprintToggle.closest('.est-addon-box');
+          if (sprintBox) sprintBox.classList.toggle('is-checked', sprintToggle.checked);
+        }
+
+        if (selectedCountEl) {
+          selectedCountEl.textContent = selectedCount + ' of 6 downloadable packs selected';
+        }
+        if (alaCarteEl) {
+          alaCarteEl.textContent = fmtMoney(packsTotalUsd);
+        }
+        if (bundleEl) {
+          bundleEl.textContent = fmtMoney(BUNDLE_PRICE_USD);
+        }
+        if (bundleRegEl) {
+          bundleRegEl.textContent = fmtMoney(BUNDLE_REG_USD);
+        }
+        if (sprintRow) sprintRow.hidden = !includeSprint;
+        if (sprintValEl) sprintValEl.textContent = fmtMoney(SPRINT_PRICE_USD);
+        if (grandRow) grandRow.hidden = !includeSprint;
+        if (grandValEl) grandValEl.textContent = fmtMoney(BUNDLE_PRICE_USD + SPRINT_PRICE_USD);
+        if (sprintCta) {
+          sprintCta.hidden = !includeSprint;
+          sprintCta.textContent = ' Book 48h Sprint (' + fmtMoney(SPRINT_PRICE_USD) + ') \u2192';
+        }
+        if (buyBundleBtn) {
+          buyBundleBtn.textContent = 'Buy Bundle (' + fmtMoney(BUNDLE_PRICE_USD) + ' w/ BUNDLE45) \u2192';
+        }
+
+        if (btnUsd) btnUsd.setAttribute('aria-pressed', currency === 'USD' ? 'true' : 'false');
+        if (btnJpy) btnJpy.setAttribute('aria-pressed', currency === 'JPY' ? 'true' : 'false');
+
+        const savingsUsd = packsTotalUsd - BUNDLE_PRICE_USD;
+        if (callout && calloutHeadline && calloutDetail) {
+          if (savingsUsd > 0) {
+            const pct = Math.round((savingsUsd / packsTotalUsd) * 100);
+            callout.classList.remove('neutral');
+            calloutHeadline.textContent = 'Bundle Saves You ' + fmtUsd(savingsUsd) + ' (' + pct + '%)';
+            calloutDetail.textContent =
+              'Exact savings: ' + fmtUsd(savingsUsd) + ' / approx. ' + fmtJpy(savingsUsd) +
+              ' JPY vs. buying ' + selectedCount + ' selected packs individually.' +
+              (includeSprint ? ' Plus optional Sprint billed separately (' + fmtUsd(SPRINT_PRICE_USD) + ' / ' + fmtJpy(SPRINT_PRICE_USD) + ').' : '');
+          } else if (selectedCount === 0) {
+            callout.classList.add('neutral');
+            calloutHeadline.textContent = 'Select packs to estimate savings';
+            calloutDetail.textContent = 'All 6 downloadable packs total ' + fmtUsd(135) + ' reg. (' + fmtJpy(135) + ') vs. ' + fmtUsd(BUNDLE_PRICE_USD) + ' w/ BUNDLE45.';
+          } else {
+            const gapUsd = BUNDLE_PRICE_USD - packsTotalUsd;
+            callout.classList.add('neutral');
+            calloutHeadline.textContent = 'Selected packs total ' + fmtMoney(packsTotalUsd);
+            calloutDetail.textContent =
+              gapUsd === 0
+                ? 'Same price as the All-Access Bundle (' + fmtUsd(BUNDLE_PRICE_USD) + ' / ' + fmtJpy(BUNDLE_PRICE_USD) + ') — get all 6 packs with BUNDLE45!'
+                : 'Add ' + fmtUsd(gapUsd) + ' (' + fmtJpy(gapUsd) + ') more in packs to break even on the ' + fmtUsd(BUNDLE_PRICE_USD) + ' All-Access Bundle (BUNDLE45).';
+          }
+        }
+      }
+
+      if (btnUsd) {
+        btnUsd.addEventListener('click', function () {
+          currency = 'USD';
+          updateEstimator();
+        });
+      }
+      if (btnJpy) {
+        btnJpy.addEventListener('click', function () {
+          currency = 'JPY';
+          updateEstimator();
+        });
+      }
+      if (btnSelectAll) {
+        btnSelectAll.addEventListener('click', function () {
+          packInputs.forEach(function (inp) { inp.checked = true; });
+          updateEstimator();
+        });
+      }
+      if (btnClear) {
+        btnClear.addEventListener('click', function () {
+          packInputs.forEach(function (inp) { inp.checked = false; });
+          updateEstimator();
+        });
+      }
+      packInputs.forEach(function (inp) {
+        inp.addEventListener('change', updateEstimator);
+      });
+      if (mcp19Toggle) mcp19Toggle.addEventListener('change', updateEstimator);
+      if (sprintToggle) sprintToggle.addEventListener('change', updateEstimator);
+
+      updateEstimator();
     })();
   </script>
 </body>
