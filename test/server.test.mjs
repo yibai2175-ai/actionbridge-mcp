@@ -1222,6 +1222,115 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(labHtml.includes('.lab-promo-bar'), 'lab.html missing .lab-promo-bar');
   });
 
+  it('GET /llms.txt returns 200 with 109-route GEO Hub, 20/20 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
+    const res = await fetch(`${BASE_URL}/llms.txt`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/plain/i);
+    const llms = await res.text();
+
+    for (const needle of [
+      '109',
+      '20/20',
+      '52',
+      '228/379',
+      '60.2%',
+      '3/52',
+      '84.6%',
+      'Mcp-Session-Id',
+      '?tab=optimizer',
+      '?tab=config',
+      '24 models',
+      '8-ZIP',
+      'MCP19',
+      'BUNDLE45',
+      'CALC14',
+      'https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'
+    ]) {
+      assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
+    }
+
+    for (const slug of ['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'yjrbd', 'kodakm']) {
+      assert.ok(llms.includes(`https://yibai4.gumroad.com/l/${slug}`), `/llms.txt missing verified Gumroad SKU ${slug}`);
+    }
+
+    assert.equal(llms.includes('82-Route'), false, '/llms.txt still contains stale 82-Route');
+    assert.equal(llms.includes('19 Free'), false, '/llms.txt still contains stale 19 Free');
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(llms), false, '/llms.txt contains raw CJK characters');
+  });
+
+  it('GET / includes 1-click promo code copy strip (MCP19/BUNDLE45/CALC14 + $149 Sprint), quick-launch deep links, valid inline JS, zero Google Fonts, zero raw minmax(>=240px) & zero raw CJK', async () => {
+    const res = await fetch(`${BASE_URL}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    assert.ok(html.includes('id="promo-copy-strip"'), 'GET / missing #promo-copy-strip');
+    for (const code of ['MCP19', 'BUNDLE45', 'CALC14']) {
+      assert.ok(html.includes(`data-copy-code="${code}"`), `GET / missing data-copy-code="${code}"`);
+    }
+    assert.ok(html.includes('Copied!'), 'GET / missing "Copied!" feedback string');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/tzjabr'), 'GET / missing 48h Sprint link');
+    assert.ok(html.includes('$149'), 'GET / missing $149 Sprint price');
+    assert.ok(html.includes('href="/playground?tab=optimizer"'), 'GET / missing /playground?tab=optimizer quick-launch link');
+    assert.ok(html.includes('href="/playground?tab=config"'), 'GET / missing /playground?tab=config quick-launch link');
+    assert.ok(html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'), 'GET / missing 52-server benchmark report link');
+    assert.equal(html.includes('19 Free'), false, 'GET / still contains stale 19 Free text');
+
+    const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(inlineScripts.length >= 1, 'GET / missing inline promo copy <script>');
+    for (const src of inlineScripts) {
+      assert.doesNotThrow(() => new vm.Script(src, { filename: 'public/index.html' }), 'public/index.html inline JS has syntax error');
+    }
+
+    assert.equal(/fonts\.googleapis\.com/i.test(html), false, 'GET / contains fonts.googleapis.com');
+    assert.equal(/fonts\.gstatic\.com/i.test(html), false, 'GET / contains fonts.gstatic.com');
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(html), false, 'GET / contains raw CJK characters');
+    const rawMinmaxHazards = [...html.matchAll(/minmax\(\s*(\d+)px\s*,/gi)].filter((m) => Number(m[1]) >= 240);
+    assert.deepEqual(rawMinmaxHazards, [], 'GET / contains raw minmax(>=240px) hazard');
+  });
+
+  it('OPSEC: /llms.txt only references verified Gumroad slugs and approved contact email', async () => {
+    const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
+    const allowedSlugs = new Set(['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'yjrbd', 'kodakm']);
+    const foundSlugs = [...llms.matchAll(/https:\/\/yibai4\.gumroad\.com\/l\/([a-z0-9]+)/gi)].map((m) => m[1]);
+    assert.equal(new Set(foundSlugs).size, 12, `Expected exactly 12 unique verified Gumroad slugs in /llms.txt, got ${new Set(foundSlugs).size}`);
+    for (const s of foundSlugs) {
+      assert.ok(allowedSlugs.has(s), `Unexpected unverified Gumroad slug in /llms.txt: ${s}`);
+    }
+    assert.ok(llms.includes('yibai2175@gmail.com'), '/llms.txt missing approved support email');
+  });
+
+  it('GET /llms.txt sets public Cache-Control header and lists all 12 MCP tools', async () => {
+    const res = await fetch(`${BASE_URL}/llms.txt`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('cache-control') || '', /max-age=3600/);
+    const llms = await res.text();
+    for (const toolName of EXPECTED_TOOLS) {
+      assert.ok(llms.includes(toolName), `/llms.txt missing MCP tool ${toolName}`);
+    }
+  });
+
+  it('GET / promo copy strip exposes accessible aria-live region, clipboard fallback, and exact verified links', async () => {
+    const html = await (await fetch(`${BASE_URL}/`)).text();
+    assert.ok(html.includes('id="promo-copy-live"'), 'GET / missing #promo-copy-live status element');
+    assert.ok(html.includes('aria-live="polite"'), 'GET / missing aria-live="polite"');
+    assert.ok(html.includes('navigator.clipboard.writeText'), 'GET / missing Clipboard API handler');
+    assert.ok(html.includes("execCommand('copy')"), 'GET / missing execCommand copy fallback');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/wzhtph'), 'GET / missing Pack 06 wzhtph link');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/hrtmnw'), 'GET / missing Bundle hrtmnw link');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/evgdqu'), 'GET / missing Pack 04 evgdqu link');
+  });
+
+  it('GET /sitemap.xml lists canonical /, /showcase, /lab, /playground, and /claim routes with valid XML', async () => {
+    const res = await fetch(`${BASE_URL}/sitemap.xml`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /xml/i);
+    const xml = await res.text();
+    assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+    for (const p of ['/', '/showcase', '/lab', '/playground', '/claim']) {
+      assert.ok(xml.includes(`<loc>https://actionbridge-mcp-hf3mflzhvq-de.a.run.app${p}</loc>`), `sitemap.xml missing ${p}`);
+    }
+  });
+
   it('SECURITY: /private_vault/ and unknown /api/ paths return HTTP 404 JSON', async () => {
     const vaultRes = await fetch(`${BASE_URL}/private_vault/Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip`);
     assert.equal(vaultRes.status, 404);
