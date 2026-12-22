@@ -295,9 +295,19 @@ describe('Fulfillment manifest & regression guards', () => {
     assert.ok(showcaseHtml.includes('Pack 01–06'), 'showcase.html missing Pack 01–06');
     assert.ok(showcaseHtml.includes('Pack 06 v6.0'), 'showcase.html missing Pack 06 v6.0');
     assert.equal(showcaseHtml.includes('Pack 01–05'), false, 'showcase.html still contains stale Pack 01–05');
+    assert.ok(showcaseHtml.includes('Pack 05 v2.0 — 232-Animation Dual-Theme PPTX Decks (12s)'), 'showcase.html missing Pack 05 v2.0 video card');
+    assert.equal(showcaseHtml.includes('72-Animation Dual-Theme PPTX Decks'), false, 'showcase.html still contains stale 72-Animation copy');
+    assert.ok(showcaseHtml.includes('9 Live Offers'), 'showcase.html missing 9 Live Offers count');
+    assert.equal(showcaseHtml.includes('7 Live Offers'), false, 'showcase.html still contains stale 7 Live Offers count');
+    assert.ok(showcaseHtml.includes('Test 24 Physics &amp; Algorithm Simulations'), 'showcase.html missing 24-model callout');
     assert.ok(showcaseHtml.includes(stripeCase), 'showcase.html missing stripe case study URL');
     assert.ok(showcaseHtml.includes(stemCase), 'showcase.html missing stem reel case study URL');
     assert.ok(showcaseHtml.includes(toolsUrl), 'showcase.html missing 19 free browser tools URL');
+
+    const labHtml = fs.readFileSync(path.join(ROOT, 'public/lab.html'), 'utf8');
+    assert.ok(labHtml.includes('flex-wrap: nowrap;'), 'lab.html missing horizontal model-switcher strip');
+    assert.ok(labHtml.includes('position: static;'), 'lab.html missing non-sticky mobile header');
+    assert.ok(indexHtml.includes('position: static;'), 'index.html missing non-sticky mobile header');
 
     assert.ok(readme.includes('actions/workflows/ci.yml/badge.svg'), 'README.md missing GitHub Actions CI badge');
     assert.ok(readme.includes('fig_5306139.png'), 'README.md missing fig_5306139.png visual preview');

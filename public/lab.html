@@ -555,6 +555,79 @@
       text-align: left;
     }
 
+    @media (max-width: 640px) {
+      .topbar {
+        position: static;
+      }
+
+      .topbar-inner {
+        padding: 8px 0;
+        gap: 6px 10px;
+        min-height: 0;
+      }
+
+      .brand-sub {
+        display: none;
+      }
+
+      .lab-hero {
+        padding: 20px 0 16px;
+      }
+
+      .lab-hero .hero-lead {
+        font-size: 14px;
+        line-height: 1.45;
+      }
+
+      .lab-workspace {
+        padding: 14px 0 36px;
+      }
+
+      .lab-tabs-bar {
+        margin-bottom: 12px;
+        gap: 10px;
+      }
+
+      .studio-shell {
+        padding: 10px;
+      }
+
+      .studio-toolbar {
+        margin-bottom: 10px;
+        gap: 10px;
+      }
+
+      .model-switcher {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        width: 100%;
+        gap: 6px;
+        padding-bottom: 6px;
+        scroll-snap-type: x proximity;
+      }
+
+      .model-pill {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        scroll-snap-align: start;
+        padding: 7px 11px;
+        font-size: 12.5px;
+      }
+
+      .dark-card,
+      .linter-panel,
+      .funnel-card {
+        padding: 12px;
+      }
+
+      .controls-deck {
+        gap: 12px;
+        margin-top: 12px;
+      }
+    }
+
     @media (max-width: 480px) {
       .lab-tabs {
         display: flex;
@@ -567,15 +640,9 @@
         padding: 8px 12px;
       }
 
-      .studio-shell,
-      .dark-card,
-      .linter-panel,
-      .funnel-card {
-        padding: 14px;
-      }
-
       .studio-actions {
         width: 100%;
+        gap: 8px;
       }
 
       .theme-toggle-btn,
