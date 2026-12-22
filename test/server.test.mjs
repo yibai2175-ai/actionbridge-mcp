@@ -285,6 +285,44 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(data.tools.length, 12);
   });
 
+  it('canonicalizes trailing-slash /mcp/ with HTTP 308 without redirecting /mcp/:slug', async () => {
+    const getSlash = await fetch(`${BASE_URL}/mcp/`, { redirect: 'manual' });
+    assert.equal(getSlash.status, 308);
+    assert.equal(getSlash.headers.get('location'), '/mcp');
+
+    const postSlash = await fetch(`${BASE_URL}/mcp/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      redirect: 'manual'
+    });
+    assert.equal(postSlash.status, 308);
+    assert.equal(postSlash.headers.get('location'), '/mcp');
+
+    const getQuerySlash = await fetch(`${BASE_URL}/mcp/?probe=1`, { redirect: 'manual' });
+    assert.equal(getQuerySlash.status, 308);
+    assert.equal(getQuerySlash.headers.get('location'), '/mcp?probe=1');
+
+    const postMultiSlash = await fetch(`${BASE_URL}/mcp//`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' }),
+      redirect: 'manual'
+    });
+    assert.equal(postMultiSlash.status, 308);
+    assert.equal(postMultiSlash.headers.get('location'), '/mcp');
+
+    const upperSlash = await fetch(`${BASE_URL}/MCP/`, { redirect: 'manual' });
+    assert.equal(upperSlash.status, 308);
+    assert.equal(upperSlash.headers.get('location'), '/mcp');
+
+    const slugRes = await fetch(`${BASE_URL}/mcp/demo-slug`, { redirect: 'manual' });
+    assert.equal(slugRes.status, 200);
+    assert.equal(slugRes.headers.get('location'), null);
+    const slugData = await slugRes.json();
+    assert.equal(slugData.endpoint, `${BASE_URL}/mcp/demo-slug`);
+  });
+
   it('POST /mcp initialize returns serverInfo.version 2.2.0', async () => {
     const res = await callMcp('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'node-test', version: '1.0.0' } }, 1);
     assert.equal(res.result?.serverInfo?.version, '2.2.0');

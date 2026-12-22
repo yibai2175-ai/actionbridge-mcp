@@ -2945,6 +2945,25 @@ function handlePublicMcpRpc(rpc, baseUrl) {
   };
 }
 
+// Enforce canonical no-trailing-slash /mcp URI (RFC 9728 exact resource matching).
+// Express defaults to strict routing = false and otherwise serves HTTP 200 on /mcp/.
+app.use((req, res, next) => {
+  const rawUrl = String(req.originalUrl || req.url || '');
+  const qIdx = rawUrl.indexOf('?');
+  const rawPath = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
+  if (/^\/mcp\/+$/i.test(rawPath)) {
+    const query = qIdx === -1 ? '' : rawUrl.slice(qIdx);
+    const target = `/mcp${query}`;
+    res.setHeader('Location', target);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.status(308).json({
+      error: 'Non-canonical trailing slash on MCP endpoint.',
+      canonical: target
+    });
+  }
+  return next();
+});
+
 app.all('/mcp', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
