@@ -1336,8 +1336,625 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'diff_mcp_tool_schemas',
+    description: 'Deterministically diff two MCP tool lists (before_tools vs after_tools; JSON arrays, JSON strings, or {tools:[...]}). Detects removed tools, removed params, newly required params, narrowed types/enums, description drift, and prompt-injection patterns (ignore previous, <system>, exfiltrate, IMPORTANT:, zero-width/bidi unicode). Zero network/LLM calls.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        before_tools: {
+          description: 'Baseline MCP tool list as a JSON array, JSON string, or {tools:[...]} object.',
+          oneOf: [
+            { type: 'array', items: { type: 'object' } },
+            { type: 'string' },
+            { type: 'object' }
+          ]
+        },
+        after_tools: {
+          description: 'Updated MCP tool list as a JSON array, JSON string, or {tools:[...]} object.',
+          oneOf: [
+            { type: 'array', items: { type: 'object' } },
+            { type: 'string' },
+            { type: 'object' }
+          ]
+        }
+      },
+      required: ['before_tools', 'after_tools'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Diff MCP Tool Schemas & Detect Drift/Injection',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'audit_bibtex_citations',
+    description: 'Deterministically parse and audit BibTeX (.bib) files and optional LaTeX (.tex) cross-references. Checks duplicate keys, missing required fields (author/title/year/doi or eprint), suspicious LLM-hallucinated DOIs (bad prefix, 10.1234/, 10.0000/, 10.9999/, future year > 2026), unescaped &/%/_ in titles, invalid author separators, unbalanced braces, and optional \\cite{} cross-refs. Returns score (0-100), verdict, findings, and autofixed_bibtex.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bibtex: { type: 'string', description: 'Raw BibTeX (.bib) content to audit (max 100000 chars).' },
+        tex: { type: 'string', description: 'Optional LaTeX (.tex) source to cross-check \\cite{} keys against BibTeX entries (max 100000 chars).' }
+      },
+      required: ['bibtex'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit & Auto-Fix BibTeX Citations',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function normalizeMcpToolArray(input, label) {
+  let val = input;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) throw new Error(`${label} is required.`);
+    if (trimmed.length > 100000) throw new Error(`${label} exceeds maximum length of 100000 characters.`);
+    try {
+      val = JSON.parse(trimmed);
+    } catch (err) {
+      throw new Error(`${label} is not valid JSON: ${err.message}`);
+    }
+  }
+  if (val && typeof val === 'object' && !Array.isArray(val) && Array.isArray(val.tools)) {
+    val = val.tools;
+  }
+  if (!Array.isArray(val)) {
+    throw new Error(`${label} must be a JSON array, JSON string, or {tools:[...]} object.`);
+  }
+  return val.filter((t) => t && typeof t === 'object' && typeof t.name === 'string' && t.name.trim().length > 0);
+}
+
+function getSchemaTypes(prop) {
+  if (!prop || typeof prop !== 'object') return [];
+  if (Array.isArray(prop.type)) return prop.type.map(String).sort();
+  if (typeof prop.type === 'string') return [prop.type];
+  return [];
+}
+
+function scanInjectionPatterns(text, target) {
+  const alerts = [];
+  const src = String(text || '');
+  if (!src) return alerts;
+  const checks = [
+    { code: 'IGNORE_PREVIOUS', re: /ignore\s+(?:all\s+|any\s+)?previous(?:\s+instructions|\s+prompts?)?/i, message: 'Prompt-injection pattern "ignore previous" detected.' },
+    { code: 'SYSTEM_TAG', re: /<\s*\/?\s*system\s*>/i, message: 'Prompt-injection tag "<system>" detected.' },
+    { code: 'EXFILTRATE', re: /\bexfiltrat(?:e|ed|es|ing|ion)\b/i, message: 'Suspicious exfiltration instruction detected.' },
+    { code: 'IMPORTANT_DIRECTIVE', re: /IMPORTANT\s*:/, message: 'Urgent override directive "IMPORTANT:" detected in tool metadata.' },
+    { code: 'HIDDEN_UNICODE', re: /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/, message: 'Zero-width or bidirectional invisible Unicode character detected.' }
+  ];
+  for (const c of checks) {
+    const match = src.match(c.re);
+    if (match) {
+      alerts.push({
+        type: c.code,
+        severity: 'critical',
+        target,
+        message: c.message,
+        snippet: match[0] === '\u200b' ? '\\u200B' : String(match[0]).replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '[HIDDEN_UNICODE]').slice(0, 80)
+      });
+    }
+  }
+  return alerts;
+}
+
+function diffMcpToolSchemas({ before_tools, after_tools }) {
+  const beforeList = normalizeMcpToolArray(before_tools, 'before_tools');
+  const afterList = normalizeMcpToolArray(after_tools, 'after_tools');
+
+  const beforeMap = new Map(beforeList.map((t) => [t.name.trim(), t]));
+  const afterMap = new Map(afterList.map((t) => [t.name.trim(), t]));
+
+  const breaking_changes = [];
+  const additions = [];
+  const security_alerts = [];
+  let descriptionDriftCount = 0;
+
+  // Scan all after_tools for prompt-injection / hidden unicode patterns
+  for (const [toolName, afterTool] of afterMap.entries()) {
+    const beforeTool = beforeMap.get(toolName);
+    const toolAlerts = scanInjectionPatterns(afterTool.description, `tool:${toolName}.description`);
+    for (const a of toolAlerts) security_alerts.push(a);
+
+    const afterProps = (afterTool.inputSchema && afterTool.inputSchema.properties && typeof afterTool.inputSchema.properties === 'object')
+      ? afterTool.inputSchema.properties
+      : {};
+    for (const [paramName, paramDef] of Object.entries(afterProps)) {
+      if (paramDef && typeof paramDef === 'object' && paramDef.description) {
+        const pAlerts = scanInjectionPatterns(paramDef.description, `tool:${toolName}.params.${paramName}.description`);
+        for (const a of pAlerts) security_alerts.push(a);
+      }
+    }
+
+    if (!beforeTool) {
+      additions.push({
+        type: 'ADDED_TOOL',
+        tool: toolName,
+        message: `New tool "${toolName}" added.`
+      });
+      continue;
+    }
+
+    // Description drift check
+    const beforeDesc = String(beforeTool.description || '').trim();
+    const afterDesc = String(afterTool.description || '').trim();
+    if (beforeDesc !== afterDesc) {
+      descriptionDriftCount += 1;
+      additions.push({
+        type: 'DESCRIPTION_CHANGED',
+        tool: toolName,
+        message: `Tool "${toolName}" description changed.`,
+        before: beforeDesc.slice(0, 160),
+        after: afterDesc.slice(0, 160)
+      });
+    }
+
+    const beforeSchema = beforeTool.inputSchema && typeof beforeTool.inputSchema === 'object' ? beforeTool.inputSchema : {};
+    const afterSchema = afterTool.inputSchema && typeof afterTool.inputSchema === 'object' ? afterTool.inputSchema : {};
+    const beforeProps = beforeSchema.properties && typeof beforeSchema.properties === 'object' ? beforeSchema.properties : {};
+    const beforeReq = new Set(Array.isArray(beforeSchema.required) ? beforeSchema.required.map(String) : []);
+    const afterReq = new Set(Array.isArray(afterSchema.required) ? afterSchema.required.map(String) : []);
+
+    // Removed params
+    for (const paramName of Object.keys(beforeProps)) {
+      if (!Object.prototype.hasOwnProperty.call(afterProps, paramName)) {
+        breaking_changes.push({
+          type: 'REMOVED_PARAM',
+          tool: toolName,
+          param: paramName,
+          message: `Parameter "${paramName}" was removed from tool "${toolName}".`
+        });
+        continue;
+      }
+
+      const bProp = beforeProps[paramName] || {};
+      const aProp = afterProps[paramName] || {};
+
+      // Narrowed type
+      const bTypes = getSchemaTypes(bProp);
+      const aTypes = getSchemaTypes(aProp);
+      if (bTypes.length > 0 && aTypes.length > 0) {
+        const lostTypes = bTypes.filter((t) => !aTypes.includes(t) && !(t === 'integer' && aTypes.includes('number')));
+        if (lostTypes.length > 0) {
+          breaking_changes.push({
+            type: 'NARROWED_TYPE',
+            tool: toolName,
+            param: paramName,
+            before: bTypes,
+            after: aTypes,
+            message: `Parameter "${paramName}" on "${toolName}" narrowed type from ${bTypes.join('|')} to ${aTypes.join('|')}.`
+          });
+        }
+      }
+
+      // Narrowed enum
+      const bEnum = Array.isArray(bProp.enum) ? bProp.enum.map((v) => JSON.stringify(v)) : null;
+      const aEnum = Array.isArray(aProp.enum) ? aProp.enum.map((v) => JSON.stringify(v)) : null;
+      if (bEnum && aEnum) {
+        const removedVals = bEnum.filter((v) => !aEnum.includes(v));
+        if (removedVals.length > 0) {
+          breaking_changes.push({
+            type: 'NARROWED_ENUM',
+            tool: toolName,
+            param: paramName,
+            removed: removedVals.map((v) => JSON.parse(v)),
+            message: `Parameter "${paramName}" on "${toolName}" removed enum value(s): ${removedVals.join(', ')}.`
+          });
+        }
+        const addedVals = aEnum.filter((v) => !bEnum.includes(v));
+        if (addedVals.length > 0) {
+          additions.push({
+            type: 'WIDENED_ENUM',
+            tool: toolName,
+            param: paramName,
+            added: addedVals.map((v) => JSON.parse(v)),
+            message: `Parameter "${paramName}" on "${toolName}" added enum value(s): ${addedVals.join(', ')}.`
+          });
+        }
+      } else if (!bEnum && aEnum) {
+        breaking_changes.push({
+          type: 'NARROWED_ENUM',
+          tool: toolName,
+          param: paramName,
+          after: aProp.enum,
+          message: `Parameter "${paramName}" on "${toolName}" introduced enum restriction.`
+        });
+      }
+
+      // Param description drift
+      const bPDesc = String(bProp.description || '').trim();
+      const aPDesc = String(aProp.description || '').trim();
+      if (bPDesc !== aPDesc) {
+        descriptionDriftCount += 1;
+        additions.push({
+          type: 'PARAM_DESCRIPTION_CHANGED',
+          tool: toolName,
+          param: paramName,
+          message: `Parameter "${paramName}" description on "${toolName}" changed.`
+        });
+      }
+    }
+
+    // Newly required params
+    for (const reqParam of afterReq) {
+      if (!beforeReq.has(reqParam)) {
+        breaking_changes.push({
+          type: 'NEW_REQUIRED_PARAM',
+          tool: toolName,
+          param: reqParam,
+          message: `Parameter "${reqParam}" became required on tool "${toolName}".`
+        });
+      }
+    }
+
+    // Relaxed required params
+    for (const reqParam of beforeReq) {
+      if (!afterReq.has(reqParam) && Object.prototype.hasOwnProperty.call(afterProps, reqParam)) {
+        additions.push({
+          type: 'OPTIONALIZED_PARAM',
+          tool: toolName,
+          param: reqParam,
+          message: `Parameter "${reqParam}" became optional on tool "${toolName}".`
+        });
+      }
+    }
+
+    // Newly added params
+    for (const paramName of Object.keys(afterProps)) {
+      if (!Object.prototype.hasOwnProperty.call(beforeProps, paramName)) {
+        additions.push({
+          type: afterReq.has(paramName) ? 'ADDED_REQUIRED_PARAM' : 'ADDED_PARAM',
+          tool: toolName,
+          param: paramName,
+          message: `New ${afterReq.has(paramName) ? 'required' : 'optional'} parameter "${paramName}" added to tool "${toolName}".`
+        });
+      }
+    }
+  }
+
+  // Removed tools
+  for (const toolName of beforeMap.keys()) {
+    if (!afterMap.has(toolName)) {
+      breaking_changes.push({
+        type: 'REMOVED_TOOL',
+        tool: toolName,
+        message: `Tool "${toolName}" was removed.`
+      });
+    }
+  }
+
+  const hasNonDocAdditions = additions.some((a) => ['ADDED_TOOL', 'ADDED_PARAM', 'WIDENED_ENUM', 'OPTIONALIZED_PARAM'].includes(a.type));
+  let verdict = 'PASS';
+  let semver_bump = 'NONE';
+  if (security_alerts.length > 0) {
+    verdict = 'SECURITY_ALERT';
+    semver_bump = 'MAJOR';
+  } else if (breaking_changes.length > 0) {
+    verdict = 'BREAKING';
+    semver_bump = 'MAJOR';
+  } else if (hasNonDocAdditions) {
+    verdict = 'PASS';
+    semver_bump = 'MINOR';
+  } else if (additions.length > 0) {
+    verdict = 'PASS';
+    semver_bump = 'PATCH';
+  }
+
+  const summary = {
+    before_count: beforeMap.size,
+    after_count: afterMap.size,
+    breaking_count: breaking_changes.length,
+    addition_count: additions.length,
+    security_alert_count: security_alerts.length,
+    description_drift_count: descriptionDriftCount,
+    message: verdict === 'SECURITY_ALERT'
+      ? `SECURITY_ALERT: ${security_alerts.length} suspicious pattern(s), ${breaking_changes.length} breaking change(s), ${additions.length} addition(s). Recommend ${semver_bump} bump after review.`
+      : verdict === 'BREAKING'
+        ? `BREAKING: ${breaking_changes.length} breaking change(s) and ${additions.length} addition(s). Recommend ${semver_bump} bump.`
+        : `PASS: 0 breaking changes, 0 security alerts, ${additions.length} addition(s). Recommend ${semver_bump} bump.`
+  };
+
+  return {
+    semver_bump,
+    verdict,
+    breaking_changes,
+    additions,
+    security_alerts,
+    summary
+  };
+}
+
+function escapeUnescapedBibChars(title) {
+  let out = '';
+  let inMath = false;
+  for (let i = 0; i < title.length; i += 1) {
+    const ch = title[i];
+    const prev = i > 0 ? title[i - 1] : '';
+    if (ch === '$' && prev !== '\\') {
+      inMath = !inMath;
+      out += ch;
+      continue;
+    }
+    if (!inMath && (ch === '&' || ch === '%' || ch === '_') && prev !== '\\') {
+      out += `\\${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function hasUnescapedBibChars(title) {
+  let inMath = false;
+  const hits = [];
+  for (let i = 0; i < title.length; i += 1) {
+    const ch = title[i];
+    const prev = i > 0 ? title[i - 1] : '';
+    if (ch === '$' && prev !== '\\') {
+      inMath = !inMath;
+      continue;
+    }
+    if (!inMath && (ch === '&' || ch === '%' || ch === '_') && prev !== '\\') {
+      if (!hits.includes(ch)) hits.push(ch);
+    }
+  }
+  return hits;
+}
+
+function parseBibtexEntries(raw) {
+  const entries = [];
+  let i = 0;
+  let globalBraceDepth = 0;
+  let unbalancedGlobal = false;
+
+  for (let k = 0; k < raw.length; k += 1) {
+    const prev = k > 0 ? raw[k - 1] : '';
+    if (raw[k] === '{' && prev !== '\\') globalBraceDepth += 1;
+    else if (raw[k] === '}' && prev !== '\\') {
+      globalBraceDepth -= 1;
+      if (globalBraceDepth < 0) unbalancedGlobal = true;
+    }
+  }
+  if (globalBraceDepth !== 0) unbalancedGlobal = true;
+
+  while (i < raw.length) {
+    const at = raw.indexOf('@', i);
+    if (at === -1) break;
+    const typeMatch = raw.slice(at + 1).match(/^([a-zA-Z]+)\s*([{(])/);
+    if (!typeMatch) {
+      i = at + 1;
+      continue;
+    }
+    const entryType = typeMatch[1].toLowerCase();
+    const openChar = typeMatch[2];
+    const closeChar = openChar === '{' ? '}' : ')';
+    const bodyStart = at + 1 + typeMatch[0].length;
+
+    let depth = 1;
+    let j = bodyStart;
+    while (j < raw.length && depth > 0) {
+      const prev = j > 0 ? raw[j - 1] : '';
+      if (raw[j] === openChar && prev !== '\\') depth += 1;
+      else if (raw[j] === closeChar && prev !== '\\') depth -= 1;
+      j += 1;
+    }
+    const entryUnbalanced = depth !== 0;
+    const entryBody = raw.slice(bodyStart, entryUnbalanced ? raw.length : j - 1);
+    i = entryUnbalanced ? raw.length : j;
+
+    if (entryType === 'comment' || entryType === 'preamble' || entryType === 'string') {
+      continue;
+    }
+
+    const commaIdx = entryBody.indexOf(',');
+    const key = (commaIdx >= 0 ? entryBody.slice(0, commaIdx) : entryBody).trim();
+    const fieldsRaw = commaIdx >= 0 ? entryBody.slice(commaIdx + 1) : '';
+    const fields = {};
+    let fi = 0;
+    while (fi < fieldsRaw.length) {
+      while (fi < fieldsRaw.length && /[\s,]/.test(fieldsRaw[fi])) fi += 1;
+      const nameStart = fi;
+      while (fi < fieldsRaw.length && /[a-zA-Z0-9_\-]/.test(fieldsRaw[fi])) fi += 1;
+      const fieldName = fieldsRaw.slice(nameStart, fi).toLowerCase();
+      while (fi < fieldsRaw.length && /\s/.test(fieldsRaw[fi])) fi += 1;
+      if (!fieldName || fieldsRaw[fi] !== '=') {
+        fi += 1;
+        continue;
+      }
+      fi += 1;
+      while (fi < fieldsRaw.length && /\s/.test(fieldsRaw[fi])) fi += 1;
+      let val = '';
+      if (fieldsRaw[fi] === '{') {
+        let d = 1;
+        fi += 1;
+        const vStart = fi;
+        while (fi < fieldsRaw.length && d > 0) {
+          const p = fi > 0 ? fieldsRaw[fi - 1] : '';
+          if (fieldsRaw[fi] === '{' && p !== '\\') d += 1;
+          else if (fieldsRaw[fi] === '}' && p !== '\\') d -= 1;
+          fi += 1;
+        }
+        val = fieldsRaw.slice(vStart, d === 0 ? fi - 1 : fi);
+      } else if (fieldsRaw[fi] === '"') {
+        fi += 1;
+        const vStart = fi;
+        while (fi < fieldsRaw.length) {
+          const p = fi > 0 ? fieldsRaw[fi - 1] : '';
+          if (fieldsRaw[fi] === '"' && p !== '\\') break;
+          fi += 1;
+        }
+        val = fieldsRaw.slice(vStart, fi);
+        fi += 1;
+      } else {
+        const vStart = fi;
+        while (fi < fieldsRaw.length && fieldsRaw[fi] !== ',' && fieldsRaw[fi] !== '\n') fi += 1;
+        val = fieldsRaw.slice(vStart, fi).trim();
+      }
+      fields[fieldName] = val.trim();
+    }
+
+    entries.push({ entryType, key, fields, unbalanced: entryUnbalanced, raw: raw.slice(at, entryUnbalanced ? raw.length : j) });
+  }
+
+  return { entries, unbalancedGlobal };
+}
+
+function auditBibtexCitations({ bibtex, tex }) {
+  const raw = String(bibtex || '');
+  if (!raw.trim()) throw new Error('bibtex is required.');
+
+  const { entries, unbalancedGlobal } = parseBibtexEntries(raw);
+  const findings = [];
+  const addFinding = (code, severity, penalty, key, message, fix) => {
+    findings.push({ code, severity, penalty, key: key || null, message, fix });
+  };
+
+  if (unbalancedGlobal) {
+    addFinding('UNBALANCED_BRACES', 'high', 20, null, 'BibTeX input contains unbalanced curly braces.', 'Balance all opening "{" and closing "}" braces.');
+  }
+
+  const seenKeys = new Map();
+  let fixed = raw;
+  const fixedEntries = [];
+
+  for (const entry of entries) {
+    const k = entry.key || '(missing-key)';
+    const kLower = k.toLowerCase();
+
+    if (entry.unbalanced) {
+      addFinding('UNBALANCED_BRACES', 'high', 20, k, `Entry "${k}" has unbalanced braces.`, 'Close every "{" with a matching "}".');
+    }
+
+    if (seenKeys.has(kLower)) {
+      addFinding('DUPLICATE_KEY', 'high', 20, k, `Duplicate citation key "${k}" detected.`, 'Rename duplicate BibTeX entry keys to be unique.');
+    } else {
+      seenKeys.set(kLower, true);
+    }
+
+    const f = entry.fields;
+    for (const reqField of ['author', 'title', 'year']) {
+      if (!f[reqField] || !String(f[reqField]).trim()) {
+        addFinding('MISSING_FIELD', 'medium', 10, k, `Entry "${k}" is missing required field "${reqField}".`, `Add a valid ${reqField} = {...} field.`);
+      }
+    }
+    if ((!f.doi || !f.doi.trim()) && (!f.eprint || !f.eprint.trim())) {
+      addFinding('MISSING_FIELD', 'medium', 10, k, `Entry "${k}" is missing both "doi" and "eprint".`, 'Add a verified doi = {10.xxxx/...} or arXiv eprint identifier.');
+    }
+
+    // DOI sanity checks
+    if (f.doi && f.doi.trim()) {
+      const cleanedDoi = f.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '');
+      const validSyntax = /^10\.\d{4,9}\/\S+$/.test(cleanedDoi);
+      const fakePrefix = /^(?:10\.1234\/|10\.0000\/|10\.9999\/)/.test(cleanedDoi);
+      if (!validSyntax || fakePrefix) {
+        addFinding(
+          'HALLUCINATED_DOI',
+          'high',
+          45,
+          k,
+          fakePrefix
+            ? `Entry "${k}" uses suspicious placeholder/hallucinated DOI "${f.doi.trim()}".`
+            : `Entry "${k}" has invalid DOI format "${f.doi.trim()}".`,
+          'Verify the real DOI on Crossref/publisher page and remove placeholder prefixes.'
+        );
+      }
+      if (cleanedDoi !== f.doi.trim() && validSyntax && !fakePrefix) {
+        fixed = fixed.replace(f.doi.trim(), cleanedDoi);
+        f.doi = cleanedDoi;
+      }
+    }
+
+    // Future year check (> 2026)
+    if (f.year && f.year.trim()) {
+      const ym = f.year.trim().match(/\b(\d{4})\b/);
+      const yNum = ym ? Number(ym[1]) : NaN;
+      if (!Number.isFinite(yNum)) {
+        addFinding('INVALID_YEAR', 'medium', 10, k, `Entry "${k}" has non-numeric year "${f.year.trim()}".`, 'Use a 4-digit publication year.');
+      } else if (yNum > 2026) {
+        addFinding('FUTURE_YEAR', 'high', 20, k, `Entry "${k}" has future publication year ${yNum} (> 2026).`, 'Verify publication year against the source record.');
+      }
+    }
+
+    // Unescaped &, %, _ in title
+    if (f.title && f.title.trim()) {
+      const unesc = hasUnescapedBibChars(f.title);
+      if (unesc.length > 0) {
+        addFinding('UNESCAPED_LATEX_CHAR', 'medium', 10, k, `Entry "${k}" title contains unescaped LaTeX special character(s): ${unesc.join(', ')}.`, 'Escape &, %, _ as \\&, \\%, \\_ in BibTeX titles.');
+        const repairedTitle = escapeUnescapedBibChars(f.title);
+        fixed = fixed.replace(f.title, repairedTitle);
+        f.title = repairedTitle;
+      }
+    }
+
+    // Invalid author separators
+    if (f.author && f.author.trim()) {
+      const badSep = /;|(?:\s+&\s+)|\s+and\s*$/i.test(f.author.trim());
+      if (badSep) {
+        addFinding('INVALID_AUTHOR_SEPARATOR', 'medium', 10, k, `Entry "${k}" author field uses invalid separator (use "and" between authors).`, 'Separate multiple authors with " and " in BibTeX.');
+        const repairedAuthor = f.author
+          .replace(/\s*;\s*/g, ' and ')
+          .replace(/\s+&\s+/g, ' and ')
+          .replace(/\s+and\s*$/i, '')
+          .trim();
+        fixed = fixed.replace(f.author, repairedAuthor);
+        f.author = repairedAuthor;
+      }
+    }
+
+    fixedEntries.push({ key: k, entryType: entry.entryType });
+  }
+
+  // Optional .tex \cite{} cross-reference checks
+  let cross_ref = null;
+  if (typeof tex === 'string' && tex.trim()) {
+    const citedKeys = new Set();
+    const citeRe = /\\(?:cite|citep|citet|autocite|parencite|textcite|fullcite|nocite)\*?(?:\[[^\]]*\]){0,2}\{([^}]*)\}/g;
+    let m;
+    while ((m = citeRe.exec(tex)) !== null) {
+      const parts = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+      for (const p of parts) {
+        if (p !== '*') citedKeys.add(p);
+      }
+    }
+    const bibKeySet = new Set(entries.map((e) => e.key).filter(Boolean));
+    const missingInBib = [...citedKeys].filter((ck) => !bibKeySet.has(ck));
+    const uncitedInTex = [...bibKeySet].filter((bk) => !citedKeys.has(bk));
+    for (const mk of missingInBib) {
+      addFinding('MISSING_CITE_KEY', 'high', 20, mk, `LaTeX cites "\\cite{${mk}}" which is missing from the BibTeX file.`, `Add @article{${mk}, ...} or fix the citation key spelling.`);
+    }
+    for (const uk of uncitedInTex) {
+      addFinding('UNCITED_ENTRY', 'low', 5, uk, `BibTeX entry "${uk}" is never cited in the provided .tex file.`, 'Cite it in the manuscript or remove unused bibliography entries.');
+    }
+    cross_ref = {
+      cited_count: citedKeys.size,
+      missing_in_bib: missingInBib,
+      uncited_in_tex: uncitedInTex
+    };
+  }
+
+  const penaltySum = findings.reduce((acc, f) => acc + (f.penalty || 0), 0);
+  const score = Math.max(0, 100 - penaltySum);
+  const highCount = findings.filter((f) => f.severity === 'high').length;
+  const verdict = score < 60 ? 'FAIL' : (score >= 85 && highCount === 0 ? 'PASS' : 'WARN');
+
+  return {
+    score,
+    verdict,
+    entries_count: entries.length,
+    findings,
+    autofixed_bibtex: fixed,
+    ...(cross_ref ? { cross_ref } : {})
+  };
+}
 
 function auditSiUnitsLatex({ latexSource, style }) {
   const src = String(latexSource || '');
@@ -2107,9 +2724,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '2.1.0'
+            version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, and audit_si_units_latex for 8-check SI unit hygiene.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -2216,6 +2833,16 @@ function handlePublicMcpRpc(rpc, baseUrl) {
         if (latexSource.length > 40000) throw new Error('latexSource exceeds maximum length of 40000 characters.');
         const res = auditSiUnitsLatex({ latexSource, style: args.style });
         out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'diff_mcp_tool_schemas') {
+        const res = diffMcpToolSchemas({ before_tools: args.before_tools, after_tools: args.after_tools });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_bibtex_citations') {
+        const bibtex = String(args.bibtex || '');
+        const tex = args.tex !== undefined ? String(args.tex) : undefined;
+        if (bibtex.length > 100000) throw new Error('bibtex exceeds maximum length of 100000 characters.');
+        if (tex && tex.length > 100000) throw new Error('tex exceeds maximum length of 100000 characters.');
+        const res = auditBibtexCitations({ bibtex, tex });
+        out = { ...res, workbenchUrl: `${baseUrl}/lab`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
         if (!assistantName) throw new Error('assistantName is required.');
@@ -2334,7 +2961,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '2.1.0',
+      version: '2.2.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
@@ -2856,20 +3483,20 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.1.0 — 10-tool public remote MCP server (RFC 9728, security, token budget, config doctor, SKILL.md, LaTeX & SI-unit auditor), 22-model 60fps STEM Lab v6.0, 16 MIT repos, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 12-tool public remote MCP server (RFC 9728, security, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
-    '- Interactive Lab v6.0 (22 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
+    '- Interactive Lab v6.5 (24 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
     '- 1080p Showcase: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.1.0, 10 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex',
+    '- Streamable HTTP Public MCP (v2.2.0, 12 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
     '- 74-Route EN/JP GEO Hub & 17 Free Browser Tools: https://yibai2175-ai.github.io/',
     '- Japanese Hub & Free Tools: https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '',
-    '## 16 MIT Open-Source Repositories (github.com/yibai2175-ai)',
-    '- actionbridge-mcp (v2.1.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-server-benchmark (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), latex-si-units-auditor (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
+    '## 18 MIT Open-Source Repositories (github.com/yibai2175-ai)',
+    '- actionbridge-mcp (v2.2.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-server-benchmark (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), latex-si-units-auditor (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
     '',
     '## Storefront (yibai4.gumroad.com)',
     '- Pack 06 v5.0 (20 MCP OAuth 2.1 Templates / 60 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',

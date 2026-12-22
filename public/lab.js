@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v6.0 (22-Model Milestone 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v6.5 (24-Model Milestone 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -268,6 +268,20 @@ const MODEL_META = {
     desc: 'Periodic 48×48 square-lattice Ising model (J = 1) simulated via Metropolis single-spin-flip sweeps across the exact Onsager critical point T_c = 2/ln(1+√2) ≈ 2.269185. Explore critical slowing down, fractal domain walls, external field h biasing, live |M| vs Onsager exact spontaneous magnetization M_exact(T), and magnetic susceptibility χ.',
     actionLabel: 'Randomize Spins',
     offerKey: 'pack02'
+  },
+  foucault_pendulum_coriolis: {
+    title: 'Foucault Pendulum & Rotating-Frame Coriolis Precession',
+    tag: '23 · FOUCAULT PENDULUM & CORIOLIS',
+    desc: 'RK4 integration of a pendulum in Earth’s rotating frame (ẍ = −ω₀²x + 2ω_z ẏ, ÿ = −ω₀²y − 2ω_z ẋ). Drag latitude φ across −90° to +90° to observe hemisphere precession sign reversal, rosette trails, live Coriolis force vector F_c = −2m(Ω × v), angular velocity ω_z = Ω sin φ, and exact precession period T = 24h / |sin φ|.',
+    actionLabel: 'Cycle City Latitude',
+    offerKey: 'pack01'
+  },
+  navier_stokes_karman_vortex: {
+    title: '2D Kármán Vortex Street (D2Q9 Lattice-Boltzmann CFD)',
+    tag: '24 · D2Q9 KÁRMÁN VORTEX STREET',
+    desc: 'Real-time 2D D2Q9 BGK Lattice-Boltzmann fluid solver (128×56) around a cylindrical obstacle showing alternating vortex shedding above Re_c ≈ 47. Adjust Reynolds number Re to inspect the smooth cyan/amber diverging vorticity heatmap, wake transverse velocity probe u_y(t), live shedding frequency f, and Strouhal number St = fD/U₀ vs empirical Roshko relation.',
+    actionLabel: 'Cycle Re Regime',
+    offerKey: 'pack03'
   }
 };
 
@@ -543,6 +557,44 @@ const state = {
     mHistory: [],
     chiHistory: [],
     samplesT: [],
+    fieldCanvas: null,
+    fieldCtx: null,
+    fieldImg: null
+  },
+  foucault_pendulum_coriolis: {
+    latDeg: 48.86,
+    speedScale: 1.0,
+    trailLen: 1100,
+    x: 0.92,
+    y: 0.0,
+    vx: 0.0,
+    vy: 0.0,
+    simTime: 0.0,
+    trail: [],
+    trailAccum: 0.0,
+    presetIdx: 0
+  },
+  navier_stokes_karman_vortex: {
+    nx: 128,
+    ny: 56,
+    cx: 30,
+    cy: 28,
+    r: 6,
+    u0: 0.085,
+    reynolds: 140,
+    stepsPerFrame: 6,
+    stepCount: 0,
+    f: null,
+    fNew: null,
+    ux: null,
+    uy: null,
+    rho: null,
+    vort: null,
+    solid: null,
+    probeHistory: [],
+    lastCrossStep: -1,
+    measuredFreq: 0.0,
+    measuredSt: 0.0,
     fieldCanvas: null,
     fieldCtx: null,
     fieldImg: null
@@ -10976,6 +11028,962 @@ function renderIsing(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// MODEL 23: Foucault Pendulum & Rotating-Frame Coriolis Precession
+// ---------------------------------------------------------------------------
+const EARTH_OMEGA_RAD_S = 7.2921159e-5;
+const FOUCAULT_OMEGA_EFF = 0.095; // Scaled for clear live rosette precession while honoring exact sin(φ) law
+const FOUCAULT_PRESETS = [
+  { name: 'Paris Panthéon', lat: 48.86 },
+  { name: 'Equator (Quito)', lat: 0.0 },
+  { name: 'Sydney', lat: -33.87 },
+  { name: 'North Pole', lat: 90.0 },
+  { name: 'Tokyo', lat: 35.68 },
+  { name: 'South Pole', lat: -90.0 }
+];
+
+function computeFoucaultMetrics(fp = state.foucault_pendulum_coriolis) {
+  const phiRad = (fp.latDeg * Math.PI) / 180;
+  const sinPhi = Math.sin(phiRad);
+  const absSin = Math.abs(sinPhi);
+  const omegaZReal = EARTH_OMEGA_RAD_S * sinPhi;
+  const omegaZEff = FOUCAULT_OMEGA_EFF * sinPhi;
+  const periodHours = absSin < 0.008 ? Infinity : 24.0 / absSin;
+  const degPerHour = 15.0 * sinPhi;
+  const hemisphere = Math.abs(fp.latDeg) < 0.5
+    ? 'Equator (No Precession)'
+    : (fp.latDeg > 0 ? 'Northern · CW Precession' : 'Southern · CCW Precession');
+  // Coriolis acceleration vector a_c = (2 ω_z v_y, -2 ω_z v_x)
+  const acx = 2 * omegaZEff * fp.vy;
+  const acy = -2 * omegaZEff * fp.vx;
+  const coriolisMag = Math.hypot(acx, acy);
+  const swingAngle = Math.atan2(fp.y, fp.x);
+  return { phiRad, sinPhi, absSin, omegaZReal, omegaZEff, periodHours, degPerHour, hemisphere, acx, acy, coriolisMag, swingAngle };
+}
+
+function resetFoucault(preWarm = true) {
+  const fp = state.foucault_pendulum_coriolis;
+  fp.x = 0.92;
+  fp.y = 0.0;
+  fp.vx = 0.0;
+  fp.vy = 0.0;
+  fp.simTime = 0.0;
+  fp.trail = [[fp.x, fp.y]];
+  fp.trailAccum = 0.0;
+  if (preWarm) {
+    // Pre-warm enough swings so the initial frame immediately reveals the rosette petals
+    for (let s = 0; s < 560; s += 1) stepFoucault(0.05, true);
+  }
+}
+
+function stepFoucault(dtSec, ignoreScale = false) {
+  const fp = state.foucault_pendulum_coriolis;
+  const totalDt = Math.min(0.12, dtSec * (ignoreScale ? 1.0 : fp.speedScale * 2.4));
+  if (totalDt <= 0) return;
+
+  const wz = FOUCAULT_OMEGA_EFF * Math.sin((fp.latDeg * Math.PI) / 180);
+  const w0sq = 1.0;
+  const nSub = Math.max(1, Math.ceil(totalDt / 0.02));
+  const h = totalDt / nSub;
+
+  const deriv = (x, y, vx, vy) => [
+    vx,
+    vy,
+    -w0sq * x + 2 * wz * vy,
+    -w0sq * y - 2 * wz * vx
+  ];
+
+  for (let i = 0; i < nSub; i += 1) {
+    const k1 = deriv(fp.x, fp.y, fp.vx, fp.vy);
+    const k2 = deriv(fp.x + 0.5 * h * k1[0], fp.y + 0.5 * h * k1[1], fp.vx + 0.5 * h * k1[2], fp.vy + 0.5 * h * k1[3]);
+    const k3 = deriv(fp.x + 0.5 * h * k2[0], fp.y + 0.5 * h * k2[1], fp.vx + 0.5 * h * k2[2], fp.vy + 0.5 * h * k2[3]);
+    const k4 = deriv(fp.x + h * k3[0], fp.y + h * k3[1], fp.vx + h * k3[2], fp.vy + h * k3[3]);
+    fp.x += (h / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    fp.y += (h / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    fp.vx += (h / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+    fp.vy += (h / 6) * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
+  }
+  fp.simTime += totalDt;
+
+  fp.trailAccum += totalDt;
+  if (fp.trailAccum >= 0.045) {
+    fp.trailAccum = 0.0;
+    fp.trail.push([fp.x, fp.y]);
+    while (fp.trail.length > fp.trailLen) fp.trail.shift();
+  }
+}
+
+function renderFoucault(c, theme) {
+  const fp = state.foucault_pendulum_coriolis;
+  if (!fp.trail || fp.trail.length < 2) resetFoucault(true);
+  const m = computeFoucaultMetrics(fp);
+  const isDark = theme.isDark;
+  const tStr = Number.isFinite(m.periodHours) ? `${m.periodHours.toFixed(2)} h` : '∞ (no precession)';
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.foucault_pendulum_coriolis.tag,
+    `φ = ${fp.latDeg >= 0 ? '+' : ''}${fp.latDeg.toFixed(1)}°  ·  T = ${tStr}  ·  ${m.hemisphere}`,
+    `Rotating-Frame EOM: ẍ = −ω₀²x + 2ω_z ẏ,  ÿ = −ω₀²y − 2ω_z ẋ  ·  ω_z = Ω sin φ = ${(m.omegaZReal * 1e5).toFixed(3)}×10⁻⁵ rad/s  ·  F_c = −2m(Ω × v)`
+  );
+
+  // LEFT MAIN CARD: Rosette Precession Stage
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1040,
+    904,
+    'Rotating-Frame Precession Rosette & Coriolis Force',
+    `Drift = ${m.degPerHour >= 0 ? '+' : ''}${m.degPerHour.toFixed(2)}°/h`,
+    theme.cyan
+  );
+
+  const stage = { x: 84, y: 184, w: 968, h: 774 };
+  c.save();
+  drawRoundRectPath(c, stage.x, stage.y, stage.w, stage.h, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.clip();
+
+  const cx = stage.x + stage.w / 2;
+  const cy = stage.y + stage.h / 2;
+  const rad = Math.min(stage.w, stage.h) * 0.42;
+
+  // Concentric compass dial
+  for (let i = 1; i <= 4; i += 1) {
+    c.beginPath();
+    c.arc(cx, cy, rad * (i / 4), 0, Math.PI * 2);
+    c.strokeStyle = i === 4 ? theme.axis : theme.grid;
+    c.lineWidth = i === 4 ? 2 : 1.2;
+    c.stroke();
+  }
+  for (let deg = 0; deg < 360; deg += 15) {
+    const a = (deg * Math.PI) / 180;
+    const inner = deg % 90 === 0 ? rad * 0.89 : (deg % 45 === 0 ? rad * 0.93 : rad * 0.96);
+    c.beginPath();
+    c.moveTo(cx + inner * Math.cos(a), cy + inner * Math.sin(a));
+    c.lineTo(cx + rad * Math.cos(a), cy + rad * Math.sin(a));
+    c.strokeStyle = deg % 90 === 0 ? theme.muted : theme.axis;
+    c.lineWidth = deg % 90 === 0 ? 2 : 1;
+    c.stroke();
+  }
+  c.font = '700 18px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('N', cx, cy - rad - 24);
+  c.fillText('S', cx, cy + rad + 24);
+  c.fillText('E', cx + rad + 26, cy);
+  c.fillText('W', cx - rad - 26, cy);
+
+  // Instantaneous precession plane axis
+  const planeAng = -m.omegaZEff * fp.simTime;
+  c.save();
+  c.setLineDash([8, 8]);
+  c.strokeStyle = isDark ? 'rgba(125,211,252,0.35)' : 'rgba(15,76,129,0.35)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(cx - rad * 1.03 * Math.cos(planeAng), cy + rad * 1.03 * Math.sin(planeAng));
+  c.lineTo(cx + rad * 1.03 * Math.cos(planeAng), cy - rad * 1.03 * Math.sin(planeAng));
+  c.stroke();
+  c.restore();
+
+  // Precession direction arc arrow
+  if (Math.abs(m.sinPhi) > 0.02) {
+    const dirCW = m.sinPhi > 0; // Northern hemisphere precesses clockwise looking down
+    c.save();
+    c.strokeStyle = theme.amberSoft;
+    c.lineWidth = 2.6;
+    const startA = -Math.PI * 0.65;
+    const endA = dirCW ? -Math.PI * 0.35 : -Math.PI * 0.95;
+    c.beginPath();
+    c.arc(cx, cy, rad + 42, startA, endA, !dirCW);
+    c.stroke();
+    const tipX = cx + (rad + 42) * Math.cos(endA);
+    const tipY = cy + (rad + 42) * Math.sin(endA);
+    const tanA = endA + (dirCW ? Math.PI / 2 : -Math.PI / 2);
+    c.fillStyle = theme.amberSoft;
+    c.beginPath();
+    c.moveTo(tipX, tipY);
+    c.lineTo(tipX - 11 * Math.cos(tanA - 0.5), tipY - 11 * Math.sin(tanA - 0.5));
+    c.lineTo(tipX - 11 * Math.cos(tanA + 0.5), tipY - 11 * Math.sin(tanA + 0.5));
+    c.closePath();
+    c.fill();
+    c.font = '600 13px Inter, sans-serif';
+    c.textAlign = 'center';
+    c.fillText(dirCW ? 'CW Precession' : 'CCW Precession', cx, cy - rad - 54);
+    c.restore();
+  }
+
+  // Glowing rosette trail with cyan -> amber age fade
+  const nTrail = fp.trail.length;
+  for (let i = 1; i < nTrail; i += 1) {
+    const t = i / nTrail;
+    const [x0, y0] = fp.trail[i - 1];
+    const [x1, y1] = fp.trail[i];
+    const sx0 = cx + x0 * rad * 0.96;
+    const sy0 = cy - y0 * rad * 0.96;
+    const sx1 = cx + x1 * rad * 0.96;
+    const sy1 = cy - y1 * rad * 0.96;
+    c.beginPath();
+    c.moveTo(sx0, sy0);
+    c.lineTo(sx1, sy1);
+    const alpha = 0.08 + 0.88 * Math.pow(t, 1.35);
+    if (isDark) {
+      const r = Math.round(56 + (245 - 56) * t * 0.65);
+      const g = Math.round(189 + (158 - 189) * t * 0.35);
+      const b = Math.round(248 + (11 - 248) * t * 0.65);
+      c.strokeStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+    } else {
+      const r = Math.round(15 + (180 - 15) * t * 0.65);
+      const g = Math.round(76 + (83 - 76) * t * 0.45);
+      const b = Math.round(129 + (9 - 129) * t * 0.65);
+      c.strokeStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+    }
+    c.lineWidth = 1.4 + t * 2.2;
+    c.stroke();
+  }
+
+  // Suspension cable + bob
+  const bobX = cx + fp.x * rad * 0.96;
+  const bobY = cy - fp.y * rad * 0.96;
+  c.beginPath();
+  c.moveTo(cx, cy);
+  c.lineTo(bobX, bobY);
+  c.strokeStyle = isDark ? 'rgba(248,250,252,0.4)' : 'rgba(15,23,42,0.35)';
+  c.lineWidth = 2;
+  c.stroke();
+
+  // Animated Velocity vector v (emerald) and Coriolis Force vector F_c (amber)
+  const vScale = 95;
+  const cScale = 820;
+  drawCanvasArrow(c, bobX, bobY, bobX + fp.vx * vScale, bobY - fp.vy * vScale, theme.emerald, 3, 11);
+  if (Math.hypot(m.acx, m.acy) > 0.002) {
+    const fcX = bobX + Math.max(-140, Math.min(140, m.acx * cScale));
+    const fcY = bobY - Math.max(-140, Math.min(140, m.acy * cScale));
+    drawCanvasArrow(c, bobX, bobY, fcX, fcY, theme.amber, 4, 14);
+    c.font = '700 14px "JetBrains Mono", monospace';
+    c.fillStyle = theme.amberSoft;
+    c.textAlign = 'left';
+    c.fillText('F_c', fcX + 8, fcY - 6);
+  }
+
+  // Bob glow & sphere
+  const bobGlow = c.createRadialGradient(bobX, bobY, 2, bobX, bobY, 34);
+  bobGlow.addColorStop(0, isDark ? 'rgba(56,189,248,0.8)' : 'rgba(15,76,129,0.55)');
+  bobGlow.addColorStop(1, 'rgba(56,189,248,0)');
+  c.fillStyle = bobGlow;
+  c.beginPath();
+  c.arc(bobX, bobY, 34, 0, Math.PI * 2);
+  c.fill();
+
+  c.beginPath();
+  c.arc(bobX, bobY, 12, 0, Math.PI * 2);
+  c.fillStyle = theme.cyanSoft;
+  c.fill();
+  c.lineWidth = 2.5;
+  c.strokeStyle = theme.text;
+  c.stroke();
+
+  // Pivot dot
+  c.beginPath();
+  c.arc(cx, cy, 5, 0, Math.PI * 2);
+  c.fillStyle = theme.muted;
+  c.fill();
+
+  // Legend pill in corner
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.textAlign = 'left';
+  c.fillStyle = theme.emerald;
+  c.fillText('● v (bob velocity)', stage.x + 22, stage.y + 28);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('● F_c = −2m(Ω × v) (Coriolis)', stage.x + 22, stage.y + 50);
+
+  c.restore();
+
+  // RIGHT TOP CARD: Earth Latitude Globe Schematic
+  drawCardPanel(
+    c,
+    theme,
+    1116,
+    102,
+    756,
+    438,
+    'Earth Latitude Geometry (ω_z = Ω sin φ)',
+    `sin φ = ${m.sinPhi >= 0 ? '+' : ''}${m.sinPhi.toFixed(3)}`,
+    theme.amber
+  );
+
+  const gcx = 1315;
+  const gcy = 335;
+  const gr = 148;
+  // Globe circle
+  const gGrad = c.createRadialGradient(gcx - 42, gcy - 42, 16, gcx, gcy, gr);
+  gGrad.addColorStop(0, isDark ? '#16305c' : '#e0edf8');
+  gGrad.addColorStop(1, isDark ? '#070f22' : '#c7d9ea');
+  c.beginPath();
+  c.arc(gcx, gcy, gr, 0, Math.PI * 2);
+  c.fillStyle = gGrad;
+  c.fill();
+  c.lineWidth = 2;
+  c.strokeStyle = theme.axis;
+  c.stroke();
+
+  // Equator ellipse
+  c.beginPath();
+  c.ellipse(gcx, gcy, gr, 28, 0, 0, Math.PI * 2);
+  c.strokeStyle = isDark ? 'rgba(148,163,184,0.45)' : 'rgba(71,85,105,0.45)';
+  c.lineWidth = 1.6;
+  c.setLineDash([5, 5]);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Latitude ring at φ
+  const latY = gcy - gr * Math.sin(m.phiRad);
+  const latRx = gr * Math.cos(m.phiRad);
+  c.beginPath();
+  c.ellipse(gcx, latY, Math.max(2, latRx), Math.max(1, 22 * Math.cos(m.phiRad)), 0, 0, Math.PI * 2);
+  c.strokeStyle = theme.cyan;
+  c.lineWidth = 2.2;
+  c.stroke();
+
+  // Spin axis Ω
+  drawCanvasArrow(c, gcx, gcy + gr + 22, gcx, gcy - gr - 38, theme.emerald, 3, 12);
+  c.font = '700 15px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.textAlign = 'left';
+  c.fillText('Ω', gcx + 12, gcy - gr - 30);
+
+  // Observer point on globe surface & local zenith ẑ
+  const px = gcx + latRx;
+  const py = latY;
+  c.beginPath();
+  c.moveTo(gcx, gcy);
+  c.lineTo(px, py);
+  c.strokeStyle = theme.amberSoft;
+  c.lineWidth = 2;
+  c.stroke();
+  const zx = px + 68 * Math.cos(m.phiRad);
+  const zy = py - 68 * Math.sin(m.phiRad);
+  drawCanvasArrow(c, px, py, zx, zy, theme.cyanSoft, 3, 11);
+  c.fillStyle = theme.cyanSoft;
+  c.fillText('ẑ', zx + 8, zy - 4);
+  c.beginPath();
+  c.arc(px, py, 7, 0, Math.PI * 2);
+  c.fillStyle = theme.amber;
+  c.fill();
+
+  // Right-side numeric callout boxes inside globe card
+  const fpStats = [
+    ['Latitude φ', `${fp.latDeg >= 0 ? '+' : ''}${fp.latDeg.toFixed(2)}°`, theme.cyanSoft],
+    ['Precession T', tStr, theme.amberSoft],
+    ['ω_z = Ω sin φ', `${(m.omegaZReal * 1e5).toFixed(3)}×10⁻⁵ s⁻¹`, theme.emerald],
+    ['|a_c| Live', `${m.coriolisMag.toFixed(4)} u/s²`, theme.rose]
+  ];
+  fpStats.forEach(([lbl, val, col], idx) => {
+    const bx = 1525;
+    const by = 186 + idx * 78;
+    drawRoundRectPath(c, bx, by, 315, 66, 9);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.fillText(lbl, bx + 14, by + 21);
+    c.font = '700 18px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 14, by + 46);
+  });
+
+  // RIGHT BOTTOM CARD: Analytic Precession Period T(φ) = 24h / |sin φ|
+  drawCardPanel(
+    c,
+    theme,
+    1116,
+    568,
+    756,
+    438,
+    'Exact Precession Period T(φ) = 24h / |sin φ|',
+    'Pole: 24.0h · Equator: ∞',
+    theme.emerald
+  );
+
+  const pRect = { x: 1184, y: 650, w: 650, h: 280 };
+  drawRoundRectPath(c, pRect.x, pRect.y, pRect.w, pRect.h, 8);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  const toPX = (lat) => pRect.x + ((lat + 90) / 180) * pRect.w;
+  const maxTHours = 120;
+  const toPY = (hrs) => pRect.y + pRect.h - (Math.min(maxTHours, hrs) / maxTHours) * (pRect.h - 20) - 10;
+
+  // Grid lines
+  c.font = '600 11px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  for (const hTick of [24, 48, 72, 96, 120]) {
+    const yy = toPY(hTick);
+    c.beginPath();
+    c.moveTo(pRect.x, yy);
+    c.lineTo(pRect.x + pRect.w, yy);
+    c.strokeStyle = theme.grid;
+    c.lineWidth = 1;
+    c.stroke();
+    c.fillText(`${hTick}h`, pRect.x - 10, yy + 4);
+  }
+  c.textAlign = 'center';
+  for (const lTick of [-90, -60, -30, 0, 30, 60, 90]) {
+    const xx = toPX(lTick);
+    c.beginPath();
+    c.moveTo(xx, pRect.y);
+    c.lineTo(xx, pRect.y + pRect.h);
+    c.strokeStyle = lTick === 0 ? theme.axis : theme.grid;
+    c.lineWidth = lTick === 0 ? 1.8 : 1;
+    c.stroke();
+    c.fillText(`${lTick}°`, xx, pRect.y + pRect.h + 20);
+  }
+
+  // Two branches of T(φ) = 24 / |sin φ|
+  for (const [lMin, lMax] of [[-90, -11], [11, 90]]) {
+    c.beginPath();
+    for (let k = 0; k <= 80; k += 1) {
+      const lat = lMin + ((lMax - lMin) * k) / 80;
+      const hrs = 24 / Math.abs(Math.sin((lat * Math.PI) / 180));
+      const xx = toPX(lat);
+      const yy = toPY(hrs);
+      if (k === 0) c.moveTo(xx, yy);
+      else c.lineTo(xx, yy);
+    }
+    c.strokeStyle = theme.cyan;
+    c.lineWidth = 3;
+    c.stroke();
+  }
+
+  // Live cursor marker
+  const curX = toPX(fp.latDeg);
+  const curY = Number.isFinite(m.periodHours) ? toPY(m.periodHours) : pRect.y + 12;
+  c.beginPath();
+  c.arc(curX, curY, 9, 0, Math.PI * 2);
+  c.fillStyle = theme.amber;
+  c.fill();
+  c.lineWidth = 2.5;
+  c.strokeStyle = theme.text;
+  c.stroke();
+
+  c.font = '600 12px Inter, sans-serif';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.fillText('Latitude φ (Southern ← Equator → Northern)', pRect.x + pRect.w / 2, pRect.y + pRect.h + 44);
+}
+
+// ---------------------------------------------------------------------------
+// MODEL 24: 2D Navier-Stokes Kármán Vortex Street (D2Q9 Lattice-Boltzmann)
+// ---------------------------------------------------------------------------
+const LBM_EX = [0, 1, 0, -1, 0, 1, -1, -1, 1];
+const LBM_EY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
+const LBM_W = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36];
+const LBM_OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+
+function lbmEq(w, rho, ux, uy, ex, ey, uSq) {
+  const eu = ex * ux + ey * uy;
+  return w * rho * (1 + 3 * eu + 4.5 * eu * eu - 1.5 * uSq);
+}
+
+function lbmStrouhalRoshko(re) {
+  if (re < 47) return 0.0;
+  return Math.max(0.0, 0.2731 - 1.1129 / Math.sqrt(re) + 0.4821 / re);
+}
+
+function resetKarmanVortex(preWarm = true) {
+  const kv = state.navier_stokes_karman_vortex;
+  const { nx, ny, cx, cy, r, u0 } = kv;
+  const n = nx * ny;
+  if (!kv.f || kv.f.length !== n * 9) {
+    kv.f = new Float32Array(n * 9);
+    kv.fNew = new Float32Array(n * 9);
+    kv.ux = new Float32Array(n);
+    kv.uy = new Float32Array(n);
+    kv.rho = new Float32Array(n);
+    kv.vort = new Float32Array(n);
+    kv.solid = new Uint8Array(n);
+  }
+  kv.stepCount = 0;
+  kv.probeHistory = [];
+  kv.lastCrossStep = -1;
+  kv.measuredFreq = 0.0;
+  kv.measuredSt = 0.0;
+
+  for (let y = 0; y < ny; y += 1) {
+    for (let x = 0; x < nx; x += 1) {
+      const idx = y * nx + x;
+      const dx = x - cx;
+      const dy = y - cy;
+      kv.solid[idx] = (dx * dx + dy * dy <= r * r) ? 1 : 0;
+      const pert = 0.008 * Math.sin((y / ny) * Math.PI * 2) * Math.exp(-Math.abs(x - cx - 10) / 14);
+      const ux = kv.solid[idx] ? 0 : u0;
+      const uy = kv.solid[idx] ? 0 : pert;
+      const rho = 1.0;
+      const uSq = ux * ux + uy * uy;
+      kv.ux[idx] = ux;
+      kv.uy[idx] = uy;
+      kv.rho[idx] = rho;
+      kv.vort[idx] = 0;
+      for (let q = 0; q < 9; q += 1) {
+        kv.f[idx * 9 + q] = lbmEq(LBM_W[q], rho, ux, uy, LBM_EX[q], LBM_EY[q], uSq);
+      }
+    }
+  }
+  if (preWarm) {
+    stepKarmanVortex(300);
+  }
+}
+
+function stepKarmanVortex(numSteps = 6) {
+  const kv = state.navier_stokes_karman_vortex;
+  if (!kv.f) resetKarmanVortex(false);
+  const { nx, ny, cx, cy, r, u0 } = kv;
+  const D = 2 * r;
+  const nu = (u0 * D) / Math.max(15, kv.reynolds);
+  const tau = Math.max(0.512, Math.min(2.0, 3 * nu + 0.5));
+  const invTau = 1.0 / tau;
+  const f = kv.f;
+  const fNew = kv.fNew;
+  const solid = kv.solid;
+  const uxArr = kv.ux;
+  const uyArr = kv.uy;
+  const rhoArr = kv.rho;
+  const probeIdx = cy * nx + Math.min(nx - 6, cx + 26);
+  let prevProbeUy = uyArr[probeIdx];
+
+  for (let s = 0; s < numSteps; s += 1) {
+    // 1. Macroscopic moments + BGK collision + streaming push
+    for (let y = 0; y < ny; y += 1) {
+      for (let x = 0; x < nx; x += 1) {
+        const idx = y * nx + x;
+        const base = idx * 9;
+        if (solid[idx]) {
+          // Bounce-back inside obstacle
+          for (let q = 0; q < 9; q += 1) {
+            const x2 = x + LBM_EX[q];
+            const y2 = y + LBM_EY[q];
+            if (x2 >= 0 && x2 < nx && y2 >= 0 && y2 < ny) {
+              fNew[(y2 * nx + x2) * 9 + q] = f[base + LBM_OPP[q]];
+            }
+          }
+          uxArr[idx] = 0;
+          uyArr[idx] = 0;
+          rhoArr[idx] = 1.0;
+          continue;
+        }
+        let rVal = 0;
+        let vx = 0;
+        let vy = 0;
+        for (let q = 0; q < 9; q += 1) {
+          const fq = f[base + q];
+          rVal += fq;
+          vx += fq * LBM_EX[q];
+          vy += fq * LBM_EY[q];
+        }
+        if (rVal > 1e-6) {
+          vx /= rVal;
+          vy /= rVal;
+        } else {
+          rVal = 1.0;
+          vx = 0;
+          vy = 0;
+        }
+        // Gentle velocity clamp for bulletproof slider stability
+        const spd = Math.hypot(vx, vy);
+        if (spd > 0.22) {
+          vx *= 0.22 / spd;
+          vy *= 0.22 / spd;
+        }
+        uxArr[idx] = vx;
+        uyArr[idx] = vy;
+        rhoArr[idx] = rVal;
+        const uSq = vx * vx + vy * vy;
+
+        for (let q = 0; q < 9; q += 1) {
+          const feq = lbmEq(LBM_W[q], rVal, vx, vy, LBM_EX[q], LBM_EY[q], uSq);
+          const fOut = f[base + q] + invTau * (feq - f[base + q]);
+          const x2 = x + LBM_EX[q];
+          const y2 = (y + LBM_EY[q] + ny) % ny; // Periodic top/bottom free channel
+          if (x2 >= 0 && x2 < nx) {
+            fNew[(y2 * nx + x2) * 9 + q] = fOut;
+          }
+        }
+      }
+    }
+
+    // 2. Left inflow (equilibrium at u0) & right zero-gradient outflow
+    const u0Sq = u0 * u0;
+    for (let y = 0; y < ny; y += 1) {
+      const inBase = (y * nx) * 9;
+      const outBase = (y * nx + (nx - 1)) * 9;
+      const outPrev = (y * nx + (nx - 2)) * 9;
+      for (let q = 0; q < 9; q += 1) {
+        fNew[inBase + q] = lbmEq(LBM_W[q], 1.0, u0, 0.0, LBM_EX[q], LBM_EY[q], u0Sq);
+        fNew[outBase + q] = fNew[outPrev + q];
+      }
+    }
+
+    // Swap buffers
+    kv.f = fNew;
+    kv.fNew = f;
+    kv.stepCount += 1;
+
+    // Sample probe transverse velocity for live Strouhal estimate
+    if (kv.stepCount % 2 === 0) {
+      const curUy = uyArr[probeIdx];
+      kv.probeHistory.push(curUy);
+      if (kv.probeHistory.length > 180) kv.probeHistory.shift();
+      if (prevProbeUy <= 0 && curUy > 0 && Math.abs(curUy - prevProbeUy) > 1e-4) {
+        if (kv.lastCrossStep > 0) {
+          const periodSteps = kv.stepCount - kv.lastCrossStep;
+          if (periodSteps > 30 && periodSteps < 900) {
+            const freq = 1.0 / periodSteps;
+            const st = (freq * D) / u0;
+            kv.measuredFreq = kv.measuredFreq === 0 ? freq : 0.72 * kv.measuredFreq + 0.28 * freq;
+            kv.measuredSt = kv.measuredSt === 0 ? st : 0.72 * kv.measuredSt + 0.28 * st;
+          }
+        }
+        kv.lastCrossStep = kv.stepCount;
+      }
+      prevProbeUy = curUy;
+    }
+  }
+
+  // Compute curl vorticity ω = ∂uy/∂x - ∂ux/∂y
+  const vort = kv.vort;
+  for (let y = 1; y < ny - 1; y += 1) {
+    for (let x = 1; x < nx - 1; x += 1) {
+      const idx = y * nx + x;
+      if (solid[idx]) {
+        vort[idx] = 0;
+        continue;
+      }
+      const dvdx = 0.5 * (uyArr[idx + 1] - uyArr[idx - 1]);
+      const dudy = 0.5 * (uxArr[idx + nx] - uxArr[idx - nx]);
+      vort[idx] = dvdx - dudy;
+    }
+  }
+}
+
+function renderKarmanVortex(c, theme) {
+  const kv = state.navier_stokes_karman_vortex;
+  if (!kv.f) resetKarmanVortex(true);
+  const { nx, ny, cx, cy, r, u0, reynolds } = kv;
+  const isDark = theme.isDark;
+  const D = 2 * r;
+  const stEmp = lbmStrouhalRoshko(reynolds);
+  const stDisplay = kv.measuredSt > 0.05 && reynolds >= 47 ? kv.measuredSt : stEmp;
+  const freqDisplay = (stDisplay * u0) / D;
+  const regime = reynolds < 47 ? 'Steady Laminar Wake' : (reynolds < 190 ? 'Kármán Vortex Street' : 'Transitional 3D Wake');
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.navier_stokes_karman_vortex.tag,
+    `Re = ${Math.round(reynolds)}  ·  St = ${stDisplay.toFixed(3)}  ·  f = ${(freqDisplay * 1000).toFixed(2)}×10⁻³  ·  ${regime}`,
+    `2D D2Q9 BGK LBM (128×56, D=${D}, U₀=${u0.toFixed(3)}) · ν = U₀D/Re = ${((u0 * D) / reynolds).toFixed(5)} · τ = ${Math.max(0.512, 3 * ((u0 * D) / reynolds) + 0.5).toFixed(3)} · St = fD/U₀`
+  );
+
+  // LEFT MAIN CARD: Vorticity Heatmap
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1180,
+    904,
+    '2D Vorticity Field ω = ∂u_y/∂x − ∂u_x/∂y (Cyan ↔ Amber)',
+    `Step ${kv.stepCount} · Re_c ≈ 47`,
+    theme.cyan
+  );
+
+  if (!kv.fieldCanvas) {
+    kv.fieldCanvas = document.createElement('canvas');
+    kv.fieldCanvas.width = nx;
+    kv.fieldCanvas.height = ny;
+    kv.fieldCtx = kv.fieldCanvas.getContext('2d');
+    kv.fieldImg = kv.fieldCtx.createImageData(nx, ny);
+  }
+  const img = kv.fieldImg.data;
+  const vortScale = 0.022;
+  for (let y = 0; y < ny; y += 1) {
+    for (let x = 0; x < nx; x += 1) {
+      const idx = y * nx + x;
+      const p = idx * 4;
+      if (kv.solid[idx]) {
+        img[p] = isDark ? 30 : 51;
+        img[p + 1] = isDark ? 41 : 65;
+        img[p + 2] = isDark ? 59 : 85;
+        img[p + 3] = 255;
+        continue;
+      }
+      const wNorm = Math.max(-1, Math.min(1, kv.vort[idx] / vortScale));
+      const mag = Math.pow(Math.abs(wNorm), 0.72);
+      if (isDark) {
+        if (wNorm >= 0) {
+          // Neutral deep slate (#070d1f) -> vivid amber (#f59e0b) -> hot gold (#fde68a)
+          img[p] = Math.round(7 + (245 - 7) * mag);
+          img[p + 1] = Math.round(13 + (158 - 13) * mag);
+          img[p + 2] = Math.round(31 + (11 - 31) * mag);
+        } else {
+          // Neutral deep slate -> vivid cyan (#38bdf8)
+          img[p] = Math.round(7 + (56 - 7) * mag);
+          img[p + 1] = Math.round(13 + (189 - 13) * mag);
+          img[p + 2] = Math.round(31 + (248 - 31) * mag);
+        }
+      } else {
+        if (wNorm >= 0) {
+          // Paper ivory (#f8f6ef) -> amber (#b45309)
+          img[p] = Math.round(248 + (180 - 248) * mag);
+          img[p + 1] = Math.round(246 + (83 - 246) * mag);
+          img[p + 2] = Math.round(239 + (9 - 239) * mag);
+        } else {
+          // Paper ivory -> deep cyan/navy (#0f4c81)
+          img[p] = Math.round(248 + (15 - 248) * mag);
+          img[p + 1] = Math.round(246 + (76 - 246) * mag);
+          img[p + 2] = Math.round(239 + (129 - 239) * mag);
+        }
+      }
+      img[p + 3] = 255;
+    }
+  }
+  kv.fieldCtx.putImageData(kv.fieldImg, 0, 0);
+
+  const stage = { x: 84, y: 186, w: 1108, h: 485 };
+  c.save();
+  drawRoundRectPath(c, stage.x, stage.y, stage.w, stage.h, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.clip();
+  c.imageSmoothingEnabled = true;
+  c.drawImage(kv.fieldCanvas, stage.x, stage.y, stage.w, stage.h);
+
+  // Cylinder vector overlay
+  const cylX = stage.x + (cx / nx) * stage.w;
+  const cylY = stage.y + (cy / ny) * stage.h;
+  const cylR = (r / nx) * stage.w;
+  c.beginPath();
+  c.arc(cylX, cylY, cylR, 0, Math.PI * 2);
+  c.fillStyle = isDark ? '#1e293b' : '#334155';
+  c.fill();
+  c.lineWidth = 2.6;
+  c.strokeStyle = isDark ? '#94a3b8' : '#0f172a';
+  c.stroke();
+
+  // Probe crosshair marker
+  const prX = stage.x + (Math.min(nx - 6, cx + 26) / nx) * stage.w;
+  const prY = stage.y + (cy / ny) * stage.h;
+  c.strokeStyle = theme.emerald;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(prX, prY, 9, 0, Math.PI * 2);
+  c.stroke();
+  c.font = '700 12px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.textAlign = 'center';
+  c.fillText('probe', prX, prY - 16);
+
+  // Inflow indicator arrows
+  for (let k = 1; k <= 3; k += 1) {
+    const yy = stage.y + (k / 4) * stage.h;
+    drawCanvasArrow(c, stage.x + 14, yy, stage.x + 56, yy, isDark ? 'rgba(248,250,252,0.55)' : 'rgba(15,23,42,0.45)', 2, 8);
+  }
+  c.restore();
+
+  // Diverging colorbar legend below heatmap
+  const cbX = 84;
+  const cbY = 702;
+  const cbW = 1108;
+  const cbH = 22;
+  const cbGrad = c.createLinearGradient(cbX, 0, cbX + cbW, 0);
+  cbGrad.addColorStop(0, isDark ? '#38bdf8' : '#0f4c81');
+  cbGrad.addColorStop(0.5, isDark ? '#070d1f' : '#f8f6ef');
+  cbGrad.addColorStop(1, isDark ? '#f59e0b' : '#b45309');
+  drawRoundRectPath(c, cbX, cbY, cbW, cbH, 6);
+  c.fillStyle = cbGrad;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.2;
+  c.stroke();
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.fillStyle = theme.cyanSoft;
+  c.textAlign = 'left';
+  c.fillText('ω < 0 (Clockwise vortex · cyan)', cbX, cbY + 42);
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.fillText('ω = 0 (Irrotational)', cbX + cbW / 2, cbY + 42);
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'right';
+  c.fillText('ω > 0 (CCW vortex · amber)', cbX + cbW, cbY + 42);
+
+  // Live telemetry strip inside left card bottom
+  const kvBoxes = [
+    ['Reynolds Re', `${Math.round(reynolds)}`, theme.cyanSoft],
+    ['Strouhal St', `${stDisplay.toFixed(3)} (emp ${stEmp.toFixed(3)})`, theme.amberSoft],
+    ['Shedding Freq f', `${(freqDisplay * 1000).toFixed(2)}×10⁻³ /step`, theme.emerald],
+    ['Regime', reynolds < 47 ? 'Laminar' : 'Vortex Street', theme.rose]
+  ];
+  kvBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 84 + idx * 282;
+    const by = 800;
+    drawRoundRectPath(c, bx, by, 266, 152, 10);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.font = '600 13px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.fillText(lbl, bx + 18, by + 44);
+    c.font = '700 22px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 18, by + 98);
+  });
+
+  // RIGHT TOP CARD: Wake Transverse Velocity Probe u_y(t)
+  drawCardPanel(
+    c,
+    theme,
+    1256,
+    102,
+    616,
+    438,
+    'Wake Probe u_y(t) Oscillation',
+    `x = cx + 26`,
+    theme.emerald
+  );
+  const wRect = { x: 1296, y: 186, w: 536, h: 298 };
+  drawRoundRectPath(c, wRect.x, wRect.y, wRect.w, wRect.h, 8);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  const wMidY = wRect.y + wRect.h / 2;
+  c.beginPath();
+  c.moveTo(wRect.x, wMidY);
+  c.lineTo(wRect.x + wRect.w, wMidY);
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.2;
+  c.setLineDash([5, 5]);
+  c.stroke();
+  c.setLineDash([]);
+
+  const hist = kv.probeHistory;
+  if (hist.length > 1) {
+    let maxAbs = 0.015;
+    for (let i = 0; i < hist.length; i += 1) maxAbs = Math.max(maxAbs, Math.abs(hist[i]));
+    c.beginPath();
+    for (let i = 0; i < hist.length; i += 1) {
+      const xx = wRect.x + (i / (hist.length - 1)) * wRect.w;
+      const yy = wMidY - (hist[i] / (maxAbs * 1.2)) * (wRect.h * 0.44);
+      if (i === 0) c.moveTo(xx, yy);
+      else c.lineTo(xx, yy);
+    }
+    c.strokeStyle = theme.emerald;
+    c.lineWidth = 2.8;
+    c.stroke();
+  }
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.fillText('Alternating vortex shedding signal u_y(t) in cylinder wake', wRect.x + wRect.w / 2, wRect.y + wRect.h + 26);
+
+  // RIGHT BOTTOM CARD: Empirical Strouhal-Reynolds Curve St(Re)
+  drawCardPanel(
+    c,
+    theme,
+    1256,
+    568,
+    616,
+    438,
+    'Strouhal–Reynolds Law St(Re)',
+    'Williamson (1988)',
+    theme.amber
+  );
+  const sRect = { x: 1316, y: 650, w: 516, h: 274 };
+  drawRoundRectPath(c, sRect.x, sRect.y, sRect.w, sRect.h, 8);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  const toRX = (reVal) => sRect.x + ((reVal - 20) / 280) * sRect.w;
+  const toSY = (stVal) => sRect.y + sRect.h - (stVal / 0.25) * (sRect.h - 20) - 10;
+
+  // Hopf bifurcation Re_c = 47 vertical line
+  const xCrit = toRX(47);
+  c.beginPath();
+  c.moveTo(xCrit, sRect.y);
+  c.lineTo(xCrit, sRect.y + sRect.h);
+  c.strokeStyle = theme.rose;
+  c.lineWidth = 1.8;
+  c.setLineDash([6, 4]);
+  c.stroke();
+  c.setLineDash([]);
+  c.font = '600 11px "JetBrains Mono", monospace';
+  c.fillStyle = theme.rose;
+  c.textAlign = 'left';
+  c.fillText('Re_c ≈ 47', xCrit + 6, sRect.y + 18);
+
+  // Curve
+  c.beginPath();
+  let started = false;
+  for (let rr = 47; rr <= 300; rr += 2) {
+    const xx = toRX(rr);
+    const yy = toSY(lbmStrouhalRoshko(rr));
+    if (!started) {
+      c.moveTo(xx, yy);
+      started = true;
+    } else {
+      c.lineTo(xx, yy);
+    }
+  }
+  c.strokeStyle = theme.cyan;
+  c.lineWidth = 3;
+  c.stroke();
+
+  // Live marker
+  const mx = toRX(reynolds);
+  const my = toSY(stDisplay);
+  c.beginPath();
+  c.arc(mx, my, 8.5, 0, Math.PI * 2);
+  c.fillStyle = theme.amber;
+  c.fill();
+  c.lineWidth = 2.4;
+  c.strokeStyle = theme.text;
+  c.stroke();
+
+  c.font = '600 11px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  for (const rTick of [50, 100, 150, 200, 250, 300]) {
+    c.fillText(`${rTick}`, toRX(rTick), sRect.y + sRect.h + 19);
+  }
+  c.textAlign = 'right';
+  for (const sTick of [0.05, 0.10, 0.15, 0.20]) {
+    c.fillText(sTick.toFixed(2), sRect.x - 8, toSY(sTick) + 4);
+  }
+  c.textAlign = 'center';
+  c.fillText('Reynolds Number Re', sRect.x + sRect.w / 2, sRect.y + sRect.h + 44);
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -11534,6 +12542,27 @@ function renderControlsAndTelemetry() {
     addRange('ctrl-is-speed', 'Sweep Speed', 1, 12, 1, state.ising_2d_phase_transition.sweepsPerFrame, (v) => `${Math.round(v)} sw/fr`, (v) => {
       state.ising_2d_phase_transition.sweepsPerFrame = Math.round(v);
     });
+  } else if (state.activeModel === 'foucault_pendulum_coriolis') {
+    addRange('ctrl-fp-lat', 'Latitude φ', -90, 90, 0.5, state.foucault_pendulum_coriolis.latDeg, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°`, (v) => {
+      state.foucault_pendulum_coriolis.latDeg = v;
+      resetFoucault(true);
+    });
+    addRange('ctrl-fp-speed', 'Speed Scale', 0.25, 3.0, 0.05, state.foucault_pendulum_coriolis.speedScale, (v) => `${v.toFixed(2)}×`, (v) => {
+      state.foucault_pendulum_coriolis.speedScale = v;
+    });
+    addRange('ctrl-fp-trail', 'Rosette Trail Length', 200, 1800, 50, state.foucault_pendulum_coriolis.trailLen, (v) => `${Math.round(v)} pts`, (v) => {
+      state.foucault_pendulum_coriolis.trailLen = Math.round(v);
+      while (state.foucault_pendulum_coriolis.trail.length > state.foucault_pendulum_coriolis.trailLen) {
+        state.foucault_pendulum_coriolis.trail.shift();
+      }
+    });
+  } else if (state.activeModel === 'navier_stokes_karman_vortex') {
+    addRange('ctrl-kv-re', 'Reynolds Number Re', 20, 300, 2, state.navier_stokes_karman_vortex.reynolds, (v) => `Re = ${Math.round(v)}`, (v) => {
+      state.navier_stokes_karman_vortex.reynolds = v;
+    });
+    addRange('ctrl-kv-steps', 'LBM Steps / Frame', 2, 14, 1, state.navier_stokes_karman_vortex.stepsPerFrame, (v) => `${Math.round(v)} steps`, (v) => {
+      state.navier_stokes_karman_vortex.stepsPerFrame = Math.round(v);
+    });
   }
 
   updateTelemetryOnly();
@@ -11733,6 +12762,28 @@ function updateTelemetryOnly() {
       ['Susceptibility χ', `${is.chiLive.toFixed(2)} (h=${is.extField >= 0 ? '+' : ''}${is.extField.toFixed(2)})`],
       ['Energy E/N & Sweeps', `${is.ePerSpin.toFixed(3)} · ${is.sweeps} sw`]
     ];
+  } else if (state.activeModel === 'foucault_pendulum_coriolis') {
+    const fp = state.foucault_pendulum_coriolis;
+    const m = computeFoucaultMetrics(fp);
+    const tStr = Number.isFinite(m.periodHours) ? `${m.periodHours.toFixed(2)} h` : '∞ (Equator)';
+    items = [
+      ['Precession Period T', tStr],
+      ['Latitude φ & Drift', `${fp.latDeg >= 0 ? '+' : ''}${fp.latDeg.toFixed(1)}° · ${m.degPerHour >= 0 ? '+' : ''}${m.degPerHour.toFixed(2)}°/h`],
+      ['ω_z = Ω sin φ', `${(m.omegaZReal * 1e5).toFixed(3)}×10⁻⁵ rad/s`],
+      ['Hemisphere / |a_c|', `${m.hemisphere.split(' · ')[0]} · ${m.coriolisMag.toFixed(4)}`]
+    ];
+  } else if (state.activeModel === 'navier_stokes_karman_vortex') {
+    const kv = state.navier_stokes_karman_vortex;
+    const D = 2 * kv.r;
+    const stEmp = lbmStrouhalRoshko(kv.reynolds);
+    const stShow = kv.measuredSt > 0.05 && kv.reynolds >= 47 ? kv.measuredSt : stEmp;
+    const freqShow = (stShow * kv.u0) / D;
+    items = [
+      ['Reynolds Number Re', `${Math.round(kv.reynolds)} (Re_c ≈ 47)`],
+      ['Strouhal Number St', `${stShow.toFixed(3)} (emp: ${stEmp.toFixed(3)})`],
+      ['Shedding Freq f', `${(freqShow * 1000).toFixed(2)}×10⁻³ /step`],
+      ['Wake Regime & Step', `${kv.reynolds < 47 ? 'Laminar' : 'Vortex Street'} · ${kv.stepCount}`]
+    ];
   }
 
   list.innerHTML = '';
@@ -11849,6 +12900,12 @@ function tick(ts) {
     } else if (state.activeModel === 'ising_2d_phase_transition') {
       isingSweep(state.ising_2d_phase_transition.sweepsPerFrame, true);
       updateTelemetryOnly();
+    } else if (state.activeModel === 'foucault_pendulum_coriolis') {
+      stepFoucault(dt);
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'navier_stokes_karman_vortex') {
+      stepKarmanVortex(state.navier_stokes_karman_vortex.stepsPerFrame);
+      updateTelemetryOnly();
     }
   }
 
@@ -11875,6 +12932,8 @@ function tick(ts) {
   else if (state.activeModel === 'schrodinger_tunneling') renderSchrodingerTunneling(ctx, theme);
   else if (state.activeModel === 'kepler_three_body') renderThreeBody(ctx, theme);
   else if (state.activeModel === 'ising_2d_phase_transition') renderIsing(ctx, theme);
+  else if (state.activeModel === 'foucault_pendulum_coriolis') renderFoucault(ctx, theme);
+  else if (state.activeModel === 'navier_stokes_karman_vortex') renderKarmanVortex(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -12691,6 +13750,23 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     updateTelemetryOnly();
+  } else if (state.activeModel === 'foucault_pendulum_coriolis') {
+    const fp = state.foucault_pendulum_coriolis;
+    fp.presetIdx = (fp.presetIdx + 1) % FOUCAULT_PRESETS.length;
+    fp.latDeg = FOUCAULT_PRESETS[fp.presetIdx].lat;
+    resetFoucault(true);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    renderControlsAndTelemetry();
+  } else if (state.activeModel === 'navier_stokes_karman_vortex') {
+    const kv = state.navier_stokes_karman_vortex;
+    const regimes = [30, 64, 140, 240];
+    const idx = regimes.findIndex((rVal) => Math.abs(rVal - kv.reynolds) < 10);
+    kv.reynolds = regimes[(idx + 1) % regimes.length];
+    resetKarmanVortex(true);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    renderControlsAndTelemetry();
   }
 }
 
@@ -12824,6 +13900,16 @@ function resetCurrentModel() {
     state.ising_2d_phase_transition.extField = 0.0;
     state.ising_2d_phase_transition.sweepsPerFrame = 4;
     resetIsing(true);
+  } else if (state.activeModel === 'foucault_pendulum_coriolis') {
+    state.foucault_pendulum_coriolis.latDeg = 48.86;
+    state.foucault_pendulum_coriolis.speedScale = 1.0;
+    state.foucault_pendulum_coriolis.trailLen = 1100;
+    state.foucault_pendulum_coriolis.presetIdx = 0;
+    resetFoucault(true);
+  } else if (state.activeModel === 'navier_stokes_karman_vortex') {
+    state.navier_stokes_karman_vortex.reynolds = 140;
+    state.navier_stokes_karman_vortex.stepsPerFrame = 6;
+    resetKarmanVortex(true);
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -12839,6 +13925,8 @@ function initLab() {
   resetSchrodinger(true);
   resetThreeBody(true);
   resetIsing(true);
+  resetFoucault(true);
+  resetKarmanVortex(true);
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -12901,7 +13989,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator|navier_stokes_vortex|schrodinger_tunneling|kepler_three_body|ising_2d_phase_transition, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator|navier_stokes_vortex|schrodinger_tunneling|kepler_three_body|ising_2d_phase_transition|foucault_pendulum_coriolis|navier_stokes_karman_vortex, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {
