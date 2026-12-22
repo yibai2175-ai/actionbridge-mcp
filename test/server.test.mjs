@@ -2,6 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -244,6 +245,7 @@ describe('Fulfillment manifest & regression guards', () => {
       'public/lab.html',
       'public/claim.html',
       'public/showcase.html',
+      'public/playground.html',
       'public/lab.js'
     ];
     const forbidden = [
@@ -519,6 +521,103 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(llms.includes('Mega-Bundle v5.0'), 'llms.txt missing Mega-Bundle v5.0');
     assert.ok(llms.includes('mcp-schema-diff'), 'llms.txt missing mcp-schema-diff');
     assert.ok(llms.includes('bibtex-citation-auditor'), 'llms.txt missing bibtex-citation-auditor');
+    assert.ok(llms.includes('/playground'), 'llms.txt missing /playground');
+
+    const sitemap = await (await fetch(`${BASE_URL}/sitemap.xml`)).text();
+    assert.ok(sitemap.includes('/playground'), 'sitemap.xml missing /playground');
+    const robots = await (await fetch(`${BASE_URL}/robots.txt`)).text();
+    assert.ok(robots.includes('Allow: /playground'), 'robots.txt missing Allow: /playground');
+  });
+
+  it('GET /playground serves HTTP 200 with all 12 tools, valid inline JS, zero raw CJK, mobile safety & conversion bar', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    for (const toolName of EXPECTED_TOOLS) {
+      assert.ok(html.includes(toolName), `/playground missing tool ${toolName}`);
+    }
+
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(html), false, '/playground contains raw CJK characters');
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch && scriptMatch[1].trim().length > 100, '/playground missing inline <script>');
+    assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: 'public/playground.html' }), '/playground inline JS has syntax error');
+
+    assert.ok(html.includes('position: static;'), '/playground missing non-sticky mobile header');
+    assert.ok(html.includes('flex-wrap: nowrap;'), '/playground missing horizontal tool-selector strip on mobile');
+    assert.ok(html.includes('overflow-x: auto;'), '/playground missing overflow-x: auto on tool-selector strip');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/wzhtph'), '/playground missing Pack 06 v6.0 CTA');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/tzjabr'), '/playground missing $149 48h Sprint CTA');
+    assert.ok(html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'), '/playground missing 18-Server Benchmark Report CTA');
+    assert.ok(html.includes('href="/lab"'), '/playground missing /lab CTA');
+
+    for (const page of ['/index.html', '/lab.html', '/showcase.html']) {
+      const pageHtml = fs.readFileSync(path.join(ROOT, 'public', page), 'utf8');
+      assert.ok(pageHtml.includes('href="/playground"'), `${page} missing Playground nav link`);
+    }
+  });
+
+  it('GET /playground/ trailing slash returns HTTP 200', async () => {
+    const res = await fetch(`${BASE_URL}/playground/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('Live 12-Tool'), '/playground/ missing expected heading');
+  });
+
+  it('playground.html defines exact 12 TOOLS with clean and broken presets matching EXPECTED_TOOLS', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array not found in public/playground.html');
+    const tools = vm.runInNewContext(match[1]);
+    assert.equal(tools.length, 12);
+    assert.deepEqual(Array.from(tools, (t) => t.name).sort(), [...EXPECTED_TOOLS].sort());
+    for (const t of tools) {
+      assert.ok(t.presets?.clean?.args && typeof t.presets.clean.args === 'object', `${t.name} missing clean preset`);
+      assert.ok(t.presets?.broken?.args && typeof t.presets.broken.args === 'object', `${t.name} missing broken preset`);
+    }
+  });
+
+  it('all 12 playground clean presets succeed live against POST /mcp', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    const tools = vm.runInNewContext(match[1]);
+    for (const t of tools) {
+      const out = await callTool(t.name, t.presets.clean.args, 100);
+      assert.equal(typeof out, 'object', `${t.name} clean preset did not return JSON object`);
+      if (typeof out.score === 'number') {
+        assert.ok(out.score >= 80, `${t.name} clean preset scored too low: ${out.score}`);
+      }
+    }
+  });
+
+  it('all 12 playground broken presets execute live against POST /mcp and surface issues', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    const tools = vm.runInNewContext(match[1]);
+    for (const t of tools) {
+      const out = await callTool(t.name, t.presets.broken.args, 200);
+      assert.equal(typeof out, 'object', `${t.name} broken preset did not return JSON object`);
+      const hasIssue =
+        (typeof out.score === 'number' && out.score < 100) ||
+        (typeof out.beforeScore === 'number' && out.beforeScore < 100) ||
+        (out.summary && typeof out.summary.totalFindings === 'number' && out.summary.totalFindings > 0) ||
+        (Array.isArray(out.findings) && out.findings.length > 0) ||
+        (typeof out.verdict === 'string' && out.verdict !== 'PASS' && out.verdict !== 'VERIFIED') ||
+        (typeof out.estimatedDiyHours === 'number' && out.estimatedDiyHours > 15);
+      assert.ok(hasIssue, `${t.name} broken preset did not surface any issue/contrast: ${JSON.stringify(out).slice(0, 260)}`);
+    }
+  });
+
+  it('playground.html exposes nav links, Copy curl, Copy .mcp.json, and zero dead # links', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('Copy curl'), 'missing Copy curl button');
+    assert.ok(html.includes('Copy .mcp.json'), 'missing Copy .mcp.json button');
+    assert.ok(html.includes('href="/"'), 'missing Workbench link');
+    assert.ok(html.includes('href="/showcase"'), 'missing Showcase link');
+    assert.ok(html.includes('href="/lab"'), 'missing Lab link');
+    assert.ok(html.includes('href="/claim"'), 'missing Claim link');
+    assert.equal(html.includes('href="#"'), false, 'playground.html should have zero dead href="#" links');
   });
 
   it('SECURITY: /private_vault/ and unknown /api/ paths return HTTP 404 JSON', async () => {

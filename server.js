@@ -3489,6 +3489,7 @@ app.get('/robots.txt', (_req, res) => {
     'Allow: /',
     'Allow: /showcase',
     'Allow: /lab',
+    'Allow: /playground',
     'Allow: /claim',
     'Disallow: /api/',
     'Disallow: /private_vault/',
@@ -3507,6 +3508,7 @@ app.get('/llms.txt', (_req, res) => {
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
+    '- Live 12-Tool /mcp Playground: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '- 1080p Showcase: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
     '- Streamable HTTP Public MCP (v2.2.0, 12 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
@@ -3536,25 +3538,31 @@ app.get('/sitemap.xml', (_req, res) => {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/</loc>
-    <lastmod>2026-12-18</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase</loc>
-    <lastmod>2026-12-18</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab</loc>
-    <lastmod>2026-12-18</lastmod>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground</loc>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim</loc>
-    <lastmod>2026-12-18</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
@@ -3562,13 +3570,17 @@ app.get('/sitemap.xml', (_req, res) => {
 `);
 });
 
-// Public Showcase, Interactive Lab & Self-Serve Claim routes
+// Public Showcase, Interactive Lab, Live /mcp Playground & Self-Serve Claim routes
 app.get(['/showcase', '/showcase/'], (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'showcase.html'));
 });
 
 app.get(['/lab', '/lab/'], (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'lab.html'));
+});
+
+app.get(['/playground', '/playground/'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'playground.html'));
 });
 
 app.get(['/claim', '/claim/'], (_req, res) => {
