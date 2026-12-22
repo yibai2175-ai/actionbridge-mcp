@@ -490,6 +490,33 @@
       gap: 10px;
       flex-wrap: wrap;
       margin-top: 14px;
+      min-width: 0;
+    }
+
+    .pg-export-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      min-width: 0;
+    }
+
+    .pg-export-bar .btn {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .pg-export-feedback {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: #86efac;
+      min-height: 16px;
+      overflow-wrap: anywhere;
+    }
+
+    .pg-export-feedback.warn {
+      color: #fde68a;
     }
 
     .btn-run {
@@ -895,7 +922,9 @@
         </div>
         <div class="pg-proof-bar" aria-label="Verified benchmark proof">
           <span class="pg-proof-badge">Verified Proof</span>
-          <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)</a>
+          <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">2026 40-Server Live Benchmark: 3/40 (7.5%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Middleware Generator</a>
           <span aria-hidden="true">&middot;</span>
           <a href="/showcase">Showcase</a>
           <span aria-hidden="true">&middot;</span>
@@ -982,18 +1011,25 @@
             </div>
 
             <pre id="response-output" class="pg-output">// Click "Run Live POST /mcp" to invoke this tool against the live server.</pre>
+
+            <div class="pg-export-bar" aria-label="Export and compliance utilities">
+              <button type="button" class="btn btn-dark-sec" id="btn-download-report">Download JSON Report</button>
+              <button type="button" class="btn btn-dark-sec" id="btn-copy-compliance-snippet">Copy 7/7 Compliance Snippet</button>
+              <span class="pg-export-feedback" id="export-feedback" aria-live="polite"></span>
+            </div>
           </div>
         </div>
 
         <section class="pg-conversion-bar" aria-label="Next steps and production kits">
           <div class="pg-conv-copy">
             <h2>Ready to ship a production OAuth 2.1 Remote MCP server?</h2>
-            <p>Grab 22 tested templates (66 tools), book a 48h migration sprint, read the 18-server compliance benchmark, or test the 24-model STEM Lab.</p>
+            <p>Grab 22 tested templates (66 tools), book a 48h migration sprint, read the 40-server compliance benchmark, generate CORS + 308 middleware, or test the 24-model STEM Lab.</p>
           </div>
           <div class="pg-conv-links">
             <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 v6.0 ($19 w/ MCP19)</a>
             <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
-            <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">18-Server Benchmark Report</a>
+            <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">40-Server Benchmark Report</a>
+            <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Generator</a>
             <a href="/showcase" class="btn btn-dark-sec">Showcase</a>
             <a href="/claim" class="btn btn-dark-sec">Claim Order</a>
             <a href="/lab" class="btn btn-dark-sec">24-Model /lab v6.5</a>
@@ -1030,7 +1066,8 @@
         <a href="/lab">24-Model Lab</a>
         <a href="/playground">Playground</a>
         <a href="/claim">Claim Order</a>
-        <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">18-Server Benchmark</a>
+        <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">40-Server Benchmark</a>
+        <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Tool</a>
         <a href="https://github.com/yibai2175-ai" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://yibai4.gumroad.com" target="_blank" rel="noopener noreferrer">Storefront</a>
       </div>
@@ -1568,7 +1605,12 @@
         activePreset: 'clean',
         viewMode: 'parsed',
         lastParsed: null,
-        lastRaw: null
+        lastRaw: null,
+        lastRequest: null,
+        lastStatus: null,
+        lastLatencyMs: null,
+        lastTimestamp: null,
+        lastEndpoint: null
       };
 
       var elSelector = document.getElementById('tool-selector');
@@ -1583,6 +1625,9 @@
       var elRun = document.getElementById('btn-run-mcp');
       var elCopyCurl = document.getElementById('btn-copy-curl');
       var elCopyMcp = document.getElementById('btn-copy-mcp-json');
+      var elDownloadReport = document.getElementById('btn-download-report');
+      var elCopyCompliance = document.getElementById('btn-copy-compliance-snippet');
+      var elExportFeedback = document.getElementById('export-feedback');
       var elFormat = document.getElementById('btn-format-json');
       var elPillStatus = document.getElementById('pill-status');
       var elPillLatency = document.getElementById('pill-latency');
@@ -1689,6 +1734,15 @@
         elSummaryLine.textContent = '';
         state.lastParsed = null;
         state.lastRaw = null;
+        state.lastRequest = null;
+        state.lastStatus = null;
+        state.lastLatencyMs = null;
+        state.lastTimestamp = null;
+        state.lastEndpoint = null;
+        if (elExportFeedback) {
+          elExportFeedback.textContent = '';
+          elExportFeedback.classList.remove('warn');
+        }
         elOutput.textContent = '// Click "Run Live POST /mcp" to invoke ' + TOOLS[state.activeIndex].name + '.';
       }
 
@@ -1823,6 +1877,13 @@
         elRun.textContent = 'Running...';
         var started = performance.now();
 
+        var endpointUrl = (window.location && /^https?:/.test(window.location.origin)
+          ? window.location.origin
+          : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app') + '/mcp';
+        state.lastRequest = rpcPayload;
+        state.lastEndpoint = endpointUrl;
+        state.lastTimestamp = new Date().toISOString();
+
         try {
           var resp = await fetch('/mcp', {
             method: 'POST',
@@ -1835,6 +1896,8 @@
           var elapsed = Math.round(performance.now() - started);
           var rawJson = await resp.json();
           state.lastRaw = rawJson;
+          state.lastStatus = resp.status;
+          state.lastLatencyMs = elapsed;
 
           elPillStatus.className = 'tele-pill ' + (resp.ok ? 'pass' : 'fail');
           elPillStatus.textContent = 'HTTP ' + resp.status;
@@ -1978,6 +2041,115 @@
         }, null, 2);
         copyText(snippet, elCopyMcp, 'Copied .mcp.json!');
       });
+
+      var exportFeedbackTimer = null;
+      function showExportFeedback(msg, isWarn) {
+        if (!elExportFeedback) return;
+        elExportFeedback.textContent = msg;
+        elExportFeedback.classList.toggle('warn', Boolean(isWarn));
+        if (exportFeedbackTimer) clearTimeout(exportFeedbackTimer);
+        exportFeedbackTimer = setTimeout(function () {
+          elExportFeedback.textContent = '';
+          elExportFeedback.classList.remove('warn');
+        }, 2800);
+      }
+
+      if (elDownloadReport) {
+        elDownloadReport.addEventListener('click', function () {
+          var tool = TOOLS[state.activeIndex];
+          var origin = (window.location && /^https?:/.test(window.location.origin))
+            ? window.location.origin
+            : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+          var endpoint = state.lastEndpoint || (origin + '/mcp');
+          var reqPayload = state.lastRequest;
+          var isDraft = false;
+          if (!reqPayload) {
+            isDraft = true;
+            var draftArgs = {};
+            try {
+              draftArgs = parseArgsTextarea();
+            } catch (_e) {
+              draftArgs = { _rawEditorText: elArgs.value };
+            }
+            reqPayload = {
+              jsonrpc: '2.0',
+              id: null,
+              method: 'tools/call',
+              params: { name: tool.name, arguments: draftArgs }
+            };
+          }
+          var report = {
+            schema: 'actionbridge-mcp-playground-report/v1',
+            exportedAt: new Date().toISOString(),
+            executedAt: state.lastTimestamp || null,
+            endpoint: endpoint,
+            playgroundUrl: origin + '/playground',
+            tool: {
+              name: tool.name,
+              category: tool.category,
+              preset: state.activePreset
+            },
+            benchmark: {
+              totalServers: 40,
+              oauthServers: 28,
+              publicServers: 12,
+              fullPassCount: 3,
+              fullPassPct: 7.5,
+              actionbridgeScore: '7/7',
+              reportUrl: 'https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/',
+              middlewareToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'
+            },
+            status: isDraft ? 'draft_not_yet_executed' : 'live_response',
+            request: reqPayload,
+            response: {
+              httpStatus: state.lastStatus,
+              latencyMs: state.lastLatencyMs,
+              parsed: state.lastParsed,
+              raw: state.lastRaw
+            }
+          };
+          var blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          var safeTool = tool.name.replace(/[^a-z0-9_-]/gi, '-');
+          a.href = url;
+          a.download = 'actionbridge-' + safeTool + '-report.json';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          flashButton(elDownloadReport, isDraft ? 'Saved draft JSON' : 'Downloaded JSON!');
+          showExportFeedback(
+            isDraft ? 'Saved draft JSON report (run tool first to include live response).' : 'Downloaded live JSON report for ' + tool.name + '.',
+            isDraft
+          );
+        });
+      }
+
+      if (elCopyCompliance) {
+        elCopyCompliance.addEventListener('click', function () {
+          var tool = TOOLS[state.activeIndex];
+          var origin = (window.location && /^https?:/.test(window.location.origin))
+            ? window.location.origin
+            : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+          var endpoint = state.lastEndpoint || (origin + '/mcp');
+          var lines = [
+            '### ActionBridge MCP — 7/7 RFC 9728 Compliance Verification',
+            '',
+            '- **Live Endpoint:** `' + endpoint + '`',
+            '- **Probe Score:** **7/7 PASS** (`mcp-rfc9728-probe --public-mcp ' + endpoint + '`)',
+            '- **2026 40-Server Benchmark:** **3/40 (7.5%)** full 7/7 pass — ActionBridge MCP, WorkOS, Firecrawl',
+            '- **Interactive Playground:** ' + origin + '/playground (tested tool: `' + tool.name + '`)',
+            '- **40-Server Benchmark Report:** https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/',
+            '- **CORS & 308 Middleware Generator:** https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'
+          ];
+          if (state.lastStatus !== null && state.lastLatencyMs !== null) {
+            lines.push('- **Last Live Call:** HTTP ' + state.lastStatus + ' · ' + state.lastLatencyMs + ' ms (`' + tool.name + '`)');
+          }
+          copyText(lines.join('\n'), elCopyCompliance, 'Copied snippet!');
+          showExportFeedback('Copied 7/7 compliance Markdown snippet to clipboard.', false);
+        });
+      }
 
       selectTool(0);
     })();

@@ -642,12 +642,16 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(presetCount, 24, 'Expected exactly 24 presets (12 clean + 12 broken)');
 
     assert.ok(
-      html.includes('2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)'),
-      '/playground missing benchmark proof bar text'
+      html.includes('2026 40-Server Live Benchmark: 3/40 (7.5%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7'),
+      '/playground missing 40-server benchmark proof bar text'
     );
     assert.ok(
       html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'),
       '/playground missing benchmark report URL'
+    );
+    assert.ok(
+      html.includes('https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'),
+      '/playground missing CORS & 308 middleware generator URL'
     );
     assert.ok(html.includes('href="/showcase"'), '/playground missing /showcase CTA');
     assert.ok(html.includes('href="/claim"'), '/playground missing /claim CTA');
@@ -752,18 +756,47 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     }
   });
 
-  it('index.html, playground.html, and README.md share verified benchmark proof bar and CTAs', () => {
-    const proofText = '2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)';
+  it('index.html, playground.html, and README.md share verified 40-server benchmark proof bar and CTAs', () => {
+    const proofText = '2026 40-Server Live Benchmark: 3/40 (7.5%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7';
     const benchUrl = 'https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/';
+    const middlewareUrl = 'https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/';
     const pack06Url = 'https://yibai4.gumroad.com/l/wzhtph';
     for (const rel of ['public/index.html', 'public/playground.html', 'README.md']) {
       const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      assert.ok(content.includes(proofText), `${rel} missing benchmark proof bar text`);
+      assert.ok(content.includes(proofText), `${rel} missing 40-server benchmark proof bar text`);
       assert.ok(content.includes(benchUrl), `${rel} missing benchmark report URL`);
+      assert.ok(content.includes(middlewareUrl), `${rel} missing CORS & 308 middleware generator URL`);
       assert.ok(content.includes('/showcase'), `${rel} missing /showcase CTA`);
       assert.ok(content.includes('/claim'), `${rel} missing /claim CTA`);
       assert.ok(content.includes(pack06Url), `${rel} missing Pack 06 live Gumroad URL`);
     }
+  });
+
+  it('public/index.css and all public/*.html contain zero Google Fonts external requests', () => {
+    const pubDir = path.join(ROOT, 'public');
+    const files = fs.readdirSync(pubDir)
+      .filter((name) => name.endsWith('.html') || name.endsWith('.css'))
+      .map((name) => path.join(pubDir, name));
+    assert.ok(files.some((f) => f.endsWith('index.css')), 'Expected public/index.css in scan');
+    const htmlFiles = files.filter((f) => f.endsWith('.html'));
+    assert.ok(htmlFiles.length >= 4, `Expected at least 4 HTML files in public/, got ${htmlFiles.length}`);
+    for (const filePath of files) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      assert.equal(/fonts\.googleapis\.com/i.test(content), false, `${path.basename(filePath)} contains fonts.googleapis.com`);
+      assert.equal(/fonts\.gstatic\.com/i.test(content), false, `${path.basename(filePath)} contains fonts.gstatic.com`);
+    }
+  });
+
+  it('public/playground.html exposes Download JSON Report and Copy 7/7 Compliance Snippet utilities', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('id="btn-download-report"'), 'Missing #btn-download-report button');
+    assert.ok(html.includes('Download JSON Report'), 'Missing Download JSON Report label');
+    assert.ok(html.includes('new Blob('), 'Missing client-side Blob download logic');
+    assert.ok(html.includes('id="btn-copy-compliance-snippet"'), 'Missing #btn-copy-compliance-snippet button');
+    assert.ok(html.includes('Copy 7/7 Compliance Snippet'), 'Missing Copy 7/7 Compliance Snippet label');
+    assert.ok(html.includes('id="export-feedback"'), 'Missing export feedback toast element');
+    assert.ok(html.includes('https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'), 'Missing CORS & 308 generator link');
+    assert.ok(html.includes('pg-export-bar'), 'Missing .pg-export-bar layout container');
   });
 
   it('public/playground.html CSS enforces mobile overflow-hardening rules', () => {
