@@ -11,13 +11,13 @@ Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-co
 - **Live 1080p Video Showcase (`/showcase`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
 - **Self-Serve Order Claim & License Vault (`/claim`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
 - **Buyer Case Studies:** [48h Stripe GPT → MCP Migration](https://yibai2175-ai.github.io/case-studies/stripe-gpt-to-mcp-48h/) · [STEM Physics Explainer Reel (SymPy-Verified)](https://yibai2175-ai.github.io/case-studies/stem-physics-explainer-reel/)
-- **SEO & GEO Hub (24 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [24 Free Browser Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
+- **SEO & GEO Hub (25 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [25 Free Browser Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
 - **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md) · **[Read on Dev.to](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)**
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
 
 ```text
 mcp-rfc9728-probe --public-mcp https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
-Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 15 read-only tools)
+Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 16 read-only tools)
 ```
 
 > **2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7** (228/379 applicable checks PASS; 44/52 missing `Mcp-Session-Id` expose, 30/52 failed trailing-slash safety, 28/52 failed CORS preflight) — [Read the Benchmark Report](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [CORS &amp; 308 Middleware Generator](https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/) · [Live `/mcp` Playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Showcase (`/showcase`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase) · [Claim Order (`/claim`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim) · [Pack 06 v6.0 ($19 w/ `MCP19`)](https://yibai4.gumroad.com/l/wzhtph)
@@ -122,11 +122,11 @@ Registered under **`io.github.yibai2175-ai/actionbridge-mcp`** (zero API key req
 claude mcp add --transport http actionbridge https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
 ```
 
-Exposes **12** deterministic read-only tools: `diagnose_openapi_mcp_migration`, `convert_gpt_prompt_to_skill_md`, `audit_rfc9728_config`, `audit_mcp_tool_security`, `audit_mcp_token_budget`, `diagnose_mcp_client_config`, **`diff_mcp_tool_schemas`**, `generate_mcp_migration_plan`, `audit_physics_latex`, `autofix_physics_latex`, `audit_si_units_latex`, and **`audit_bibtex_citations`**. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
+Exposes **16** deterministic read-only tools: `diagnose_openapi_mcp_migration`, `convert_gpt_prompt_to_skill_md`, `audit_rfc9728_config`, `generate_rfc9728_prm_bundle`, **`inspect_mcp_jwt_pkce`**, `audit_mcp_http_headers`, `audit_mcp_tool_security`, `scan_mcp_tool_poisoning`, `audit_mcp_token_budget`, `diagnose_mcp_client_config`, **`diff_mcp_tool_schemas`**, `generate_mcp_migration_plan`, `audit_physics_latex`, `autofix_physics_latex`, `audit_si_units_latex`, and **`audit_bibtex_citations`**. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
 
 ### Companion Open-Source Repositories (18 MIT Repos)
 
-- **ActionBridge MCP Workbench & 15-Tool Server (`v2.2.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
+- **ActionBridge MCP Workbench & 16-Tool Server (`v2.2.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
 - **MCP 10-Check Security & Tool-Poisoning Audit CLI (`v1.0.0`):** [`yibai2175-ai/mcp-security-audit`](https://github.com/yibai2175-ai/mcp-security-audit)
 - **OpenAPI 3.x → Zod/TypeScript MCP CLI & Action (`v1.0.0`):** [`yibai2175-ai/openapi-to-mcp-ts`](https://github.com/yibai2175-ai/openapi-to-mcp-ts)
 - **Custom GPT / Gemini Gem → `SKILL.md` Converter CLI (`v1.0.0`):** [`yibai2175-ai/custom-gpt-to-skill-md`](https://github.com/yibai2175-ai/custom-gpt-to-skill-md)

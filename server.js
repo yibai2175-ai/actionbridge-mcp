@@ -1458,6 +1458,30 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'inspect_mcp_jwt_pkce',
+    description: 'Offline Base64URL decode and 6-point RFC 8707 audit for MCP OAuth 2.1 JWTs (valid 3-segment & alg != none, exact aud vs canonical expected_resource incl. trailing-slash/token-passthrough detection, iss match, exp vs now_epoch, nbf, required_scope in scope/scp/permissions) plus Node 22 SHA-256 PKCE S256 derivation/verification. Explicitly sets signature_verified: false (zero network/JWKS calls). Accepts JWT-only, PKCE-only, or combined inputs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        token: { type: 'string', description: 'Optional JWT access token (with or without leading "Bearer " prefix, max 16000 chars).' },
+        expected_resource: { type: 'string', description: 'Optional canonical MCP resource URI expected in the aud claim (RFC 8707, e.g. https://mcp.example.com/mcp).' },
+        expected_issuer: { type: 'string', description: 'Optional expected OAuth 2.1 / OIDC issuer URI for the iss claim.' },
+        required_scope: { type: 'string', description: 'Optional required scope (or space/comma-separated scopes) checked against scope, scp, and permissions claims.' },
+        code_verifier: { type: 'string', description: 'Optional PKCE code_verifier string (RFC 7636: 43-128 unreserved ASCII chars).' },
+        expected_code_challenge: { type: 'string', description: 'Optional expected base64url SHA-256 PKCE S256 code_challenge to compare against derived_code_challenge.' },
+        now_epoch: { type: 'number', description: 'Optional Unix epoch seconds reference timestamp for deterministic exp/nbf checks (defaults to current time).' }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Inspect MCP JWT & PKCE S256',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -3404,6 +3428,452 @@ function generateRfc9728PrmBundle({ resource_url, issuer_url, idp_preset, scopes
   };
 }
 
+function decodeBase64UrlJson(segment, label) {
+  if (!segment || typeof segment !== 'string' || !/^[A-Za-z0-9_-]+={0,2}$/.test(segment)) {
+    throw new Error(`Malformed JWT ${label}: invalid Base64URL encoding.`);
+  }
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  let text;
+  try {
+    text = Buffer.from(padded, 'base64').toString('utf8');
+  } catch {
+    throw new Error(`Malformed JWT ${label}: Base64URL decode failed.`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`Malformed JWT ${label}: decoded content is not valid JSON (${err.message}).`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Malformed JWT ${label}: decoded JSON must be an object.`);
+  }
+  return parsed;
+}
+
+function canonicalizeResourceForCompare(uri) {
+  const trimmed = String(uri || '').trim();
+  if (!trimmed) return { canonical: '', hadTrailingSlash: false };
+  try {
+    const u = new URL(trimmed);
+    const hasPathSlash = u.pathname.length > 1 && u.pathname.endsWith('/');
+    const strippedPath = hasPathSlash ? u.pathname.replace(/\/+$/, '') : (u.pathname === '/' ? '' : u.pathname);
+    return {
+      canonical: `${u.origin}${strippedPath}${u.search}${u.hash}`,
+      hadTrailingSlash: hasPathSlash || (u.pathname === '/' && trimmed.endsWith('/'))
+    };
+  } catch {
+    const hasSlash = trimmed.length > 1 && trimmed.endsWith('/');
+    return {
+      canonical: hasSlash ? trimmed.replace(/\/+$/, '') : trimmed,
+      hadTrailingSlash: hasSlash
+    };
+  }
+}
+
+function inspectMcpJwtPkce({
+  token,
+  expected_resource,
+  expected_issuer,
+  required_scope,
+  code_verifier,
+  expected_code_challenge,
+  now_epoch
+} = {}) {
+  const assertOptionalString = (val, field, maxLen) => {
+    if (val === undefined || val === null) return '';
+    if (typeof val !== 'string') {
+      throw new Error(`${field} must be a string when provided.`);
+    }
+    const trimmed = val.trim();
+    if (trimmed.length > maxLen) {
+      throw new Error(`${field} exceeds maximum length of ${maxLen} characters.`);
+    }
+    return trimmed;
+  };
+
+  let rawToken = assertOptionalString(token, 'token', 16000);
+  if (/^bearer\s+/i.test(rawToken)) {
+    rawToken = rawToken.replace(/^bearer\s+/i, '').trim();
+  }
+  const expResourceInput = assertOptionalString(expected_resource, 'expected_resource', 2000);
+  const expIssuerInput = assertOptionalString(expected_issuer, 'expected_issuer', 2000);
+  const reqScopeInput = assertOptionalString(required_scope, 'required_scope', 1000);
+  const verifierInput = assertOptionalString(code_verifier, 'code_verifier', 1000);
+  const expChallengeInput = assertOptionalString(expected_code_challenge, 'expected_code_challenge', 1000);
+
+  let now = Math.floor(Date.now() / 1000);
+  let usedExplicitNow = false;
+  if (now_epoch !== undefined && now_epoch !== null) {
+    if (typeof now_epoch !== 'number' || !Number.isFinite(now_epoch) || now_epoch < 0) {
+      throw new Error('now_epoch must be a non-negative finite Unix timestamp (seconds) when provided.');
+    }
+    now = now_epoch;
+    usedExplicitNow = true;
+  }
+
+  if (!rawToken && !verifierInput) {
+    if (expChallengeInput) {
+      throw new Error('code_verifier is required when expected_code_challenge is provided.');
+    }
+    throw new Error('Provide at least one of token or code_verifier.');
+  }
+  if (expChallengeInput && !verifierInput) {
+    throw new Error('code_verifier is required when expected_code_challenge is provided.');
+  }
+
+  const checks = [];
+  const warnings = [];
+  let decoded_header = null;
+  let decoded_payload = null;
+  let rfc8707Score = 0;
+  let rfc8707Total = 0;
+
+  if (rawToken) {
+    if (/\s/.test(rawToken)) {
+      throw new Error('Malformed JWT: token must not contain whitespace.');
+    }
+    const parts = rawToken.split('.');
+    if (parts.length !== 3 || !parts[0] || !parts[1]) {
+      throw new Error('Malformed JWT: expected 3 dot-separated Base64URL segments (header.payload.signature).');
+    }
+    decoded_header = decodeBase64UrlJson(parts[0], 'header');
+    decoded_payload = decodeBase64UrlJson(parts[1], 'payload');
+    const sigPart = parts[2];
+
+    warnings.push('Offline Base64URL decode only: signature_verified is false. Verify the cryptographic signature against your authorization server JWKS before trusting claims in production.');
+
+    // Check 1: Valid 3-segment JWT & alg != none
+    const algRaw = typeof decoded_header.alg === 'string' ? decoded_header.alg.trim() : '';
+    const algLower = algRaw.toLowerCase();
+    const hasSig = sigPart.length > 0 && /^[A-Za-z0-9_-]+={0,2}$/.test(sigPart);
+    const c1Pass = Boolean(algRaw) && algLower !== 'none' && hasSig;
+    if (/^hs(256|384|512)$/i.test(algRaw)) {
+      warnings.push(`Symmetric algorithm "${algRaw}" detected; prefer asymmetric RS256/ES256/EdDSA with JWKS discovery for RFC 9728 remote MCP servers.`);
+    }
+    if (!hasSig) {
+      warnings.push('JWT signature segment is empty or contains invalid Base64URL characters.');
+    }
+    if (algLower === 'none') {
+      warnings.push('Unsigned JWT (alg: "none") must always be rejected.');
+    }
+    checks.push({
+      id: 'jwt_structure_and_alg',
+      title: 'Valid 3-segment JWT & alg != none',
+      passed: c1Pass,
+      status: c1Pass ? 'pass' : 'fail',
+      detail: c1Pass
+        ? `Decoded 3-segment JWT with header alg="${algRaw}" (signature segment present; signature_verified: false).`
+        : (!algRaw
+            ? 'JWT header is missing an "alg" claim.'
+            : (algLower === 'none'
+                ? 'Insecure unsigned JWT detected (alg="none").'
+                : 'JWT signature segment is missing or invalid Base64URL.')),
+      fixHint: 'Reject alg="none" and empty signatures; require RS256/ES256/EdDSA verified via JWKS.'
+    });
+
+    // Check 2: Exact aud match vs canonical expected_resource (RFC 8707)
+    const audRaw = decoded_payload.aud;
+    const audList = typeof audRaw === 'string'
+      ? (audRaw.trim() ? [audRaw.trim()] : [])
+      : (Array.isArray(audRaw) ? audRaw.filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim()) : []);
+    let c2Pass = false;
+    let c2Detail = '';
+    if (audList.length === 0) {
+      c2Pass = false;
+      c2Detail = 'Missing "aud" claim; RFC 8707 requires binding tokens to the canonical MCP resource URI.';
+      warnings.push('Token has no "aud" claim (vulnerable to cross-service token passthrough).');
+    } else if (expResourceInput) {
+      const { canonical: canonicalExpected, hadTrailingSlash: expectedHadSlash } = canonicalizeResourceForCompare(expResourceInput);
+      if (expectedHadSlash) {
+        warnings.push(`expected_resource "${expResourceInput}" ends with a trailing slash; RFC 9728 / RFC 8707 canonical resource IDs should omit trailing slashes on paths ("${canonicalExpected}").`);
+      }
+      const exactMatch = audList.some((a) => a === canonicalExpected);
+      const trailingSlashMismatch = !exactMatch && audList.some((a) => {
+        const norm = canonicalizeResourceForCompare(a);
+        return norm.canonical === canonicalExpected && a !== canonicalExpected;
+      });
+      if (exactMatch) {
+        c2Pass = true;
+        c2Detail = `Exact aud match for canonical expected_resource "${canonicalExpected}".`;
+        if (audList.length > 1) {
+          warnings.push(`Multi-audience token (${audList.length} values in aud); ensure downstream services reject token passthrough.`);
+        }
+      } else if (trailingSlashMismatch) {
+        c2Pass = false;
+        const offending = audList.find((a) => canonicalizeResourceForCompare(a).canonical === canonicalExpected);
+        c2Detail = `Trailing-slash aud mismatch: token aud "${offending}" does not exactly match canonical expected_resource "${canonicalExpected}".`;
+        warnings.push(`Trailing-slash mismatch between aud ("${offending}") and canonical expected_resource ("${canonicalExpected}").`);
+      } else {
+        c2Pass = false;
+        c2Detail = `Token passthrough / wrong audience detected: token aud ${JSON.stringify(audList)} does not match canonical expected_resource "${canonicalExpected}".`;
+        warnings.push(`Wrong audience (potential token passthrough): expected "${canonicalExpected}", got ${JSON.stringify(audList)}.`);
+      }
+    } else {
+      const slashAud = audList.find((a) => {
+        try {
+          const u = new URL(a);
+          return u.pathname.length > 1 && u.pathname.endsWith('/');
+        } catch {
+          return false;
+        }
+      });
+      if (slashAud) {
+        c2Pass = false;
+        c2Detail = `aud "${slashAud}" has a non-root trailing slash; canonical RFC 8707 resource URIs must match without trailing slash.`;
+        warnings.push(`aud "${slashAud}" ends with a trailing slash.`);
+      } else {
+        c2Pass = true;
+        c2Detail = `Present aud claim ${JSON.stringify(audList)} (pass expected_resource to enforce exact RFC 8707 binding).`;
+        warnings.push('expected_resource omitted; aud presence checked but exact RFC 8707 audience binding was not enforced.');
+      }
+    }
+    checks.push({
+      id: 'aud_matches_resource',
+      title: 'Exact aud match vs canonical expected_resource (RFC 8707)',
+      passed: c2Pass,
+      status: c2Pass ? 'pass' : 'fail',
+      detail: c2Detail,
+      fixHint: 'Bind access tokens to the exact canonical MCP resource URL (no trailing slash, no query/fragment) via RFC 8707 resource parameter.'
+    });
+
+    // Check 3: iss match vs expected_issuer
+    const iss = typeof decoded_payload.iss === 'string' ? decoded_payload.iss.trim() : '';
+    let c3Pass = false;
+    let c3Detail = '';
+    if (!iss) {
+      c3Pass = false;
+      c3Detail = 'Missing "iss" claim in JWT payload.';
+    } else if (expIssuerInput) {
+      if (iss === expIssuerInput) {
+        c3Pass = true;
+        c3Detail = `Issuer matches expected_issuer "${expIssuerInput}".`;
+      } else {
+        c3Pass = false;
+        const issNoSlash = iss.replace(/\/+$/, '');
+        const expNoSlash = expIssuerInput.replace(/\/+$/, '');
+        if (issNoSlash === expNoSlash) {
+          c3Detail = `Trailing-slash issuer mismatch: token iss "${iss}" vs expected_issuer "${expIssuerInput}".`;
+          warnings.push(`Trailing-slash mismatch in iss ("${iss}" vs "${expIssuerInput}"). Auth0 and several IdPs include a trailing slash in iss.`);
+        } else {
+          c3Detail = `Issuer mismatch: token iss "${iss}" does not match expected_issuer "${expIssuerInput}".`;
+        }
+      }
+    } else {
+      c3Pass = /^https:\/\//i.test(iss);
+      c3Detail = c3Pass
+        ? `Present HTTPS iss "${iss}" (pass expected_issuer for exact allowlist verification).`
+        : `Issuer "${iss}" is not an https:// URI.`;
+      if (c3Pass) {
+        warnings.push('expected_issuer omitted; verified HTTPS scheme only.');
+      }
+    }
+    checks.push({
+      id: 'iss_matches_expected',
+      title: 'Issuer (iss) matches expected_issuer',
+      passed: c3Pass,
+      status: c3Pass ? 'pass' : 'fail',
+      detail: c3Detail,
+      fixHint: 'Require exact string equality between token iss and authorization_servers[0] from RFC 9728 PRM metadata.'
+    });
+
+    // Check 4: exp not expired
+    const expVal = decoded_payload.exp;
+    let c4Pass = false;
+    let c4Detail = '';
+    const refLabel = usedExplicitNow ? `now_epoch ${now}` : `current time ${now}`;
+    if (typeof expVal !== 'number' || !Number.isFinite(expVal)) {
+      c4Pass = false;
+      c4Detail = 'Missing or non-numeric "exp" claim.';
+    } else if (expVal <= now) {
+      c4Pass = false;
+      const delta = Math.round(now - expVal);
+      c4Detail = `Token expired at ${new Date(expVal * 1000).toISOString()} (${delta}s before ${refLabel}).`;
+    } else {
+      c4Pass = true;
+      const delta = Math.round(expVal - now);
+      c4Detail = `Token valid for ${delta}s until ${new Date(expVal * 1000).toISOString()} (vs ${refLabel}).`;
+    }
+    checks.push({
+      id: 'exp_not_expired',
+      title: 'Expiration (exp) not expired',
+      passed: c4Pass,
+      status: c4Pass ? 'pass' : 'fail',
+      detail: c4Detail,
+      fixHint: 'Reject tokens without a numeric exp claim or with exp <= current Unix epoch seconds.'
+    });
+
+    // Check 5: nbf valid (if present)
+    const nbfVal = decoded_payload.nbf;
+    let c5Pass = false;
+    let c5Detail = '';
+    if (nbfVal === undefined) {
+      c5Pass = true;
+      c5Detail = 'No "nbf" claim present (optional under RFC 7519).';
+    } else if (typeof nbfVal !== 'number' || !Number.isFinite(nbfVal)) {
+      c5Pass = false;
+      c5Detail = 'Invalid non-numeric "nbf" claim.';
+    } else if (nbfVal > now) {
+      c5Pass = false;
+      const delta = Math.round(nbfVal - now);
+      c5Detail = `Token is not yet valid; "nbf" (${new Date(nbfVal * 1000).toISOString()}) is ${delta}s ahead of ${refLabel}.`;
+    } else {
+      c5Pass = true;
+      c5Detail = `"nbf" (${new Date(nbfVal * 1000).toISOString()}) is satisfied vs ${refLabel}.`;
+    }
+    checks.push({
+      id: 'nbf_valid',
+      title: 'Not-before (nbf) valid if present',
+      passed: c5Pass,
+      status: c5Pass ? 'pass' : 'fail',
+      detail: c5Detail,
+      fixHint: 'Ensure server clocks are NTP-synced and reject tokens whose nbf timestamp is in the future.'
+    });
+
+    // Check 6: required_scope present in scope / scp / permissions
+    const grantedSet = new Set();
+    const collectScopes = (claimVal) => {
+      if (typeof claimVal === 'string') {
+        claimVal.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean).forEach((s) => grantedSet.add(s));
+      } else if (Array.isArray(claimVal)) {
+        claimVal.forEach((s) => {
+          if (typeof s === 'string' && s.trim()) grantedSet.add(s.trim());
+        });
+      }
+    };
+    collectScopes(decoded_payload.scope);
+    collectScopes(decoded_payload.scp);
+    collectScopes(decoded_payload.permissions);
+
+    const grantedList = Array.from(grantedSet);
+    const reqScopes = reqScopeInput
+      ? reqScopeInput.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
+      : [];
+    let c6Pass = false;
+    let c6Detail = '';
+    if (reqScopes.length > 0) {
+      const missing = reqScopes.filter((s) => !grantedSet.has(s));
+      if (missing.length === 0) {
+        c6Pass = true;
+        c6Detail = `Required scope(s) satisfied: ${reqScopes.join(', ')} (granted: ${grantedList.join(', ')}).`;
+      } else {
+        c6Pass = false;
+        c6Detail = `Missing required scope(s): ${missing.join(', ')}. Granted: ${grantedList.length ? grantedList.join(', ') : '(none)'}.`;
+      }
+    } else if (grantedList.length > 0) {
+      c6Pass = true;
+      c6Detail = `No required_scope specified; found ${grantedList.length} granted scope(s): ${grantedList.join(', ')}.`;
+    } else {
+      c6Pass = false;
+      c6Detail = 'No scopes found in "scope", "scp", or "permissions" claims.';
+    }
+    checks.push({
+      id: 'required_scope_present',
+      title: 'Required scope present in scope / scp / permissions',
+      passed: c6Pass,
+      status: c6Pass ? 'pass' : 'fail',
+      detail: c6Detail,
+      fixHint: 'Include required MCP scopes (e.g. mcp:tools:read) in scope, scp, or permissions and enforce least privilege.'
+    });
+
+    rfc8707Score = checks.filter((c) => c.passed).length;
+    rfc8707Total = 6;
+  }
+
+  let pkce = null;
+  if (verifierInput) {
+    const rfc7636_length_ok = verifierInput.length >= 43 && verifierInput.length <= 128;
+    const rfc7636_charset_ok = /^[A-Za-z0-9\-._~]+$/.test(verifierInput);
+    const derived_code_challenge = crypto.createHash('sha256').update(verifierInput, 'utf8').digest('base64url');
+    let match = null;
+    if (expChallengeInput) {
+      const aBuf = Buffer.from(derived_code_challenge, 'utf8');
+      const bBuf = Buffer.from(expChallengeInput, 'utf8');
+      match = aBuf.length === bBuf.length && crypto.timingSafeEqual(aBuf, bBuf);
+    }
+    if (!rfc7636_length_ok) {
+      warnings.push(`PKCE code_verifier length ${verifierInput.length} is outside RFC 7636 bounds (43-128 characters).`);
+    }
+    if (!rfc7636_charset_ok) {
+      warnings.push('PKCE code_verifier contains characters outside the RFC 7636 unreserved set [A-Za-z0-9-._~].');
+    }
+    if (match === false) {
+      warnings.push(`PKCE S256 mismatch: derived "${derived_code_challenge}" does not equal expected "${expChallengeInput}".`);
+    }
+    pkce = {
+      method: 'S256',
+      code_verifier_length: verifierInput.length,
+      rfc7636_length_ok,
+      rfc7636_charset_ok,
+      derived_code_challenge,
+      expected_code_challenge: expChallengeInput || null,
+      match
+    };
+
+    const verifierOk = rfc7636_length_ok && rfc7636_charset_ok;
+    checks.push({
+      id: 'pkce_rfc7636_verifier',
+      title: 'PKCE code_verifier RFC 7636 length & charset',
+      passed: verifierOk,
+      status: verifierOk ? 'pass' : 'fail',
+      detail: verifierOk
+        ? `code_verifier length ${verifierInput.length} (43-128) uses valid RFC 7636 unreserved characters.`
+        : `code_verifier failed RFC 7636 check (length=${verifierInput.length}, length_ok=${rfc7636_length_ok}, charset_ok=${rfc7636_charset_ok}).`,
+      fixHint: 'Generate a 43-128 char cryptographically random verifier using only [A-Z][a-z][0-9]-._~.'
+    });
+
+    if (expChallengeInput) {
+      checks.push({
+        id: 'pkce_s256_match',
+        title: 'PKCE S256 challenge matches derived SHA-256',
+        passed: match === true,
+        status: match === true ? 'pass' : 'fail',
+        detail: match === true
+          ? `BASE64URL(SHA256(code_verifier)) matches expected_code_challenge (${derived_code_challenge}).`
+          : `Mismatch: derived "${derived_code_challenge}" vs expected "${expChallengeInput}".`,
+        fixHint: 'Compute code_challenge = BASE64URL(SHA256(ASCII(code_verifier))) with no "=" padding and reject plain PKCE.'
+      });
+    }
+  }
+
+  const score = checks.filter((c) => c.passed).length;
+  const total = checks.length;
+  const criticalFail = checks.some((c) => !c.passed && [
+    'jwt_structure_and_alg',
+    'aud_matches_resource',
+    'exp_not_expired',
+    'nbf_valid',
+    'pkce_s256_match'
+  ].includes(c.id));
+  const verdict = score === total ? 'PASS' : (criticalFail ? 'FAIL' : 'WARN');
+  const mode = rawToken && verifierInput ? 'combined' : (rawToken ? 'jwt_only' : 'pkce_only');
+
+  return {
+    score,
+    total,
+    verdict,
+    signature_verified: false,
+    decoded_header,
+    decoded_payload,
+    checks,
+    pkce,
+    warnings,
+    summary: {
+      message: mode === 'pkce_only'
+        ? `${score}/${total} PKCE S256 check(s) passed${pkce?.match === true ? ' (challenge MATCH)' : (pkce?.match === false ? ' (challenge MISMATCH)' : '')}.`
+        : `${score}/${total} JWT/PKCE checks passed (${verdict}; RFC 8707 ${rfc8707Score}/${rfc8707Total}; signature_verified: false).`,
+      mode,
+      rfc8707_score: rfc8707Score,
+      rfc8707_total: rfc8707Total,
+      pkce_match: pkce ? pkce.match : null,
+      signature_verified: false,
+      checked_at_epoch: now,
+      warningCount: warnings.length
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -3852,7 +4322,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -3987,6 +4457,17 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           idp_preset: args.idp_preset,
           scopes: args.scopes,
           stack: args.stack
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'inspect_mcp_jwt_pkce') {
+        const res = inspectMcpJwtPkce({
+          token: args.token,
+          expected_resource: args.expected_resource,
+          expected_issuer: args.expected_issuer,
+          required_scope: args.required_scope,
+          code_verifier: args.code_verifier,
+          expected_code_challenge: args.expected_code_challenge,
+          now_epoch: args.now_epoch
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
@@ -4649,31 +5130,33 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 15-tool public remote MCP server (RFC 9728, PRM bundle generator, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 123-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 16-tool public remote MCP server (RFC 9728, PRM bundle generator, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 125-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 15-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 16-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 15 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, generate_rfc9728_prm_bundle, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 123-Route EN/JP GEO Hub & 24/24 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (24 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator & MCP JWT aud/iss/scope & PKCE S256 Inspector): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 16 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 125-Route EN/JP GEO Hub & 25/25 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (25 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector & MCP stdio-to-Streamable-HTTP Migrator): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
     '  - Tool #24 (EN) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/',
-    '- Japanese Hub & Free Tools (24/24 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #25 (EN) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/',
+    '- Japanese Hub & Free Tools (25/25 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
     '  - Tool #24 (JP) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/jp/tools/mcp-jwt-aud-pkce-inspector/',
+    '  - Tool #25 (JP) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-stdio-to-streamable-http-migrator/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
