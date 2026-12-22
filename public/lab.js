@@ -13629,9 +13629,17 @@ function selectModel(modelKey) {
   document.querySelectorAll('.model-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.model === modelKey);
   });
+  document.querySelectorAll('#lab-featured-strip .featured-chip').forEach((chip) => {
+    const isActive = chip.dataset.model === modelKey;
+    chip.classList.toggle('active', isActive);
+    chip.setAttribute('aria-pressed', String(isActive));
+  });
   const eqBtn = document.getElementById('btn-copy-latex-eq');
   if (eqBtn && MODEL_EQUATIONS[modelKey]) {
     eqBtn.title = MODEL_EQUATIONS[modelKey].replace(/\s+/g, ' ').trim();
+  }
+  if (typeof window !== 'undefined' && window.history && typeof window.history.replaceState === 'function' && /^https?:/.test(window.location.protocol)) {
+    window.history.replaceState(null, '', '/lab?model=' + state.activeModel + '&theme=' + state.themeKey);
   }
   renderControlsAndTelemetry();
 }
@@ -13678,6 +13686,18 @@ async function shareCurrentModel() {
   if (btn) {
     btn.textContent = 'Copied Link ✓';
     setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1800);
+  }
+}
+
+async function copyModelLink() {
+  const modelUrl = `${window.location.origin}/lab?model=${state.activeModel}&theme=${state.themeKey}`;
+  const btn = document.getElementById('btn-copy-model-link');
+  await copyTextWithFallback(modelUrl);
+  if (btn) {
+    const orig = btn.dataset.origLabel || 'Copy Model Link';
+    btn.dataset.origLabel = orig;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = orig; }, 1800);
   }
 }
 
@@ -14052,12 +14072,18 @@ function initLab() {
     pill.addEventListener('click', () => selectModel(pill.dataset.model));
   });
 
+  document.querySelectorAll('#lab-featured-strip .featured-chip').forEach((chip) => {
+    chip.addEventListener('click', () => selectModel(chip.dataset.model));
+  });
+
   document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('btn-download-png').addEventListener('click', downloadCanvasPng);
   const recordBtn = document.getElementById('btn-record-webm');
   if (recordBtn) recordBtn.addEventListener('click', recordCanvasVideoClip);
   const shareBtn = document.getElementById('btn-share-model');
   if (shareBtn) shareBtn.addEventListener('click', shareCurrentModel);
+  const copyModelLinkBtn = document.getElementById('btn-copy-model-link');
+  if (copyModelLinkBtn) copyModelLinkBtn.addEventListener('click', copyModelLink);
   const copyEqBtn = document.getElementById('btn-copy-latex-eq');
   if (copyEqBtn) {
     copyEqBtn.addEventListener('click', copyGoverningEquation);

@@ -1222,14 +1222,14 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(labHtml.includes('.lab-promo-bar'), 'lab.html missing .lab-promo-bar');
   });
 
-  it('GET /llms.txt returns 200 with 115-route GEO Hub, 22/22 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
+  it('GET /llms.txt returns 200 with 119-route GEO Hub, 22/22 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
     const res = await fetch(`${BASE_URL}/llms.txt`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /text\/plain/i);
     const llms = await res.text();
 
     for (const needle of [
-      '115',
+      '119',
       '22/22',
       '52',
       '228/379',
@@ -1257,6 +1257,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
 
     assert.equal(llms.includes('82-Route'), false, '/llms.txt still contains stale 82-Route');
     assert.equal(llms.includes('109-route'), false, '/llms.txt still contains stale 109-route');
+    assert.equal(llms.includes('115-route'), false, '/llms.txt still contains stale 115-route');
     assert.equal(llms.includes('20/20'), false, '/llms.txt still contains stale 20/20');
     assert.equal(llms.includes('21/21'), false, '/llms.txt still contains stale 21/21');
     assert.equal(llms.includes('19 Free'), false, '/llms.txt still contains stale 19 Free');
@@ -2065,7 +2066,7 @@ describe('Wave 27 — /showcase Bundle Savings & Currency Estimator + /llms.txt 
   it('GET /llms.txt documents 22/22 EN/JP tools (incl. Token Cost ROI Calculator & Tool Poisoning Scanner), 4 new bilingual guides & /showcase estimator', async () => {
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '115-route',
+      '119-route',
       '22/22',
       'https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
       'https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
@@ -2337,4 +2338,159 @@ describe('Wave 28 — Tab 5 48h Migration Scope & Deliverables Builder (?tab=spr
     }
   });
 });
+
+describe('Wave 29 — /lab Featured Visual Demos, Permalink Sync, /claim Sprint Link & /llms.txt 119-route sync', () => {
+  const FEATURED_KEYS = [
+    'dct',
+    'fourier_epicycles',
+    'navier_stokes_karman_vortex',
+    'foucault_pendulum_coriolis',
+    'schrodinger_tunneling',
+    'kepler_three_body'
+  ];
+
+  it('GET /lab exposes #lab-featured-strip with all 6 featured model chips and #btn-copy-model-link beside #btn-copy-latex-eq', async () => {
+    const res = await fetch(`${BASE_URL}/lab`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    assert.ok(html.includes('id="lab-featured-strip"'), '/lab missing #lab-featured-strip');
+    assert.ok(html.includes('Featured Visual Demos'), '/lab missing Featured Visual Demos label');
+
+    const stripMatch = html.match(/<div id="lab-featured-strip"[\s\S]*?<div class="studio-toolbar">/);
+    assert.ok(stripMatch, 'Unable to isolate #lab-featured-strip markup');
+    for (const key of FEATURED_KEYS) {
+      assert.ok(stripMatch[0].includes(`data-model="${key}"`), `#lab-featured-strip missing featured model key "${key}"`);
+    }
+
+    const linkBtnIdx = html.indexOf('id="btn-copy-model-link"');
+    const eqBtnIdx = html.indexOf('id="btn-copy-latex-eq"');
+    assert.ok(linkBtnIdx > -1, '/lab missing #btn-copy-model-link');
+    assert.ok(eqBtnIdx > -1, '/lab missing #btn-copy-latex-eq');
+    assert.ok(Math.abs(eqBtnIdx - linkBtnIdx) < 260, '#btn-copy-model-link must sit right beside #btn-copy-latex-eq');
+    assert.ok(html.includes('Copy Model Link'), '/lab missing Copy Model Link label');
+  });
+
+  it('public/lab.js wires featured chips to selectModel, guards history.replaceState, and implements copyModelLink with Copied! feedback', () => {
+    const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
+    assert.ok(labJs.includes("document.querySelectorAll('#lab-featured-strip .featured-chip')"), 'lab.js missing featured chip selection/sync');
+    assert.ok(labJs.includes('selectModel(chip.dataset.model)'), 'lab.js missing featured chip click -> selectModel wiring');
+    assert.ok(labJs.includes("window.history.replaceState(null, '', '/lab?model=' + state.activeModel + '&theme=' + state.themeKey)"), 'lab.js missing history.replaceState permalink sync');
+    assert.ok(labJs.includes('/^https?:/.test(window.location.protocol)'), 'lab.js missing HTTP/HTTPS guard on history.replaceState');
+    assert.ok(labJs.includes('async function copyModelLink()'), 'lab.js missing copyModelLink helper');
+    assert.ok(labJs.includes("document.getElementById('btn-copy-model-link')"), 'lab.js missing #btn-copy-model-link handler');
+    assert.ok(labJs.includes("btn.textContent = 'Copied!';"), 'lab.js missing Copied! feedback on Copy Model Link');
+  });
+
+  it('selectModel updates featured chip active/aria-pressed state and calls history.replaceState only on http/https origins', () => {
+    const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
+    const fnMatch = labJs.match(/function selectModel\(modelKey\) \{[\s\S]*?\n\}/);
+    assert.ok(fnMatch, 'Could not extract selectModel function from public/lab.js');
+
+    const makeChip = (key) => {
+      const classes = new Set();
+      const attrs = {};
+      return {
+        dataset: { model: key },
+        classList: {
+          toggle: (cls, force) => { if (force) classes.add(cls); else classes.delete(cls); },
+          contains: (cls) => classes.has(cls)
+        },
+        setAttribute: (k, v) => { attrs[k] = v; },
+        getAttribute: (k) => attrs[k]
+      };
+    };
+
+    const runWithProtocol = (protocol) => {
+      const pills = [makeChip('photonic'), makeChip('fourier_epicycles')];
+      const chips = FEATURED_KEYS.map((k) => makeChip(k));
+      const replaceCalls = [];
+      const eqBtn = { title: '' };
+      const ctx = {
+        MODEL_META: { fourier_epicycles: {}, dct: {} },
+        MODEL_EQUATIONS: { fourier_epicycles: 'f(t) = \\sum c_k e^{i k t}' },
+        state: { activeModel: 'photonic', themeKey: 'paper' },
+        document: {
+          querySelectorAll: (sel) => (sel === '.model-pill' ? pills : chips),
+          getElementById: (id) => (id === 'btn-copy-latex-eq' ? eqBtn : null)
+        },
+        window: {
+          location: { protocol },
+          history: { replaceState: (...args) => replaceCalls.push(args) }
+        },
+        renderControlsAndTelemetry: () => {}
+      };
+      vm.runInNewContext(`${fnMatch[0]}\nselectModel('fourier_epicycles');`, ctx);
+      return { ctx, chips, replaceCalls, eqBtn };
+    };
+
+    const httpRun = runWithProtocol('https:');
+    assert.equal(httpRun.ctx.state.activeModel, 'fourier_epicycles');
+    assert.deepEqual(httpRun.replaceCalls, [[null, '', '/lab?model=fourier_epicycles&theme=paper']]);
+    const activeChips = httpRun.chips.filter((c) => c.classList.contains('active'));
+    assert.equal(activeChips.length, 1);
+    assert.equal(activeChips[0].dataset.model, 'fourier_epicycles');
+    assert.equal(activeChips[0].getAttribute('aria-pressed'), 'true');
+    assert.equal(httpRun.eqBtn.title.includes('\\sum c_k'), true);
+
+    const fileRun = runWithProtocol('file:');
+    assert.equal(fileRun.ctx.state.activeModel, 'fourier_epicycles');
+    assert.equal(fileRun.replaceCalls.length, 0, 'file: protocol must not invoke history.replaceState');
+  });
+
+  it('GET /claim exposes secondary /playground?tab=sprint link inside the 48h Migration Sprint card', async () => {
+    const res = await fetch(`${BASE_URL}/claim`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    const sprintCard = html.match(/48h Done-For-You MCP Migration Sprint[\s\S]*?<\/article>/);
+    assert.ok(sprintCard, '/claim missing 48h Done-For-You MCP Migration Sprint card');
+    assert.ok(sprintCard[0].includes('href="/playground?tab=sprint"'), '/claim Sprint card missing /playground?tab=sprint link');
+    assert.ok(sprintCard[0].includes('Build your 48h Migration Scope Brief first'), '/claim Sprint card missing expected CTA text');
+  });
+
+  it('GET /llms.txt syncs 119 Pages routes, EN/JP mcp-tool-poisoning-ssrf-defense guides & /lab permalink UX', async () => {
+    const res = await fetch(`${BASE_URL}/llms.txt`);
+    assert.equal(res.status, 200);
+    const llms = await res.text();
+    for (const needle of [
+      '119-route',
+      '119-Route',
+      '6 Bilingual EN/JP MCP Migration & Security Guides:',
+      'https://yibai2175-ai.github.io/guides/mcp-tool-poisoning-ssrf-defense/',
+      'https://yibai2175-ai.github.io/jp/guides/mcp-tool-poisoning-ssrf-defense/',
+      'featured visual jump bar',
+      'permalink sync',
+      'Copy Model Link'
+    ]) {
+      assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
+    }
+    assert.equal(llms.includes('115-route'), false, '/llms.txt still contains stale 115-route');
+    assert.equal(llms.includes('115-Route'), false, '/llms.txt still contains stale 115-Route');
+  });
+
+  it('OPSEC: /lab, lab.js, /claim, and /llms.txt contain zero Google Fonts, zero raw CJK & zero banned 404 slug', async () => {
+    const targets = [
+      ['public/lab.html', fs.readFileSync(path.join(ROOT, 'public/lab.html'), 'utf8')],
+      ['public/lab.js', fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8')],
+      ['public/claim.html', fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8')],
+      ['/llms.txt', await (await fetch(`${BASE_URL}/llms.txt`)).text()]
+    ];
+    for (const [name, content] of targets) {
+      assert.equal(/fonts\.googleapis\.com/i.test(content), false, `${name} contains fonts.googleapis.com`);
+      assert.equal(/fonts\.gstatic\.com/i.test(content), false, `${name} contains fonts.gstatic.com`);
+      assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(content), false, `${name} contains raw CJK characters`);
+      assert.equal(content.includes('pack06-production-mcp-oauth21-kit'), false, `${name} contains banned 404 slug`);
+    }
+  });
+
+  it('Mobile safety: public/lab.html #lab-featured-strip uses min-width: 0, overflow-x: auto & zero raw minmax(>=240px)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/lab.html'), 'utf8');
+    assert.ok(html.includes('#lab-featured-strip'), 'lab.html missing #lab-featured-strip styles');
+    assert.ok(html.includes('overflow-x: auto;'), 'lab.html missing overflow-x: auto for mobile chip bar');
+    assert.ok(html.includes('min-width: 0;'), 'lab.html missing min-width: 0 guard');
+    const rawMinmaxHazards = [...html.matchAll(/minmax\(\s*(\d+)px\s*,/gi)].filter((m) => Number(m[1]) >= 240);
+    assert.deepEqual(rawMinmaxHazards, [], 'lab.html contains raw minmax(>=240px) hazard');
+  });
+});
+
 

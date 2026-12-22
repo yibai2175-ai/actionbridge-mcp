@@ -106,7 +106,8 @@ const MODEL_META = evalExpression(
 const STATE_BLOCK = extractBlock(LAB_JS, /const state = (\{[\s\S]*?\n\});/, 'state');
 const MODEL_KEYS = Object.keys(MODEL_META);
 
-const HTML_PILL_SLUGS = [...LAB_HTML.matchAll(/data-model="([^"]+)"/g)].map((m) => m[1]);
+const MODEL_SWITCHER_HTML = (LAB_HTML.match(/<div class="model-switcher"[\s\S]*?<\/div>/) || [''])[0];
+const HTML_PILL_SLUGS = [...MODEL_SWITCHER_HTML.matchAll(/data-model="([^"]+)"/g)].map((m) => m[1]);
 
 const LIVE_SITE_DEEP_LINK_SLUGS = [
   'foucault_pendulum_coriolis',

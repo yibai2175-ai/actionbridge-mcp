@@ -767,6 +767,118 @@
         text-align: center;
       }
     }
+
+    /* Featured Visual Demos quick-jump chip bar */
+    #lab-featured-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(12, 20, 39, 0.9);
+      border: 1px solid #1e293b;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .studio-shell.paper-mode #lab-featured-strip {
+      background: #ebe4d5;
+      border-color: #d6cfc0;
+    }
+
+    .featured-strip-label {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #f59e0b;
+      flex-shrink: 0;
+    }
+
+    .studio-shell.paper-mode .featured-strip-label {
+      color: #92400e;
+    }
+
+    .featured-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
+      flex: 1 1 0;
+    }
+
+    .featured-chip {
+      background: #101b36;
+      color: #cbd5e1;
+      border: 1px solid #2b3c5c;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      cursor: pointer;
+      max-width: 100%;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .featured-chip:hover {
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
+
+    .featured-chip.active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: #f59e0b;
+      color: #fde68a;
+    }
+
+    .studio-shell.paper-mode .featured-chip {
+      background: #ffffff;
+      color: #334155;
+      border-color: #cbd5e1;
+    }
+
+    .studio-shell.paper-mode .featured-chip:hover {
+      border-color: #b45309;
+      color: #78350f;
+    }
+
+    .studio-shell.paper-mode .featured-chip.active {
+      background: #b45309;
+      border-color: #b45309;
+      color: #ffffff;
+    }
+
+    @media (max-width: 640px) {
+      #lab-featured-strip {
+        padding: 7px 8px;
+        gap: 6px;
+      }
+
+      .featured-chips {
+        flex: 1 1 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        padding-bottom: 4px;
+        scroll-snap-type: x proximity;
+      }
+
+      .featured-chip {
+        flex: 0 0 auto;
+        scroll-snap-align: start;
+        font-size: 11.5px;
+        padding: 5px 10px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -848,6 +960,17 @@
         <!-- PANEL 1: 60fps HTML5 Canvas Physics & Algorithm Sandbox -->
         <section id="panel-sandbox" role="tabpanel" aria-labelledby="tab-btn-sandbox">
           <div id="studio-shell" class="studio-shell">
+            <div id="lab-featured-strip" role="group" aria-label="Featured Visual Demos">
+              <span class="featured-strip-label">Featured Visual Demos</span>
+              <div class="featured-chips">
+                <button class="featured-chip" type="button" data-model="dct" aria-pressed="false">8×8 DCT Cosine Waves</button>
+                <button class="featured-chip" type="button" data-model="fourier_epicycles" aria-pressed="false">Fourier Epicycles</button>
+                <button class="featured-chip" type="button" data-model="navier_stokes_karman_vortex" aria-pressed="false">Kármán Vortex LBM</button>
+                <button class="featured-chip" type="button" data-model="foucault_pendulum_coriolis" aria-pressed="false">Foucault Pendulum</button>
+                <button class="featured-chip" type="button" data-model="schrodinger_tunneling" aria-pressed="false">Quantum Tunneling</button>
+                <button class="featured-chip" type="button" data-model="kepler_three_body" aria-pressed="false">Three-Body Choreography</button>
+              </div>
+            </div>
             <div class="studio-toolbar">
               <div class="model-switcher" role="group" aria-label="Simulation models">
                 <button class="model-pill active" type="button" data-model="photonic">1. Photonic Time-Reflection</button>
@@ -887,6 +1010,9 @@
                 </button>
                 <button id="btn-share-model" class="btn btn-secondary btn-sm" type="button">
                   Copy Share Link
+                </button>
+                <button id="btn-copy-model-link" class="btn btn-secondary btn-sm" type="button">
+                  Copy Model Link
                 </button>
                 <button id="btn-copy-latex-eq" class="btn btn-secondary btn-sm" type="button">
                   Copy Governing LaTeX Equation
