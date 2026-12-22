@@ -620,6 +620,169 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(html.includes('href="#"'), false, 'playground.html should have zero dead href="#" links');
   });
 
+  it('GET /playground returns HTTP 200 text/html with all 12 tool names, 24 presets, and benchmark proof bar', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/html/i);
+    const html = await res.text();
+
+    for (const toolName of EXPECTED_TOOLS) {
+      assert.ok(html.includes(toolName), `/playground missing tool ${toolName}`);
+    }
+
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array missing from /playground response');
+    const tools = vm.runInNewContext(match[1]);
+    let presetCount = 0;
+    for (const t of tools) {
+      if (t.presets?.clean?.args) presetCount += 1;
+      if (t.presets?.broken?.args) presetCount += 1;
+    }
+    assert.equal(tools.length, 12, 'Expected 12 tool definitions');
+    assert.equal(presetCount, 24, 'Expected exactly 24 presets (12 clean + 12 broken)');
+
+    assert.ok(
+      html.includes('2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)'),
+      '/playground missing benchmark proof bar text'
+    );
+    assert.ok(
+      html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'),
+      '/playground missing benchmark report URL'
+    );
+    assert.ok(html.includes('href="/showcase"'), '/playground missing /showcase CTA');
+    assert.ok(html.includes('href="/claim"'), '/playground missing /claim CTA');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/wzhtph'), '/playground missing Pack 06 CTA');
+  });
+
+  it('POST /mcp/ returns HTTP 308 with Location: /mcp and preserves query strings', async () => {
+    const r1 = await fetch(`${BASE_URL}/mcp/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 308, method: 'tools/list', params: {} }),
+      redirect: 'manual'
+    });
+    assert.equal(r1.status, 308);
+    assert.equal(r1.headers.get('location'), '/mcp');
+
+    const r2 = await fetch(`${BASE_URL}/mcp/?source=test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 309, method: 'ping', params: {} }),
+      redirect: 'manual'
+    });
+    assert.equal(r2.status, 308);
+    assert.equal(r2.headers.get('location'), '/mcp?source=test');
+  });
+
+  it('POST /mcp exposes Mcp-Session-Id via Access-Control-Expose-Headers', async () => {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.com' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'ping', params: {} })
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    const expose = (res.headers.get('access-control-expose-headers') || '').toLowerCase();
+    assert.ok(expose.includes('mcp-session-id'), `Expected Mcp-Session-Id in Access-Control-Expose-Headers, got "${expose}"`);
+    const body = await res.json();
+    assert.equal(body.jsonrpc, '2.0');
+    assert.equal(body.id, 42);
+    assert.ok(body.result && typeof body.result === 'object');
+  });
+
+  it('OPTIONS /mcp preflight returns 204 with CORS allow/expose headers', async () => {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://example.com',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'Content-Type, Mcp-Session-Id'
+      }
+    });
+    assert.equal(res.status, 204);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    const allowMethods = res.headers.get('access-control-allow-methods') || '';
+    const allowHeaders = (res.headers.get('access-control-allow-headers') || '').toLowerCase();
+    const exposeHeaders = (res.headers.get('access-control-expose-headers') || '').toLowerCase();
+    assert.ok(allowMethods.includes('POST'), `Missing POST in Allow-Methods: ${allowMethods}`);
+    assert.ok(allowMethods.includes('OPTIONS'), `Missing OPTIONS in Allow-Methods: ${allowMethods}`);
+    assert.ok(allowHeaders.includes('mcp-session-id'), `Missing Mcp-Session-Id in Allow-Headers: ${allowHeaders}`);
+    assert.ok(exposeHeaders.includes('mcp-session-id'), `Missing Mcp-Session-Id in Expose-Headers: ${exposeHeaders}`);
+  });
+
+  it('smoke-calls all 12 MCP tools via POST /mcp tools/call returning valid JSON-RPC 2.0 results', async () => {
+    const smokeArgs = {
+      diagnose_openapi_mcp_migration: { openapiSpec: JSON.stringify({ openapi: '3.0.3', info: { title: 'Smoke', version: '1.0.0' }, servers: [{ url: 'https://api.example.com' }], paths: { '/ok': { get: { operationId: 'ok', summary: 'OK' } } } }) },
+      convert_gpt_prompt_to_skill_md: { assistantName: 'Smoke', promptText: 'Answer clearly.' },
+      audit_rfc9728_config: { endpointUrl: 'https://api.example.com/mcp' },
+      audit_mcp_tool_security: { toolsJson: JSON.stringify([{ name: 'ping', description: 'Ping', inputSchema: { type: 'object', properties: {} } }]) },
+      audit_mcp_token_budget: { toolsJson: JSON.stringify([{ name: 'ping', description: 'Ping', inputSchema: { type: 'object', properties: {} } }]) },
+      diagnose_mcp_client_config: { mcpConfigJson: JSON.stringify({ mcpServers: { demo: { type: 'http', url: 'https://api.example.com/mcp' } } }) },
+      diff_mcp_tool_schemas: { before_tools: [{ name: 'ping', description: 'Ping', inputSchema: { type: 'object', properties: {} } }], after_tools: [{ name: 'ping', description: 'Ping', inputSchema: { type: 'object', properties: {} } }] },
+      generate_mcp_migration_plan: { assistantName: 'Smoke' },
+      audit_physics_latex: { latexText: String.raw`\begin{equation}\label{eq:s} E=mc^2 \end{equation}` },
+      autofix_physics_latex: { latexText: String.raw`\begin{equation} E=mc^2 \end{equation}` },
+      audit_si_units_latex: { latexSource: String.raw`\SI{1}{\meter}` },
+      audit_bibtex_citations: { bibtex: '@article{a2020, author={A}, title={T}, journal={J}, year={2020}}' }
+    };
+    assert.deepEqual(Object.keys(smokeArgs).sort(), [...EXPECTED_TOOLS].sort());
+    let reqId = 500;
+    for (const toolName of EXPECTED_TOOLS) {
+      reqId += 1;
+      const res = await fetch(`${BASE_URL}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: reqId,
+          method: 'tools/call',
+          params: { name: toolName, arguments: smokeArgs[toolName] }
+        })
+      });
+      assert.equal(res.status, 200, `${toolName} should return HTTP 200`);
+      const payload = await res.json();
+      assert.equal(payload.jsonrpc, '2.0', `${toolName} missing jsonrpc: "2.0"`);
+      assert.equal(payload.id, reqId, `${toolName} mismatched JSON-RPC id`);
+      assert.equal(payload.error, undefined, `${toolName} returned unexpected error: ${JSON.stringify(payload.error)}`);
+      assert.ok(payload.result && typeof payload.result === 'object', `${toolName} missing result object`);
+      assert.notEqual(payload.result.isError, true, `${toolName} returned isError: true`);
+      const text = payload.result.content?.[0]?.text || '';
+      assert.ok(text.length > 0, `${toolName} returned empty result text`);
+      assert.doesNotThrow(() => JSON.parse(text), `${toolName} result text is not valid JSON`);
+    }
+  });
+
+  it('index.html, playground.html, and README.md share verified benchmark proof bar and CTAs', () => {
+    const proofText = '2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)';
+    const benchUrl = 'https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/';
+    const pack06Url = 'https://yibai4.gumroad.com/l/wzhtph';
+    for (const rel of ['public/index.html', 'public/playground.html', 'README.md']) {
+      const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(content.includes(proofText), `${rel} missing benchmark proof bar text`);
+      assert.ok(content.includes(benchUrl), `${rel} missing benchmark report URL`);
+      assert.ok(content.includes('/showcase'), `${rel} missing /showcase CTA`);
+      assert.ok(content.includes('/claim'), `${rel} missing /claim CTA`);
+      assert.ok(content.includes(pack06Url), `${rel} missing Pack 06 live Gumroad URL`);
+    }
+  });
+
+  it('public/playground.html CSS enforces mobile overflow-hardening rules', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('minmax(min('), 'playground.html missing minmax(min(...)) responsive grid rule');
+    assert.ok(html.includes('overflow-x: auto;'), 'playground.html missing overflow-x: auto rule');
+    assert.ok(html.includes('min-width: 0;'), 'playground.html missing min-width: 0 rule');
+    assert.ok(html.includes('word-break: break-word;'), 'playground.html missing word-break: break-word rule');
+    assert.ok(html.includes('pre, .pg-output'), 'playground.html missing pre/.pg-output overflow rule');
+  });
+
+  it('OPSEC: public/index.html and public/playground.html contain zero raw CJK characters', () => {
+    const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+    for (const rel of ['public/index.html', 'public/playground.html']) {
+      const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.equal(cjk.test(content), false, `${rel} contains raw CJK characters`);
+    }
+  });
+
   it('SECURITY: /private_vault/ and unknown /api/ paths return HTTP 404 JSON', async () => {
     const vaultRes = await fetch(`${BASE_URL}/private_vault/Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip`);
     assert.equal(vaultRes.status, 404);

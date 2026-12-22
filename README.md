@@ -20,6 +20,8 @@ mcp-rfc9728-probe --public-mcp https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/
 Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 12 read-only tools)
 ```
 
+> **2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)** — [Read the Benchmark Report](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [Live `/mcp` Playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Showcase (`/showcase`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase) · [Claim Order (`/claim`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim) · [Pack 06 v6.0 ($19 w/ `MCP19`)](https://yibai4.gumroad.com/l/wzhtph)
+
 ![ActionBridge MCP RFC 9728 & OAuth 2.1 Architecture](https://yibai2175-ai.github.io/assets/devto/fig_5306139.png)
 
 ![ActionBridge MCP Demo](docs/actionbridge_demo.gif)

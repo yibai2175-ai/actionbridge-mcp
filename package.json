@@ -11,7 +11,8 @@
   "scripts": {
     "build": "bun build src/client.js --outfile public/client.bundle.js --bundle --format=esm",
     "start": "node server.js",
-    "lint": "node bin/actionbridge-lint.mjs --self-test"
+    "lint": "node bin/actionbridge-lint.mjs --self-test",
+    "test": "node --test test/server.test.mjs test/lab-physics.test.mjs"
   },
   "keywords": [
     "mcp",

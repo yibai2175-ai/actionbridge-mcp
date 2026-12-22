@@ -99,12 +99,19 @@
       max-width: 820px;
     }
 
+    .pg-hero .container,
+    .pg-workspace .container {
+      min-width: 0;
+    }
+
     .pg-hero .hero-lead code {
       background: rgba(56, 189, 248, 0.14);
       color: #7dd3fc;
       padding: 1px 6px;
       border-radius: 4px;
       font-size: 0.92em;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .pg-hero-badges {
@@ -112,6 +119,7 @@
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 16px;
+      min-width: 0;
     }
 
     .pg-meta-pill {
@@ -126,6 +134,9 @@
       background: rgba(15, 23, 42, 0.85);
       border: 1px solid #1e293b;
       color: #cbd5e1;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .pg-meta-pill.ok {
@@ -141,6 +152,58 @@
       background: #34d399;
       display: inline-block;
       flex-shrink: 0;
+    }
+
+    .pg-proof-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: rgba(6, 78, 59, 0.2);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      font-size: 12.5px;
+      color: #cbd5e1;
+      max-width: 100%;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .pg-proof-badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+      max-width: 100%;
+    }
+
+    .pg-proof-bar a {
+      color: #7dd3fc;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .pg-proof-bar a:hover {
+      color: #e0f2fe;
+    }
+
+    pre, .pg-output {
+      overflow-x: auto;
+    }
+
+    .pg-workspace code {
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .pg-workspace {
@@ -266,6 +329,10 @@
       }
     }
 
+    .pg-grid > * {
+      min-width: 0;
+    }
+
     .pg-panel {
       background: #0a1122;
       border: 1px solid #1e293b;
@@ -283,6 +350,11 @@
       gap: 12px;
       flex-wrap: wrap;
       margin-bottom: 12px;
+      min-width: 0;
+    }
+
+    .pg-panel-head > * {
+      min-width: 0;
     }
 
     .pg-tool-title {
@@ -292,6 +364,7 @@
       font-weight: 700;
       color: #f8fafc;
       overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .pg-tool-desc {
@@ -520,6 +593,8 @@
 
     .pg-view-tabs {
       display: inline-flex;
+      flex-wrap: wrap;
+      max-width: 100%;
       gap: 4px;
       padding: 3px;
       background: #060b18;
@@ -600,16 +675,22 @@
       min-width: 0;
     }
 
+    .pg-conv-copy {
+      min-width: 0;
+    }
+
     .pg-conv-copy h2 {
       margin: 0 0 4px;
       font-size: 17px;
       color: #f8fafc;
+      word-break: break-word;
     }
 
     .pg-conv-copy p {
       margin: 0;
       font-size: 13px;
       color: #94a3b8;
+      word-break: break-word;
     }
 
     .pg-conv-links {
@@ -617,6 +698,8 @@
       gap: 10px;
       flex-wrap: wrap;
       align-items: center;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .pg-conv-links .btn {
@@ -627,8 +710,13 @@
     .pg-endpoints-strip {
       margin-top: 18px;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
       gap: 12px;
+      min-width: 0;
+    }
+
+    .pg-endpoints-strip > * {
+      min-width: 0;
     }
 
     .pg-endpoint-card {
@@ -805,6 +893,16 @@
           <span class="pg-meta-pill">Protocol: 2026-06-18 / 2025-06-18</span>
           <span class="pg-meta-pill">7/7 RFC 9728 Probe PASS</span>
         </div>
+        <div class="pg-proof-bar" aria-label="Verified benchmark proof">
+          <span class="pg-proof-badge">Verified Proof</span>
+          <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">2026 18-Server Live Benchmark: 7/7 RFC 9728 PASS (Top 3 of 18)</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="/showcase">Showcase</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="/claim">Claim Order</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="https://yibai4.gumroad.com/l/wzhtph" target="_blank" rel="noopener noreferrer">Pack 06 v6.0 ($19 w/ MCP19)</a>
+        </div>
       </div>
     </section>
 
@@ -896,6 +994,8 @@
             <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 v6.0 ($19 w/ MCP19)</a>
             <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
             <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">18-Server Benchmark Report</a>
+            <a href="/showcase" class="btn btn-dark-sec">Showcase</a>
+            <a href="/claim" class="btn btn-dark-sec">Claim Order</a>
             <a href="/lab" class="btn btn-dark-sec">24-Model /lab v6.5</a>
           </div>
         </section>
