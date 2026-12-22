@@ -80,7 +80,9 @@ a:hover {
 .brand {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .brand-mark {
@@ -99,9 +101,10 @@ a:hover {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 10px 20px;
   font-size: 14px;
   font-weight: 500;
+  flex-wrap: wrap;
 }
 
 .nav-links a {
@@ -118,6 +121,7 @@ a:hover {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .tier-tag {
@@ -151,6 +155,8 @@ a:hover {
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
   text-decoration: none;
+  max-width: 100%;
+  text-align: center;
 }
 
 .btn:active {
@@ -241,19 +247,40 @@ a:hover {
   font-size: 16px;
 }
 
+.hero-cta-row {
+  margin-top: 20px;
+}
+
 .hero-metrics {
   display: flex;
-  gap: 28px;
+  gap: 18px 28px;
   flex-wrap: wrap;
   margin-top: 22px;
   padding-top: 18px;
   border-top: 1px solid var(--border-subtle);
 }
 
+.hero-proof-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-subtle);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hero-proof-bar a {
+  font-weight: 600;
+}
+
 .metric-item {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .metric-val {
@@ -313,6 +340,8 @@ a:hover {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
   padding: 22px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel-head {
@@ -351,6 +380,7 @@ a:hover {
 
 .field {
   margin-bottom: 14px;
+  min-width: 0;
 }
 
 .field label {
@@ -365,6 +395,7 @@ a:hover {
 .field select,
 .field textarea {
   width: 100%;
+  max-width: 100%;
   font-family: inherit;
   font-size: 13.5px;
   padding: 9px 11px;
@@ -400,7 +431,8 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
+  flex-wrap: wrap;
   padding: 14px 16px;
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
@@ -432,12 +464,14 @@ a:hover {
   border-radius: var(--radius-sm);
   padding: 11px 13px;
   background: #ffffff;
+  min-width: 0;
 }
 
 .check-top {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 4px;
 }
 
@@ -479,6 +513,7 @@ a:hover {
   font-size: 12.5px;
   color: var(--text-secondary);
   margin: 0 0 4px;
+  overflow-wrap: anywhere;
 }
 
 .check-fix {
@@ -486,6 +521,7 @@ a:hover {
   color: var(--accent-primary);
   margin: 0;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .code-box {
@@ -497,6 +533,7 @@ a:hover {
   font-size: 12px;
   line-height: 1.5;
   overflow-x: auto;
+  max-width: 100%;
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
@@ -530,6 +567,8 @@ a:hover {
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .toggle-group {
@@ -555,7 +594,7 @@ a:hover {
 /* My Bridges List */
 .bridges-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 
@@ -567,12 +606,15 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .bridge-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 12px;
   color: var(--text-muted);
   font-family: 'JetBrains Mono', monospace;
@@ -591,7 +633,7 @@ a:hover {
 /* Pricing */
 .pricing-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 20px;
 }
 
@@ -604,6 +646,7 @@ a:hover {
   flex-direction: column;
   justify-content: space-between;
   box-shadow: var(--shadow-card);
+  min-width: 0;
 }
 
 .price-card.featured {
@@ -632,6 +675,7 @@ a:hover {
 
 .feature-list li {
   margin-bottom: 7px;
+  overflow-wrap: anywhere;
 }
 
 /* License Activation Box */
@@ -652,11 +696,13 @@ a:hover {
   display: flex;
   gap: 10px;
   flex: 1;
-  min-width: 280px;
+  min-width: min(100%, 280px);
+  flex-wrap: wrap;
 }
 
 .license-form input {
-  flex: 1;
+  flex: 1 1 200px;
+  min-width: 0;
   padding: 9px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -791,7 +837,7 @@ a:hover {
 /* Showcase & Claim Pages */
 .demo-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 24px;
 }
 
@@ -804,6 +850,7 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .video-frame {
@@ -817,7 +864,7 @@ a:hover {
 
 .offers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 20px;
 }
 
@@ -831,6 +878,7 @@ a:hover {
   flex-direction: column;
   justify-content: space-between;
   gap: 16px;
+  min-width: 0;
 }
 
 .offer-card.featured {
@@ -870,6 +918,8 @@ a:hover {
 
 .claim-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: var(--bg-muted);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -902,5 +952,72 @@ a:hover {
   background: var(--bg-canvas);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
+}
+
+table {
+  max-width: 100%;
+}
+
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .topbar-inner {
+    gap: 10px;
+    padding: 10px 0;
+  }
+
+  .nav-links {
+    gap: 8px 14px;
+    font-size: 13.5px;
+  }
+
+  .hero {
+    padding: 28px 0 22px;
+  }
+
+  .hero-cta-row .btn,
+  .license-form .btn {
+    width: 100%;
+  }
+
+  .hero-metrics {
+    gap: 14px 18px;
+  }
+
+  .panel,
+  .offer-card,
+  .price-card,
+  .video-card,
+  .cta-banner {
+    padding: 16px;
+  }
+
+  .license-bar {
+    padding: 16px;
+  }
+
+  .section {
+    padding: 24px 0;
+  }
+
+  .claim-shell {
+    padding: 24px 16px 40px;
+  }
+
+  .footer-links {
+    gap: 10px 14px;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+  }
 }
 

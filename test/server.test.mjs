@@ -273,6 +273,36 @@ describe('Fulfillment manifest & regression guards', () => {
     assert.ok(labJs.includes('const tmp = f;'), 'stepKarmanVortex must swap local buffers');
     assert.ok(labJs.includes('periodSteps > 260'), 'Strouhal detector must reject startup transients');
   });
+
+  it('index.html, showcase.html, and README.md expose hero CTAs, case studies, Pack 01–06 sync, CI badge & preview', () => {
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const showcaseHtml = fs.readFileSync(path.join(ROOT, 'public/showcase.html'), 'utf8');
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+
+    const stripeCase = 'https://yibai2175-ai.github.io/case-studies/stripe-gpt-to-mcp-48h/';
+    const stemCase = 'https://yibai2175-ai.github.io/case-studies/stem-physics-explainer-reel/';
+    const toolsUrl = 'https://yibai2175-ai.github.io/tools/';
+
+    assert.ok(indexHtml.includes('hero-cta-row'), 'index.html missing hero CTA row');
+    assert.ok(indexHtml.includes('href="#workbench"'), 'index.html hero missing #workbench CTA');
+    assert.ok(indexHtml.includes('href="/lab"'), 'index.html hero missing /lab CTA');
+    assert.ok(indexHtml.includes('https://yibai4.gumroad.com/l/hrtmnw'), 'index.html hero missing Bundle v5.0 CTA');
+    assert.ok(indexHtml.includes(stripeCase), 'index.html missing stripe case study URL');
+    assert.ok(indexHtml.includes(stemCase), 'index.html missing stem reel case study URL');
+    assert.ok(indexHtml.includes('7/7 RFC 9728'), 'index.html missing 7/7 RFC 9728 highlight');
+    assert.ok(indexHtml.includes('18/18 Green-CI MIT Repos'), 'index.html missing 18/18 green-CI MIT repos highlight');
+
+    assert.ok(showcaseHtml.includes('Pack 01–06'), 'showcase.html missing Pack 01–06');
+    assert.ok(showcaseHtml.includes('Pack 06 v6.0'), 'showcase.html missing Pack 06 v6.0');
+    assert.equal(showcaseHtml.includes('Pack 01–05'), false, 'showcase.html still contains stale Pack 01–05');
+    assert.ok(showcaseHtml.includes(stripeCase), 'showcase.html missing stripe case study URL');
+    assert.ok(showcaseHtml.includes(stemCase), 'showcase.html missing stem reel case study URL');
+    assert.ok(showcaseHtml.includes(toolsUrl), 'showcase.html missing 19 free browser tools URL');
+
+    assert.ok(readme.includes('actions/workflows/ci.yml/badge.svg'), 'README.md missing GitHub Actions CI badge');
+    assert.ok(readme.includes('fig_5306139.png'), 'README.md missing fig_5306139.png visual preview');
+    assert.ok(readme.includes('7/7 RFC 9728'), 'README.md missing 7/7 RFC 9728 probe PASS');
+  });
 });
 
 describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {

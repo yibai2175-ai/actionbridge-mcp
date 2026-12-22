@@ -1,14 +1,26 @@
 # ActionBridge MCP
 
+[![CI](https://github.com/yibai2175-ai/actionbridge-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/yibai2175-ai/actionbridge-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
+[![RFC 9728 Probe](https://img.shields.io/badge/RFC%209728%20Probe-7%2F7%20PASS-0b6343.svg)](https://github.com/yibai2175-ai/mcp-rfc9728-probe)
+
 Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 24-Model 60fps Interactive STEM Lab v6.5**, **9-Check 3-State Physics LaTeX Linter**, and **1080p Broadcast Showcase**.
 
 - **Live Web Workbench (Cloud Run):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
 - **Interactive 60fps STEM Lab v6.5 & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
 - **Live 1080p Video Showcase (`/showcase`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
 - **Self-Serve Order Claim & License Vault (`/claim`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-- **SEO & GEO Hub (74 routes, 17 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [17 Free Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
+- **Buyer Case Studies:** [48h Stripe GPT → MCP Migration](https://yibai2175-ai.github.io/case-studies/stripe-gpt-to-mcp-48h/) · [STEM Physics Explainer Reel (SymPy-Verified)](https://yibai2175-ai.github.io/case-studies/stem-physics-explainer-reel/)
+- **SEO & GEO Hub (19 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [19 Free Browser Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
 - **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md) · **[Read on Dev.to](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)**
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
+
+```text
+mcp-rfc9728-probe --public-mcp https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
+Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 12 read-only tools)
+```
+
+![ActionBridge MCP RFC 9728 & OAuth 2.1 Architecture](https://yibai2175-ai.github.io/assets/devto/fig_5306139.png)
 
 ![ActionBridge MCP Demo](docs/actionbridge_demo.gif)
 

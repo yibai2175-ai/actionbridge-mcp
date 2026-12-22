@@ -532,6 +532,73 @@
       color: #cbd5e1;
       margin: 10px 0 4px;
     }
+
+    .studio-shell,
+    .dark-card,
+    .linter-panel,
+    .funnel-card {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .lab-tabs,
+    .model-switcher,
+    .studio-actions {
+      max-width: 100%;
+    }
+
+    .model-pill,
+    .theme-toggle-btn,
+    .lab-tab {
+      max-width: 100%;
+      white-space: normal;
+      text-align: left;
+    }
+
+    @media (max-width: 480px) {
+      .lab-tabs {
+        display: flex;
+        width: 100%;
+      }
+
+      .lab-tab {
+        flex: 1 1 100%;
+        font-size: 13px;
+        padding: 8px 12px;
+      }
+
+      .studio-shell,
+      .dark-card,
+      .linter-panel,
+      .funnel-card {
+        padding: 14px;
+      }
+
+      .studio-actions {
+        width: 100%;
+      }
+
+      .theme-toggle-btn,
+      .studio-actions .btn {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+      }
+
+      .slider-grid,
+      .funnel-grid {
+        grid-template-columns: 1fr !important;
+      }
+
+      .panel-head {
+        align-items: flex-start;
+      }
+
+      .linter-panel code,
+      .dark-card code {
+        overflow-wrap: anywhere;
+      }
+    }
   </style>
 </head>
 <body>
