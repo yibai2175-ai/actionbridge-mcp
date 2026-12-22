@@ -666,6 +666,103 @@
         overflow-wrap: anywhere;
       }
     }
+
+    /* Compact 1-Click STEM Promo Bar */
+    .lab-promo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      margin: 0 0 18px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #0b162e 0%, #10203f 100%);
+      border: 1px solid #1e3a5f;
+      color: #e2e8f0;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .lab-promo-copy {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .lab-promo-badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      color: #7dd3fc;
+      flex-shrink: 0;
+    }
+
+    .lab-promo-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .lab-promo-actions .btn {
+      font-size: 12px;
+      padding: 6px 10px;
+      max-width: 100%;
+    }
+
+    .btn-copy-code {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-copy-code:hover {
+      background: rgba(52, 211, 153, 0.25);
+      color: #ecfdf5;
+    }
+
+    @media (max-width: 480px) {
+      .lab-promo-bar {
+        padding: 10px 12px;
+      }
+
+      .lab-promo-actions {
+        width: 100%;
+      }
+
+      .lab-promo-actions .btn,
+      .lab-promo-actions .btn-copy-code {
+        flex: 1 1 auto;
+        justify-content: center;
+        text-align: center;
+      }
+    }
   </style>
 </head>
 <body>
@@ -730,6 +827,20 @@
           </div>
         </div>
 
+        <div class="lab-promo-bar" aria-label="Verified STEM kit promo codes">
+          <div class="lab-promo-copy">
+            <span class="lab-promo-badge">1-Click STEM Promo</span>
+            <span>All-Access Bundle v5.0 <strong>$45</strong> (reg. $59) &middot; Pack 04 LaTeX + Python Kit <strong>$14</strong> (reg. $19)</span>
+          </div>
+          <div class="lab-promo-actions">
+            <button type="button" class="btn-copy-code" data-copy-code="BUNDLE45" aria-label="Copy promo code BUNDLE45">Copy BUNDLE45</button>
+            <a href="https://yibai4.gumroad.com/l/hrtmnw" class="btn btn-accent btn-sm" target="_blank" rel="noopener noreferrer">Bundle ($45)</a>
+            <button type="button" class="btn-copy-code" data-copy-code="CALC14" aria-label="Copy promo code CALC14">Copy CALC14</button>
+            <a href="https://yibai4.gumroad.com/l/evgdqu" class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer">Pack 04 ($14)</a>
+            <a href="/showcase" class="btn btn-secondary btn-sm">Showcase &rarr;</a>
+          </div>
+        </div>
+
         <!-- PANEL 1: 60fps HTML5 Canvas Physics & Algorithm Sandbox -->
         <section id="panel-sandbox" role="tabpanel" aria-labelledby="tab-btn-sandbox">
           <div id="studio-shell" class="studio-shell">
@@ -772,6 +883,9 @@
                 </button>
                 <button id="btn-share-model" class="btn btn-secondary btn-sm" type="button">
                   Copy Share Link
+                </button>
+                <button id="btn-copy-latex-eq" class="btn btn-secondary btn-sm" type="button">
+                  Copy Governing LaTeX Equation
                 </button>
               </div>
             </div>

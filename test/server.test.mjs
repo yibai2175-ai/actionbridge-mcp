@@ -1075,6 +1075,151 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     }
   });
 
+  it('GET /playground proof bar includes 228/379 PASS (60.2%) and Tab 3 Quick MCP Client Config Builder', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('228/379 PASS (60.2%)'), '/playground proof bar missing 228/379 PASS (60.2%)');
+    assert.ok(html.includes('3/52 (5.8%) Full 7/7'), '/playground proof bar missing 3/52 (5.8%) Full 7/7');
+    assert.ok(html.includes('id="mode-tab-config"'), '/playground missing #mode-tab-config');
+    assert.ok(html.includes('id="panel-mode-config"'), '/playground missing #panel-mode-config');
+    assert.ok(html.includes('aria-controls="panel-mode-config"'), '/playground Tab 3 missing aria-controls');
+    assert.ok(html.includes('aria-labelledby="mode-tab-config"'), '/playground Tab 3 panel missing aria-labelledby');
+    assert.ok(html.includes('Quick MCP Client Config Builder'), '/playground missing Tab 3 label');
+    assert.ok(html.includes('data-cfg-client="mcp-json"'), '/playground missing .mcp.json client button');
+    assert.ok(html.includes('data-cfg-client="claude-code"'), '/playground missing Claude Code CLI button');
+    assert.ok(html.includes('data-cfg-client="cursor"'), '/playground missing Cursor client button');
+    assert.ok(html.includes('data-cfg-client="claude-desktop"'), '/playground missing Claude Desktop button');
+    assert.ok(html.includes('id="btn-cfg-copy"'), '/playground missing #btn-cfg-copy button');
+    assert.ok(html.includes('Copy Config'), '/playground missing Copy Config button text');
+    assert.ok(html.includes("params.get('tab') === 'config'"), '/playground missing ?tab=config deep link');
+
+    const cfgScriptStart = html.indexOf('/* ===== Quick MCP Client Config Builder');
+    assert.ok(cfgScriptStart > 0, 'Missing Tab 3 Config Builder script section');
+    const cfgScript = html.slice(cfgScriptStart);
+    assert.equal(/\bfetch\s*\(/.test(cfgScript), false, 'Tab 3 Config Builder must stay 100% client-side with zero fetch() calls');
+  });
+
+  it('Quick MCP Client Config Builder generates valid configs for all 4 clients and flags trailing-slash/http warnings', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const metaMatch = html.match(/var CLIENT_META = (\{[\s\S]*?\n      \});/);
+    const fnMatch = html.match(/(function sanitizeServerName[\s\S]*?return \{[\s\S]*?\n        \};\n      \})/);
+    assert.ok(metaMatch, 'Missing CLIENT_META in playground.html');
+    assert.ok(fnMatch, 'Missing buildMcpClientConfig in playground.html');
+    const ctx = vm.runInNewContext(`${metaMatch[0]}\n${fnMatch[1]}\n({ CLIENT_META, sanitizeServerName, buildMcpClientConfig });`);
+
+    assert.equal(ctx.sanitizeServerName('My API / v2!!'), 'My-API-v2');
+    assert.equal(ctx.sanitizeServerName('   '), 'actionbridge');
+
+    const liveUrl = 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp';
+    const std = ctx.buildMcpClientConfig('mcp-json', 'actionbridge', liveUrl, false);
+    assert.equal(std.warnings.length, 0);
+    assert.deepEqual(JSON.parse(std.output), {
+      mcpServers: { actionbridge: { type: 'http', url: liveUrl } }
+    });
+
+    const stdAuth = ctx.buildMcpClientConfig('mcp-json', 'prod', 'https://api.example.com/mcp', true);
+    assert.equal(JSON.parse(stdAuth.output).mcpServers.prod.headers.Authorization, 'Bearer YOUR_BEARER_TOKEN');
+
+    const cli = ctx.buildMcpClientConfig('claude-code', 'demo', liveUrl, true);
+    assert.ok(cli.output.startsWith('claude mcp add --transport http demo'));
+    assert.ok(cli.output.includes('--header "Authorization: Bearer YOUR_BEARER_TOKEN"'));
+
+    const cur = ctx.buildMcpClientConfig('cursor', 'demo', liveUrl, false);
+    assert.deepEqual(JSON.parse(cur.output), {
+      mcpServers: { demo: { url: liveUrl } }
+    });
+
+    const desk = ctx.buildMcpClientConfig('claude-desktop', 'demo', liveUrl, true);
+    const deskJson = JSON.parse(desk.output);
+    assert.equal(deskJson.mcpServers.demo.command, 'npx');
+    assert.deepEqual(deskJson.mcpServers.demo.args, ['-y', 'mcp-remote', liveUrl, '--header', 'Authorization:Bearer YOUR_BEARER_TOKEN']);
+
+    const slashWarn = ctx.buildMcpClientConfig('mcp-json', 'demo', 'https://api.example.com/mcp/', false);
+    assert.ok(slashWarn.warnings.some((w) => w.includes('308')), 'Expected trailing-slash 308 warning');
+
+    const httpWarn = ctx.buildMcpClientConfig('mcp-json', 'demo', 'http://api.example.com/mcp', false);
+    assert.ok(httpWarn.warnings.some((w) => w.includes('HTTPS')), 'Expected plain HTTP warning');
+
+    const localOk = ctx.buildMcpClientConfig('mcp-json', 'local', 'http://localhost:8080/mcp', false);
+    assert.equal(localOk.warnings.length, 0, 'localhost http:// should not emit non-localhost warning');
+  });
+
+  it('GET /lab includes Copy Governing LaTeX Equation button and 1-Click STEM Promo Bar (BUNDLE45/CALC14)', async () => {
+    const res = await fetch(`${BASE_URL}/lab`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('id="btn-copy-latex-eq"'), '/lab missing #btn-copy-latex-eq button');
+    assert.ok(html.includes('Copy Governing LaTeX Equation'), '/lab missing Copy Governing LaTeX Equation label');
+    assert.ok(html.includes('lab-promo-bar'), '/lab missing .lab-promo-bar');
+    assert.ok(html.includes('data-copy-code="BUNDLE45"'), '/lab missing BUNDLE45 copy control');
+    assert.ok(html.includes('data-copy-code="CALC14"'), '/lab missing CALC14 copy control');
+    assert.ok(html.includes('$45'), '/lab promo bar missing $45');
+    assert.ok(html.includes('$14'), '/lab promo bar missing $14');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/hrtmnw'), '/lab missing verified hrtmnw Bundle link');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/evgdqu'), '/lab missing verified evgdqu Pack 04 link');
+    assert.ok(html.includes('href="/showcase"'), '/lab missing /showcase link');
+
+    const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
+    assert.ok(labJs.includes('Copied LaTeX!'), 'lab.js missing "Copied LaTeX!" feedback');
+    assert.ok(labJs.includes('copyGoverningEquation'), 'lab.js missing copyGoverningEquation handler');
+  });
+
+  it('public/lab.js maps all 24 MODEL_META models cleanly to valid MODEL_EQUATIONS LaTeX blocks', () => {
+    const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
+    const metaMatch = labJs.match(/const MODEL_META = (\{[\s\S]*?\n\});/);
+    const eqMatch = labJs.match(/const MODEL_EQUATIONS = (\{[\s\S]*?\n\});/);
+    assert.ok(metaMatch, 'MODEL_META missing in public/lab.js');
+    assert.ok(eqMatch, 'MODEL_EQUATIONS missing in public/lab.js');
+
+    const ctx = vm.runInNewContext(`${metaMatch[0]}\n${eqMatch[0]}\n({ MODEL_META, MODEL_EQUATIONS });`);
+    const metaKeys = Object.keys(ctx.MODEL_META);
+    const eqKeys = Object.keys(ctx.MODEL_EQUATIONS);
+    assert.equal(metaKeys.length, 24, `Expected 24 MODEL_META keys, got ${metaKeys.length}`);
+    assert.deepEqual([...eqKeys].sort(), [...metaKeys].sort(), 'MODEL_EQUATIONS keys must match all 24 MODEL_META keys');
+
+    const labels = new Set();
+    const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+    for (const key of metaKeys) {
+      const eq = ctx.MODEL_EQUATIONS[key];
+      assert.equal(typeof eq, 'string', `${key} equation must be a string`);
+      assert.ok(eq.startsWith('\\begin{equation}'), `${key} equation must start with \\begin{equation}`);
+      assert.ok(eq.endsWith('\\end{equation}'), `${key} equation must end with \\end{equation}`);
+      assert.equal(cjk.test(eq), false, `${key} equation contains raw CJK`);
+      let depth = 0;
+      for (const ch of eq) {
+        if (ch === '{') depth += 1;
+        if (ch === '}') depth -= 1;
+        assert.ok(depth >= 0, `${key} equation has unmatched closing brace`);
+      }
+      assert.equal(depth, 0, `${key} equation has unbalanced braces`);
+      const lm = eq.match(/\\label\{(eq:[^}]+)\}/);
+      assert.ok(lm, `${key} equation missing \\label{eq:...}`);
+      assert.equal(labels.has(lm[1]), false, `Duplicate equation label ${lm[1]}`);
+      labels.add(lm[1]);
+    }
+  });
+
+  it('public/lab.js contains zero raw CJK characters and zero Google Fonts references', () => {
+    const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(labJs), false, 'public/lab.js contains raw CJK');
+    assert.equal(/fonts\.googleapis\.com/i.test(labJs), false, 'public/lab.js contains fonts.googleapis.com');
+    assert.equal(/fonts\.gstatic\.com/i.test(labJs), false, 'public/lab.js contains fonts.gstatic.com');
+  });
+
+  it('public/playground.html Tab 3 keeps mobile overflow-hardening rules and zero raw minmax(>=240px)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const labHtml = fs.readFileSync(path.join(ROOT, 'public/lab.html'), 'utf8');
+    const rawMinmaxRe = /minmax\(\s*(\d+)px\s*,/gi;
+    for (const [name, content] of [['playground.html', html], ['lab.html', labHtml]]) {
+      const hazards = [...content.matchAll(rawMinmaxRe)].filter((m) => Number(m[1]) >= 240).map((m) => m[0]);
+      assert.deepEqual(hazards, [], `${name} has raw minmax(>=240px) hazards: ${hazards.join(', ')}`);
+      assert.equal(/fonts\.googleapis\.com/i.test(content), false, `${name} contains fonts.googleapis.com`);
+    }
+    assert.ok(html.includes('.cfg-client-selector'), 'playground.html missing .cfg-client-selector');
+    assert.ok(labHtml.includes('.lab-promo-bar'), 'lab.html missing .lab-promo-bar');
+  });
+
   it('SECURITY: /private_vault/ and unknown /api/ paths return HTTP 404 JSON', async () => {
     const vaultRes = await fetch(`${BASE_URL}/private_vault/Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip`);
     assert.equal(vaultRes.status, 404);

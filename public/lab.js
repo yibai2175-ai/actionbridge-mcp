@@ -285,6 +285,81 @@ const MODEL_META = {
   }
 };
 
+const MODEL_EQUATIONS = {
+  photonic: String.raw`\begin{equation}\label{eq:photonic-time-reflection}
+\frac{\partial^2 E}{\partial t^2} - \frac{c^2}{n(t)^2}\frac{\partial^2 E}{\partial x^2} = 0, \qquad k = n_1 \frac{\omega_1}{c} = n_2 \frac{\omega_2}{c}, \qquad \frac{E_{\mathrm{r}}}{E_{\mathrm{i}}} = \frac{n_1 - n_2}{2n_2}
+\end{equation}`,
+  joukowsky: String.raw`\begin{equation}\label{eq:joukowsky-lift}
+z = \zeta + \frac{a^2}{\zeta}, \qquad W(\zeta) = U_\infty\left(\zeta + \frac{R^2}{\zeta}\right) + \frac{\mathrm{i}\Gamma}{2\pi}\ln\zeta, \qquad L' = \rho U_\infty \Gamma
+\end{equation}`,
+  calculus: String.raw`\begin{equation}\label{eq:conic-focal-chord}
+\frac{1}{|AF|} + \frac{1}{|BF|} = \frac{2}{ep}, \qquad x_1 + x_2 > 2x_0 \;\text{ for }\; f''(x) > 0,\; f'''(x) < 0
+\end{equation}`,
+  dct: String.raw`\begin{equation}\label{eq:dct2-basis}
+F(u,v) = \frac{1}{4}\alpha(u)\alpha(v)\sum_{x=0}^{7}\sum_{y=0}^{7} f(x,y)\cos\!\left[\frac{(2x+1)u\pi}{16}\right]\cos\!\left[\frac{(2y+1)v\pi}{16}\right]
+\end{equation}`,
+  bloch: String.raw`\begin{equation}\label{eq:bloch-lindblad}
+\frac{\mathrm{d}\rho}{\mathrm{d}t} = -\frac{\mathrm{i}}{\hbar}[H, \rho] + \gamma_1 \mathcal{D}[\sigma_-]\rho + \frac{\gamma_\varphi}{2}\mathcal{D}[\sigma_z]\rho, \qquad \frac{1}{T_2^*} = \frac{1}{2T_1} + \gamma_\varphi
+\end{equation}`,
+  ssh: String.raw`\begin{equation}\label{eq:ssh-winding}
+H(k) = (v + w\cos k)\sigma_x + (w\sin k)\sigma_y, \qquad \nu = \frac{1}{2\pi\mathrm{i}}\int_{0}^{2\pi} h^{-1}(k)\frac{\mathrm{d}h(k)}{\mathrm{d}k}\,\mathrm{d}k
+\end{equation}`,
+  hofstadter: String.raw`\begin{equation}\label{eq:harper-hofstadter}
+\psi_{n+1} + \psi_{n-1} + 2\cos(2\pi\alpha n + k_y)\psi_n = E\psi_n, \qquad \alpha = \frac{p}{q}
+\end{equation}`,
+  ecc: String.raw`\begin{equation}\label{eq:weierstrass-ecc}
+y^2 = x^3 + ax + b, \qquad \Delta = -16(4a^3 + 27b^2) \neq 0, \qquad R = P \oplus Q
+\end{equation}`,
+  mohr: String.raw`\begin{equation}\label{eq:mohr-euler}
+\sigma_{1,2} = \frac{\sigma_x + \sigma_y}{2} \pm \sqrt{\left(\frac{\sigma_x - \sigma_y}{2}\right)^2 + \tau_{xy}^2}, \qquad P_{\mathrm{cr}} = \frac{\pi^2 EI}{(KL)^2}
+\end{equation}`,
+  saddle: String.raw`\begin{equation}\label{eq:polyak-heavy-ball}
+f(x,y) = x^2 - y^2 + 0.15(x^4 + y^4), \qquad \mathbf{v}_{t+1} = \beta\mathbf{v}_t - \eta\nabla f(\mathbf{x}_t), \qquad \mathbf{x}_{t+1} = \mathbf{x}_t + \mathbf{v}_{t+1}
+\end{equation}`,
+  double_pendulum: String.raw`\begin{equation}\label{eq:double-pendulum-lyapunov}
+\frac{\mathrm{d}}{\mathrm{d}t}\frac{\partial L}{\partial \dot{\theta}_i} - \frac{\partial L}{\partial \theta_i} = 0, \qquad \lambda = \lim_{t\to\infty}\frac{1}{t}\ln\frac{|\Delta\theta(t)|}{|\Delta\theta_0|}
+\end{equation}`,
+  fourier_epicycles: String.raw`\begin{equation}\label{eq:fourier-epicycles}
+z(t) = \sum_{k=-N}^{N} c_k e^{\mathrm{i}2\pi k t / T}, \qquad c_k = \frac{1}{M}\sum_{n=0}^{M-1} z_n e^{-\mathrm{i}2\pi k n / M}
+\end{equation}`,
+  lorenz_attractor: String.raw`\begin{equation}\label{eq:lorenz-system}
+\frac{\mathrm{d}x}{\mathrm{d}t} = \sigma(y - x), \qquad \frac{\mathrm{d}y}{\mathrm{d}t} = x(\rho - z) - y, \qquad \frac{\mathrm{d}z}{\mathrm{d}t} = xy - \beta z
+\end{equation}`,
+  wave_interference: String.raw`\begin{equation}\label{eq:double-slit-visibility}
+I(y) = \frac{I_0}{2}\,\operatorname{sinc}^2\!\left(\frac{\pi a y}{\lambda L}\right)\left[1 + V\cos\!\left(\frac{2\pi d y}{\lambda L}\right)\right]
+\end{equation}`,
+  black_hole_lensing: String.raw`\begin{equation}\label{eq:schwarzschild-binet}
+\frac{\mathrm{d}^2 u}{\mathrm{d}\phi^2} + u = \frac{3}{2}r_s u^2, \qquad r_{\mathrm{ph}} = \frac{3}{2}r_s, \qquad b_c = \frac{3\sqrt{3}}{2}r_s
+\end{equation}`,
+  coupled_oscillators: String.raw`\begin{equation}\label{eq:coupled-normal-modes}
+m\ddot{x}_{1,2} = -kx_{1,2} - k_c(x_{1,2} - x_{2,1}) - \gamma\dot{x}_{1,2}, \qquad \omega_+ = \sqrt{\frac{k}{m}}, \qquad \omega_- = \sqrt{\frac{k + 2k_c}{m}}
+\end{equation}`,
+  maxwell_em_wave: String.raw`\begin{equation}\label{eq:maxwell-1d-fdtd}
+\varepsilon\frac{\partial E_z}{\partial t} = \frac{\partial H_y}{\partial x}, \qquad \mu_0\frac{\partial H_y}{\partial t} = \frac{\partial E_z}{\partial x}, \qquad R = \left(\frac{n_1 - n_2}{n_1 + n_2}\right)^2
+\end{equation}`,
+  quantum_harmonic_oscillator: String.raw`\begin{equation}\label{eq:qho-eigenstate}
+\psi_n(x,t) = \frac{1}{\sqrt{2^n n!}}\left(\frac{m\omega}{\pi\hbar}\right)^{1/4} H_n\!\left(\sqrt{\frac{m\omega}{\hbar}}x\right) e^{-\frac{m\omega}{2\hbar}x^2 - \mathrm{i}(n+\frac{1}{2})\omega t}
+\end{equation}`,
+  navier_stokes_vortex: String.raw`\begin{equation}\label{eq:lamb-oseen-vortex}
+\omega(r,t) = \frac{\Gamma}{4\pi\nu t + \pi r_{c0}^2}\exp\!\left(-\frac{r^2}{r_{c0}^2 + 4\nu t}\right), \qquad r_c(t) = \sqrt{r_{c0}^2 + 4\nu t}
+\end{equation}`,
+  schrodinger_tunneling: String.raw`\begin{equation}\label{eq:schrodinger-tunneling}
+\mathrm{i}\hbar\frac{\partial\psi}{\partial t} = -\frac{\hbar^2}{2m}\frac{\partial^2\psi}{\partial x^2} + V(x)\psi, \qquad T_{\mathrm{WKB}} \approx \exp\!\left(-\frac{2a}{\hbar}\sqrt{2m(V_0 - E)}\right)
+\end{equation}`,
+  kepler_three_body: String.raw`\begin{equation}\label{eq:three-body-newton}
+\ddot{\mathbf{r}}_i = -G\sum_{j \neq i}\frac{m_j(\mathbf{r}_i - \mathbf{r}_j)}{|\mathbf{r}_i - \mathbf{r}_j|^3}, \qquad E = \sum_i \frac{1}{2}m_i|\dot{\mathbf{r}}_i|^2 - G\sum_{i<j}\frac{m_i m_j}{|\mathbf{r}_i - \mathbf{r}_j|}
+\end{equation}`,
+  ising_2d_phase_transition: String.raw`\begin{equation}\label{eq:ising-onsager}
+H = -J\sum_{\langle i,j\rangle} s_i s_j - h\sum_i s_i, \qquad T_c = \frac{2J}{k_B \ln(1 + \sqrt{2})}, \qquad M(T) = \left[1 - \sinh^{-4}\!\left(\frac{2J}{k_B T}\right)\right]^{1/8}
+\end{equation}`,
+  foucault_pendulum_coriolis: String.raw`\begin{equation}\label{eq:foucault-coriolis}
+\ddot{x} = -\omega_0^2 x + 2\Omega\sin\varphi\,\dot{y}, \qquad \ddot{y} = -\omega_0^2 y - 2\Omega\sin\varphi\,\dot{x}, \qquad T_{\mathrm{prec}} = \frac{24\,\mathrm{h}}{|\sin\varphi|}
+\end{equation}`,
+  navier_stokes_karman_vortex: String.raw`\begin{equation}\label{eq:karman-lbm-strouhal}
+f_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) = f_i(\mathbf{x}, t) - \frac{1}{\tau}\left[f_i - f_i^{\mathrm{eq}}\right], \qquad \mathrm{Re} = \frac{U_0 D}{\nu}, \qquad \mathrm{St} = \frac{fD}{U_0}
+\end{equation}`
+};
+
 const state = {
   activeTab: 'sandbox',
   activeModel: 'photonic',
@@ -13554,6 +13629,10 @@ function selectModel(modelKey) {
   document.querySelectorAll('.model-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.model === modelKey);
   });
+  const eqBtn = document.getElementById('btn-copy-latex-eq');
+  if (eqBtn && MODEL_EQUATIONS[modelKey]) {
+    eqBtn.title = MODEL_EQUATIONS[modelKey].replace(/\s+/g, ' ').trim();
+  }
   renderControlsAndTelemetry();
 }
 
@@ -13572,25 +13651,17 @@ function toggleTheme() {
   applyTheme(state.themeKey === 'dark' ? 'paper' : 'dark');
 }
 
-async function shareCurrentModel() {
-  const shareUrl = `${window.location.origin}/lab?model=${state.activeModel}&theme=${state.themeKey}`;
-  const btn = document.getElementById('btn-share-model');
-  const markCopied = () => {
-    if (!btn) return;
-    btn.textContent = 'Copied Link ✓';
-    setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1800);
-  };
+async function copyTextWithFallback(text) {
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(shareUrl);
-      markCopied();
+      await navigator.clipboard.writeText(text);
       return;
     }
   } catch {
     // fall through to textarea copy fallback
   }
   const tmp = document.createElement('textarea');
-  tmp.value = shareUrl;
+  tmp.value = text;
   tmp.setAttribute('readonly', '');
   tmp.style.position = 'fixed';
   tmp.style.opacity = '0';
@@ -13598,7 +13669,29 @@ async function shareCurrentModel() {
   tmp.select();
   try { document.execCommand('copy'); } catch { /* ignore */ }
   tmp.remove();
-  markCopied();
+}
+
+async function shareCurrentModel() {
+  const shareUrl = `${window.location.origin}/lab?model=${state.activeModel}&theme=${state.themeKey}`;
+  const btn = document.getElementById('btn-share-model');
+  await copyTextWithFallback(shareUrl);
+  if (btn) {
+    btn.textContent = 'Copied Link ✓';
+    setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1800);
+  }
+}
+
+async function copyGoverningEquation() {
+  const eq = MODEL_EQUATIONS[state.activeModel];
+  const btn = document.getElementById('btn-copy-latex-eq');
+  if (!eq) return;
+  await copyTextWithFallback(eq);
+  if (btn) {
+    const orig = btn.dataset.origLabel || 'Copy Governing LaTeX Equation';
+    btn.dataset.origLabel = orig;
+    btn.textContent = 'Copied LaTeX!';
+    setTimeout(() => { btn.textContent = orig; }, 1800);
+  }
 }
 
 function downloadCanvasPng() {
@@ -13965,6 +14058,24 @@ function initLab() {
   if (recordBtn) recordBtn.addEventListener('click', recordCanvasVideoClip);
   const shareBtn = document.getElementById('btn-share-model');
   if (shareBtn) shareBtn.addEventListener('click', shareCurrentModel);
+  const copyEqBtn = document.getElementById('btn-copy-latex-eq');
+  if (copyEqBtn) {
+    copyEqBtn.addEventListener('click', copyGoverningEquation);
+    if (MODEL_EQUATIONS[state.activeModel]) {
+      copyEqBtn.title = MODEL_EQUATIONS[state.activeModel].replace(/\s+/g, ' ').trim();
+    }
+  }
+  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.getAttribute('data-copy-code') || '';
+      if (!code) return;
+      await copyTextWithFallback(code);
+      const orig = btn.dataset.origLabel || btn.textContent;
+      btn.dataset.origLabel = orig;
+      btn.textContent = `Copied ${code}!`;
+      setTimeout(() => { btn.textContent = orig; }, 1800);
+    });
+  });
   document.getElementById('btn-sim-action').addEventListener('click', handleModelAction);
   document.getElementById('btn-sim-reset').addEventListener('click', resetCurrentModel);
   document.getElementById('btn-sim-play').addEventListener('click', () => {

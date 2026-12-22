@@ -1084,6 +1084,130 @@
       color: #ecfdf5;
     }
 
+    /* Quick MCP Client Config Builder (Tab 3) */
+    .cfg-form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      margin-bottom: 12px;
+      min-width: 0;
+    }
+
+    .cfg-field {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .cfg-input {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      background: #050a16;
+      color: #e2e8f0;
+      border: 1px solid #263552;
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.4;
+      box-sizing: border-box;
+    }
+
+    .cfg-input:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
+    .cfg-client-selector {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .cfg-client-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-width: 0;
+      max-width: 100%;
+      background: #0f1932;
+      color: #cbd5e1;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .cfg-client-btn span {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: #94a3b8;
+    }
+
+    .cfg-client-btn:hover {
+      border-color: #38bdf8;
+      color: #f8fafc;
+    }
+
+    .cfg-client-btn.active {
+      background: #0c2b4d;
+      border-color: #38bdf8;
+      color: #f8fafc;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28);
+    }
+
+    .cfg-client-btn.active span {
+      color: #7dd3fc;
+    }
+
+    .cfg-warn {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(120, 53, 15, 0.3);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      font-size: 12px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .cfg-warn.hidden {
+      display: none;
+    }
+
+    .cfg-path-hint {
+      margin: 0 0 10px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      background: #060b18;
+      border: 1px solid #1e293b;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .cfg-path-hint code {
+      color: #7dd3fc;
+      font-size: 11.5px;
+    }
+
     @media (max-width: 480px) {
       .pg-mode-tab {
         flex: 1 1 100%;
@@ -1094,6 +1218,16 @@
       .opt-cta-actions .btn {
         flex: 1 1 auto;
         justify-content: center;
+      }
+
+      .cfg-client-selector {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 350px) {
+      .cfg-client-selector {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
   </style>
@@ -1136,6 +1270,8 @@
           <span class="pg-proof-badge">Verified Proof</span>
           <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7</a>
           <span aria-hidden="true">&middot;</span>
+          <span class="pg-proof-badge">228/379 PASS (60.2%)</span>
+          <span aria-hidden="true">&middot;</span>
           <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Middleware Generator</a>
           <span aria-hidden="true">&middot;</span>
           <a href="/showcase">Showcase</a>
@@ -1157,6 +1293,10 @@
           <button type="button" class="pg-mode-tab" id="mode-tab-optimizer" role="tab" aria-selected="false" aria-controls="panel-mode-optimizer">
             <span class="pg-mode-tab-num" aria-hidden="true">2</span>
             <span>Instant tools/list Token Optimizer</span>
+          </button>
+          <button type="button" class="pg-mode-tab" id="mode-tab-config" role="tab" aria-selected="false" aria-controls="panel-mode-config">
+            <span class="pg-mode-tab-num" aria-hidden="true">3</span>
+            <span>Quick MCP Client Config Builder</span>
           </button>
         </div>
 
@@ -1326,6 +1466,107 @@
                 <div class="opt-cta-actions">
                   <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 ($19 w/ MCP19)</a>
                   <button type="button" class="btn btn-copy-promo" id="btn-opt-copy-mcp19" data-copy-code="MCP19">Copy MCP19</button>
+                  <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-mode-config" class="pg-mode-panel hidden" role="tabpanel" aria-labelledby="mode-tab-config">
+          <div class="pg-grid">
+            <!-- Config Builder Input Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head">
+                <div>
+                  <h2 class="pg-tool-title">Quick MCP Client Config Builder</h2>
+                  <p class="pg-tool-desc">Generate copy-paste JSON or CLI setup for <code>.mcp.json</code>, Claude Code CLI, Cursor, and Claude Desktop using ActionBridge's live <code>/mcp</code> endpoint or any custom HTTPS URL. 100% client-side.</p>
+                </div>
+                <span class="tele-pill pass">100% Client-Side</span>
+              </div>
+
+              <div class="pg-preset-bar">
+                <span class="pg-preset-label">Quick URL:</span>
+                <button type="button" class="preset-btn clean active" id="btn-cfg-live">ActionBridge Live /mcp</button>
+                <button type="button" class="preset-btn" id="btn-cfg-custom-ex">Custom Example URL</button>
+              </div>
+
+              <div class="cfg-form-grid">
+                <div class="cfg-field">
+                  <label class="pg-field-label" for="cfg-server-name">Server Key / Name</label>
+                  <input id="cfg-server-name" class="cfg-input" type="text" maxlength="64" value="actionbridge" placeholder="actionbridge" spellcheck="false" autocomplete="off" />
+                </div>
+
+                <div class="cfg-field">
+                  <label class="pg-field-label" for="cfg-mcp-url">Remote Streamable HTTP <code>/mcp</code> URL</label>
+                  <input id="cfg-mcp-url" class="cfg-input" type="url" maxlength="300" value="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp" placeholder="https://your-server.example.com/mcp" spellcheck="false" autocomplete="off" />
+                </div>
+
+                <div class="cfg-field">
+                  <span class="pg-field-label">Target Client Format</span>
+                  <div class="cfg-client-selector" role="group" aria-label="Target MCP client format">
+                    <button type="button" class="cfg-client-btn active" data-cfg-client="mcp-json">
+                      .mcp.json
+                      <span>Standard HTTP</span>
+                    </button>
+                    <button type="button" class="cfg-client-btn" data-cfg-client="claude-code">
+                      Claude Code CLI
+                      <span>claude mcp add</span>
+                    </button>
+                    <button type="button" class="cfg-client-btn" data-cfg-client="cursor">
+                      Cursor
+                      <span>.cursor/mcp.json</span>
+                    </button>
+                    <button type="button" class="cfg-client-btn" data-cfg-client="claude-desktop">
+                      Claude Desktop
+                      <span>mcp-remote bridge</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="opt-options-row">
+                <label class="opt-checkbox-label">
+                  <input type="checkbox" id="cfg-use-auth" />
+                  <span>Include Bearer token header placeholder (<code>YOUR_BEARER_TOKEN</code>)</span>
+                </label>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#94a3b8;">Zero secrets stored</span>
+              </div>
+
+              <div id="cfg-url-warning" class="cfg-warn hidden" role="status"></div>
+
+              <div class="pg-run-bar">
+                <button type="button" class="btn btn-run" id="btn-cfg-copy">Copy Config</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-cfg-download">Download File</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-cfg-reset">Reset Default</button>
+              </div>
+            </div>
+
+            <!-- Config Builder Output Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head" style="margin-bottom:10px;">
+                <div>
+                  <h2 class="pg-tool-title" style="font-size:14.5px;" id="cfg-output-title">.mcp.json Configuration</h2>
+                  <p class="pg-tool-desc" style="margin-top:3px;" id="cfg-output-subtitle">Drop this into your project root for Streamable HTTP MCP clients.</p>
+                </div>
+                <span class="tele-pill info" id="cfg-target-badge">.mcp.json</span>
+              </div>
+
+              <p class="cfg-path-hint" id="cfg-path-hint">
+                <strong>File location:</strong> <code>./.mcp.json</code> (project root). Connects directly over Streamable HTTP with zero API key storage.
+              </p>
+
+              <pre id="cfg-output" class="pg-output"></pre>
+
+              <div class="pg-export-bar" aria-label="Config builder feedback">
+                <span class="pg-export-feedback" id="cfg-feedback" aria-live="polite"></span>
+              </div>
+
+              <div class="opt-cta-box" aria-label="Production MCP kits and sprint offer">
+                <p><strong>Building your own OAuth 2.1 remote MCP server?</strong> Grab 22 production blueprints passing <code>7/7</code> RFC 9728 checks with CORS &amp; HTTP 308 safety built in.</p>
+                <div class="opt-cta-actions">
+                  <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 ($19 w/ MCP19)</a>
+                  <button type="button" class="btn btn-copy-promo" data-copy-code="MCP19">Copy MCP19</button>
                   <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
                 </div>
               </div>
@@ -2470,33 +2711,44 @@
       /* ===== Top-Level Mode Tabs & Client-Side tools/list Token Optimizer ===== */
       var elModeTabRunner = document.getElementById('mode-tab-runner');
       var elModeTabOptimizer = document.getElementById('mode-tab-optimizer');
+      var elModeTabConfig = document.getElementById('mode-tab-config');
       var elPanelRunner = document.getElementById('panel-mode-runner');
       var elPanelOptimizer = document.getElementById('panel-mode-optimizer');
+      var elPanelConfig = document.getElementById('panel-mode-config');
+
+      var MODE_ITEMS = [
+        { key: 'runner', tab: elModeTabRunner, panel: elPanelRunner },
+        { key: 'optimizer', tab: elModeTabOptimizer, panel: elPanelOptimizer },
+        { key: 'config', tab: elModeTabConfig, panel: elPanelConfig }
+      ];
 
       function setMode(mode) {
-        var isOpt = mode === 'optimizer';
-        if (elModeTabRunner) {
-          elModeTabRunner.classList.toggle('active', !isOpt);
-          elModeTabRunner.setAttribute('aria-selected', String(!isOpt));
+        var validMode = (mode === 'optimizer' || mode === 'config') ? mode : 'runner';
+        for (var i = 0; i < MODE_ITEMS.length; i += 1) {
+          var item = MODE_ITEMS[i];
+          var isActive = item.key === validMode;
+          if (item.tab) {
+            item.tab.classList.toggle('active', isActive);
+            item.tab.setAttribute('aria-selected', String(isActive));
+          }
+          if (item.panel) {
+            item.panel.classList.toggle('hidden', !isActive);
+          }
         }
-        if (elModeTabOptimizer) {
-          elModeTabOptimizer.classList.toggle('active', isOpt);
-          elModeTabOptimizer.setAttribute('aria-selected', String(isOpt));
-        }
-        if (elPanelRunner) elPanelRunner.classList.toggle('hidden', isOpt);
-        if (elPanelOptimizer) elPanelOptimizer.classList.toggle('hidden', !isOpt);
       }
 
       if (elModeTabRunner && elModeTabOptimizer) {
-        elModeTabRunner.addEventListener('click', function () { setMode('runner'); });
-        elModeTabOptimizer.addEventListener('click', function () { setMode('optimizer'); });
-        [elModeTabRunner, elModeTabOptimizer].forEach(function (tabBtn) {
-          tabBtn.addEventListener('keydown', function (ev) {
+        MODE_ITEMS.forEach(function (item, idx) {
+          if (!item.tab) return;
+          item.tab.addEventListener('click', function () { setMode(item.key); });
+          item.tab.addEventListener('keydown', function (ev) {
             if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
               ev.preventDefault();
-              var next = tabBtn === elModeTabRunner ? 'optimizer' : 'runner';
-              setMode(next);
-              (next === 'optimizer' ? elModeTabOptimizer : elModeTabRunner).focus();
+              var delta = ev.key === 'ArrowRight' ? 1 : -1;
+              var nextIdx = (idx + delta + MODE_ITEMS.length) % MODE_ITEMS.length;
+              var nextItem = MODE_ITEMS[nextIdx];
+              setMode(nextItem.key);
+              if (nextItem.tab) nextItem.tab.focus();
             }
           });
         });
@@ -2940,10 +3192,267 @@
         });
       }
 
+      /* ===== Quick MCP Client Config Builder (Tab 3, 100% Client-Side) ===== */
+      var DEFAULT_ACTIONBRIDGE_MCP_URL = (window.location && /^https?:/.test(window.location.origin))
+        ? window.location.origin + '/mcp'
+        : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp';
+
+      var CLIENT_META = {
+        'mcp-json': {
+          badge: '.mcp.json',
+          filename: '.mcp.json',
+          mime: 'application/json',
+          title: '.mcp.json Configuration',
+          subtitle: 'Drop into your project root for Streamable HTTP MCP clients.',
+          hint: 'File location: ./.mcp.json (project root). Connects directly over Streamable HTTP.'
+        },
+        'claude-code': {
+          badge: 'CLI Command',
+          filename: 'claude-code-mcp-add.sh',
+          mime: 'text/plain',
+          title: 'Claude Code CLI Command',
+          subtitle: 'Run once in your terminal to register the remote HTTP MCP server.',
+          hint: 'Run in any terminal with Claude Code installed (adds to local scope; append --scope user for global).'
+        },
+        'cursor': {
+          badge: '.cursor/mcp.json',
+          filename: 'mcp.json',
+          mime: 'application/json',
+          title: 'Cursor MCP Configuration',
+          subtitle: 'Place inside .cursor/mcp.json (project) or ~/.cursor/mcp.json (global).',
+          hint: 'File location: ./.cursor/mcp.json or ~/.cursor/mcp.json, then reload MCP servers in Cursor Settings.'
+        },
+        'claude-desktop': {
+          badge: 'claude_desktop_config.json',
+          filename: 'claude_desktop_config.json',
+          mime: 'application/json',
+          title: 'Claude Desktop Configuration',
+          subtitle: 'Uses the mcp-remote stdio bridge so desktop builds connect to any remote /mcp URL.',
+          hint: 'macOS: ~/Library/Application Support/Claude/claude_desktop_config.json | Windows: %APPDATA%\\Claude\\claude_desktop_config.json'
+        }
+      };
+
+      function sanitizeServerName(raw) {
+        var cleaned = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+        return cleaned || 'actionbridge';
+      }
+
+      function buildMcpClientConfig(clientKey, rawName, rawUrl, useAuth) {
+        var serverName = sanitizeServerName(rawName);
+        var url = String(rawUrl || '').trim() || 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp';
+        var warnings = [];
+
+        if (!/^https?:\/\//i.test(url)) {
+          warnings.push('URL should start with https:// (or http://localhost for local dev).');
+        } else if (/^http:\/\//i.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1|\[\:\:1\])(:|\/|$)/i.test(url)) {
+          warnings.push('Non-localhost plain http:// endpoint detected. Remote MCP servers should enforce HTTPS (OAuth 2.1 requirement).');
+        }
+        if (/\/mcp\/+$/i.test(url)) {
+          warnings.push('Trailing slash on /mcp/ triggers HTTP 308 redirects on strict servers (30/52 failed in our 2026 benchmark). Prefer /mcp without a trailing slash.');
+        }
+
+        var output = '';
+        if (clientKey === 'claude-code') {
+          var safeUrl = url.replace(/"/g, '\\"');
+          output = 'claude mcp add --transport http ' + serverName + ' "' + safeUrl + '"';
+          if (useAuth) {
+            output += ' \\\n  --header "Authorization: Bearer YOUR_BEARER_TOKEN"';
+          }
+        } else if (clientKey === 'cursor') {
+          var cursorEntry = { url: url };
+          if (useAuth) {
+            cursorEntry.headers = { Authorization: 'Bearer YOUR_BEARER_TOKEN' };
+          }
+          var cursorServers = {};
+          cursorServers[serverName] = cursorEntry;
+          output = JSON.stringify({ mcpServers: cursorServers }, null, 2);
+        } else if (clientKey === 'claude-desktop') {
+          var desktopArgs = ['-y', 'mcp-remote', url];
+          if (useAuth) {
+            desktopArgs.push('--header', 'Authorization:Bearer YOUR_BEARER_TOKEN');
+          }
+          var desktopServers = {};
+          desktopServers[serverName] = {
+            command: 'npx',
+            args: desktopArgs
+          };
+          output = JSON.stringify({ mcpServers: desktopServers }, null, 2);
+        } else {
+          var stdEntry = { type: 'http', url: url };
+          if (useAuth) {
+            stdEntry.headers = { Authorization: 'Bearer YOUR_BEARER_TOKEN' };
+          }
+          var stdServers = {};
+          stdServers[serverName] = stdEntry;
+          output = JSON.stringify({ mcpServers: stdServers }, null, 2);
+        }
+
+        return {
+          clientKey: CLIENT_META[clientKey] ? clientKey : 'mcp-json',
+          serverName: serverName,
+          url: url,
+          output: output,
+          warnings: warnings
+        };
+      }
+
+      var cfgState = {
+        client: 'mcp-json',
+        lastOutput: ''
+      };
+
+      var elCfgName = document.getElementById('cfg-server-name');
+      var elCfgUrl = document.getElementById('cfg-mcp-url');
+      var elCfgAuth = document.getElementById('cfg-use-auth');
+      var elCfgLive = document.getElementById('btn-cfg-live');
+      var elCfgCustomEx = document.getElementById('btn-cfg-custom-ex');
+      var elCfgCopy = document.getElementById('btn-cfg-copy');
+      var elCfgDownload = document.getElementById('btn-cfg-download');
+      var elCfgReset = document.getElementById('btn-cfg-reset');
+      var elCfgOutput = document.getElementById('cfg-output');
+      var elCfgTitle = document.getElementById('cfg-output-title');
+      var elCfgSubtitle = document.getElementById('cfg-output-subtitle');
+      var elCfgBadge = document.getElementById('cfg-target-badge');
+      var elCfgPathHint = document.getElementById('cfg-path-hint');
+      var elCfgWarn = document.getElementById('cfg-url-warning');
+      var elCfgFeedback = document.getElementById('cfg-feedback');
+      var elCfgClientBtns = document.querySelectorAll('[data-cfg-client]');
+      var cfgFeedbackTimer = null;
+
+      function showCfgFeedback(msg) {
+        if (!elCfgFeedback) return;
+        elCfgFeedback.textContent = msg;
+        if (cfgFeedbackTimer) clearTimeout(cfgFeedbackTimer);
+        cfgFeedbackTimer = setTimeout(function () {
+          elCfgFeedback.textContent = '';
+        }, 2400);
+      }
+
+      function renderClientConfig() {
+        if (!elCfgOutput) return;
+        var built = buildMcpClientConfig(
+          cfgState.client,
+          elCfgName ? elCfgName.value : 'actionbridge',
+          elCfgUrl ? elCfgUrl.value : DEFAULT_ACTIONBRIDGE_MCP_URL,
+          Boolean(elCfgAuth && elCfgAuth.checked)
+        );
+        var meta = CLIENT_META[built.clientKey];
+        cfgState.lastOutput = built.output;
+        elCfgOutput.textContent = built.output;
+        if (elCfgTitle) elCfgTitle.textContent = meta.title;
+        if (elCfgSubtitle) elCfgSubtitle.textContent = meta.subtitle;
+        if (elCfgBadge) elCfgBadge.textContent = meta.badge;
+        if (elCfgPathHint) elCfgPathHint.textContent = meta.hint;
+
+        if (elCfgWarn) {
+          if (built.warnings.length > 0) {
+            elCfgWarn.textContent = built.warnings.join(' ');
+            elCfgWarn.classList.remove('hidden');
+          } else {
+            elCfgWarn.textContent = '';
+            elCfgWarn.classList.add('hidden');
+          }
+        }
+
+        if (elCfgLive && elCfgCustomEx && elCfgUrl) {
+          var isLive = elCfgUrl.value.trim() === DEFAULT_ACTIONBRIDGE_MCP_URL ||
+            elCfgUrl.value.trim() === 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp';
+          elCfgLive.classList.toggle('active', isLive);
+          elCfgCustomEx.classList.toggle('active', !isLive);
+        }
+      }
+
+      if (elCfgUrl) {
+        elCfgUrl.value = DEFAULT_ACTIONBRIDGE_MCP_URL;
+        elCfgUrl.addEventListener('input', renderClientConfig);
+      }
+      if (elCfgName) elCfgName.addEventListener('input', renderClientConfig);
+      if (elCfgAuth) elCfgAuth.addEventListener('change', renderClientConfig);
+
+      elCfgClientBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          cfgState.client = btn.getAttribute('data-cfg-client') || 'mcp-json';
+          elCfgClientBtns.forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderClientConfig();
+        });
+      });
+
+      if (elCfgLive) {
+        elCfgLive.addEventListener('click', function () {
+          if (elCfgName) elCfgName.value = 'actionbridge';
+          if (elCfgUrl) elCfgUrl.value = DEFAULT_ACTIONBRIDGE_MCP_URL;
+          if (elCfgAuth) elCfgAuth.checked = false;
+          renderClientConfig();
+        });
+      }
+
+      if (elCfgCustomEx) {
+        elCfgCustomEx.addEventListener('click', function () {
+          if (elCfgName) elCfgName.value = 'my-remote-mcp';
+          if (elCfgUrl) elCfgUrl.value = 'https://mcp.example.com/mcp';
+          if (elCfgAuth) elCfgAuth.checked = true;
+          renderClientConfig();
+        });
+      }
+
+      if (elCfgReset) {
+        elCfgReset.addEventListener('click', function () {
+          cfgState.client = 'mcp-json';
+          if (elCfgName) elCfgName.value = 'actionbridge';
+          if (elCfgUrl) elCfgUrl.value = DEFAULT_ACTIONBRIDGE_MCP_URL;
+          if (elCfgAuth) elCfgAuth.checked = false;
+          elCfgClientBtns.forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-cfg-client') === 'mcp-json');
+          });
+          renderClientConfig();
+          showCfgFeedback('Reset to ActionBridge live /mcp defaults.');
+        });
+      }
+
+      if (elCfgCopy) {
+        elCfgCopy.addEventListener('click', function () {
+          if (!cfgState.lastOutput) renderClientConfig();
+          copyText(cfgState.lastOutput, elCfgCopy, 'Copied Config!');
+          showCfgFeedback('Copied ' + (CLIENT_META[cfgState.client] ? CLIENT_META[cfgState.client].badge : 'config') + ' to clipboard.');
+        });
+      }
+
+      if (elCfgDownload) {
+        elCfgDownload.addEventListener('click', function () {
+          if (!cfgState.lastOutput) renderClientConfig();
+          var meta = CLIENT_META[cfgState.client] || CLIENT_META['mcp-json'];
+          var blob = new Blob([cfgState.lastOutput], { type: meta.mime });
+          var dlUrl = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = dlUrl;
+          a.download = meta.filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(dlUrl); }, 1000);
+          flashButton(elCfgDownload, 'Downloaded!');
+          showCfgFeedback('Downloaded ' + meta.filename + '.');
+        });
+      }
+
+      document.querySelectorAll('[data-copy-code]').forEach(function (btn) {
+        if (btn === elOptCopyMcp19) return;
+        btn.addEventListener('click', function () {
+          var code = btn.getAttribute('data-copy-code') || '';
+          if (code) copyText(code, btn, 'Copied ' + code + '!');
+        });
+      });
+
+      renderClientConfig();
+
       try {
         var params = new URLSearchParams(window.location.search || '');
         if (params.get('tab') === 'optimizer') {
           setMode('optimizer');
+        } else if (params.get('tab') === 'config') {
+          setMode('config');
         }
       } catch (_e) {
         // Ignore URLSearchParams errors in restricted environments
