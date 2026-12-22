@@ -42,7 +42,8 @@ const EXPECTED_TOOLS = [
   'audit_mcp_http_headers',
   'scan_mcp_tool_poisoning',
   'generate_rfc9728_prm_bundle',
-  'inspect_mcp_jwt_pkce'
+  'inspect_mcp_jwt_pkce',
+  'convert_mcp_stdio_to_http'
 ];
 
 const EXPECTED_DOWNLOADABLE_FILES = {
@@ -330,7 +331,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const data = await res.json();
     assert.equal(data.version, '2.2.0');
     assert.equal(Array.isArray(data.tools), true);
-    assert.equal(data.tools.length, 16);
+    assert.equal(data.tools.length, 17);
   });
 
   it('canonicalizes trailing-slash /mcp/ with HTTP 308 without redirecting /mcp/:slug', async () => {
@@ -568,7 +569,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const res = await fetch(`${BASE_URL}/playground/`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('Live 16-Tool'), '/playground/ missing expected heading');
+    assert.ok(html.includes('Live 17-Tool'), '/playground/ missing expected heading');
   });
 
   it('playground.html defines exact 16 TOOLS with clean and broken presets matching EXPECTED_TOOLS', () => {
@@ -576,7 +577,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found in public/playground.html');
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 16);
+    assert.equal(tools.length, 17);
     assert.deepEqual(Array.from(tools, (t) => t.name).sort(), [...EXPECTED_TOOLS].sort());
     for (const t of tools) {
       assert.ok(t.presets?.clean?.args && typeof t.presets.clean.args === 'object', `${t.name} missing clean preset`);
@@ -645,8 +646,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       if (t.presets?.clean?.args) presetCount += 1;
       if (t.presets?.broken?.args) presetCount += 1;
     }
-    assert.equal(tools.length, 16, 'Expected 16 tool definitions');
-    assert.equal(presetCount, 32, 'Expected exactly 32 presets (16 clean + 16 broken)');
+    assert.equal(tools.length, 17, 'Expected 17 tool definitions');
+    assert.equal(presetCount, 34, 'Expected exactly 34 presets (17 clean + 17 broken)');
 
     assert.ok(
       html.includes('2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7'),
@@ -738,7 +739,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       audit_mcp_http_headers: { raw_headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"\ncache-control: no-store' },
       scan_mcp_tool_poisoning: { tools_list_json: JSON.stringify([{ name: 'ping', description: 'Return ok.', annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, inputSchema: { type: 'object', additionalProperties: false, properties: {} } }]) },
       generate_rfc9728_prm_bundle: { resource_url: 'https://api.example.com/mcp', issuer_url: 'https://your-tenant.us.auth0.com/', idp_preset: 'auth0', stack: 'express' },
-      inspect_mcp_jwt_pkce: { code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', expected_code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' }
+      inspect_mcp_jwt_pkce: { code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', expected_code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' },
+      convert_mcp_stdio_to_http: { config_json: JSON.stringify({ mcpServers: { demo: { command: 'npx', args: ['-y', '@example/mcp-demo'] } } }), target_url: 'https://api.example.com/mcp', idp_preset: 'auth0', server_stack: 'express' }
     };
     assert.deepEqual(Object.keys(smokeArgs).sort(), [...EXPECTED_TOOLS].sort());
     let reqId = 500;
@@ -828,7 +830,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(html.includes('id="mode-tab-optimizer"'), 'Missing #mode-tab-optimizer tab');
     assert.ok(html.includes('id="panel-mode-runner"'), 'Missing #panel-mode-runner panel');
     assert.ok(html.includes('id="panel-mode-optimizer"'), 'Missing #panel-mode-optimizer panel');
-    assert.ok(html.includes('Live 16-Tool /mcp JSON-RPC Runner'), 'Missing Runner tab label');
+    assert.ok(html.includes('Live 17-Tool /mcp JSON-RPC Runner'), 'Missing Runner tab label');
     assert.ok(html.includes('Instant tools/list Token Optimizer'), 'Missing Token Optimizer tab label');
     assert.ok(html.includes('id="btn-opt-sample"'), 'Missing #btn-opt-sample button');
     assert.ok(html.includes('Load Bloated Enterprise Sample'), 'Missing Load Bloated Enterprise Sample label');
@@ -1238,8 +1240,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const llms = await res.text();
 
     for (const needle of [
-      '125',
-      '25/25',
+      '127',
+      '26/26',
       '52',
       '228/379',
       '60.2%',
@@ -2075,8 +2077,8 @@ describe('Wave 27 — /showcase Bundle Savings & Currency Estimator + /llms.txt 
   it('GET /llms.txt documents 25/25 EN/JP tools (incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM Generator & JWT/PKCE Inspector), 6 bilingual guides & /showcase estimator', async () => {
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '125-route',
-      '25/25',
+      '127-route',
+      '26/26',
       'https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
       'https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
       'https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
@@ -2257,7 +2259,7 @@ describe('Wave 28 — Tab 5 48h Migration Scope & Deliverables Builder (?tab=spr
       '5 tabs:',
       '48h Migration Scope & Deliverables Builder',
       'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
-      '25/25',
+      '26/26',
       'https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
       'https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/'
     ]) {
@@ -2462,8 +2464,8 @@ describe('Wave 29 — /lab Featured Visual Demos, Permalink Sync, /claim Sprint 
     assert.equal(res.status, 200);
     const llms = await res.text();
     for (const needle of [
-      '125-route',
-      '125-Route',
+      '127-route',
+      '127-Route',
       '6 Bilingual EN/JP MCP Migration & Security Guides:',
       'https://yibai2175-ai.github.io/guides/mcp-tool-poisoning-ssrf-defense/',
       'https://yibai2175-ai.github.io/jp/guides/mcp-tool-poisoning-ssrf-defense/',
@@ -2506,7 +2508,7 @@ describe('Wave 30 — 16 Public /mcp Tools (audit_mcp_http_headers, scan_mcp_too
   it('POST /mcp tools/list returns exact 16 tools with readOnlyHint/idempotentHint/openWorldHint annotations', async () => {
     const rpc = await callMcp('tools/list', {}, 3001);
     const tools = rpc.result?.tools || [];
-    assert.equal(tools.length, 16, `Expected 16 tools, got ${tools.length}`);
+    assert.equal(tools.length, 17, `Expected 17 tools, got ${tools.length}`);
     assert.deepEqual(tools.map((t) => t.name).sort(), [...EXPECTED_TOOLS].sort());
     for (const t of tools) {
       assert.equal(t.annotations?.readOnlyHint, true, `${t.name} must set readOnlyHint: true`);
@@ -2694,14 +2696,14 @@ describe('Wave 30 — 16 Public /mcp Tools (audit_mcp_http_headers, scan_mcp_too
 
   it('Playground Tab 1 exposes 16 tools / 32 presets with Clean & Broken presets for Tools #13, #14 & #15', () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (16 Live Endpoints on POST /mcp)'), 'Tab 1 subheading missing 16 Live Endpoints');
+    assert.ok(html.includes('Select Tool (17 Live Endpoints on POST /mcp)'), 'Tab 1 subheading missing 16 Live Endpoints');
     assert.equal(html.includes('12 Live Endpoints'), false, 'Tab 1 subheading still says 12 Live Endpoints');
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found');
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 16);
+    assert.equal(tools.length, 17);
     const totalPresets = tools.reduce((acc, t) => acc + (t.presets?.clean?.args ? 1 : 0) + (t.presets?.broken?.args ? 1 : 0), 0);
-    assert.equal(totalPresets, 32);
+    assert.equal(totalPresets, 34);
     const t13 = tools.find((t) => t.name === 'audit_mcp_http_headers');
     const t14 = tools.find((t) => t.name === 'scan_mcp_tool_poisoning');
     const t15 = tools.find((t) => t.name === 'generate_rfc9728_prm_bundle');
@@ -2716,15 +2718,15 @@ describe('Wave 30 — 16 Public /mcp Tools (audit_mcp_http_headers, scan_mcp_too
   it('/llms.txt syncs 16 public /mcp tools, 25/25 EN/JP tools, and 125 Pages routes incl. Tool #23 & #24 EN/JP', async () => {
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '16-tool',
-      'Live 16-Tool /mcp Playground',
-      '16 read-only tools',
+      '17-tool',
+      'Live 17-Tool /mcp Playground',
+      '17 read-only tools',
       'generate_rfc9728_prm_bundle',
       'audit_mcp_http_headers',
       'scan_mcp_tool_poisoning',
-      '125-route',
-      '125-Route',
-      '25/25',
+      '127-route',
+      '127-Route',
+      '26/26',
       'https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
       'https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
       'https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/',
@@ -2896,8 +2898,8 @@ describe('Wave 31 — Tool #15 generate_rfc9728_prm_bundle (7-point RFC 9728 lin
     const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } }, 3114);
     assert.ok(String(init.result?.instructions || '').includes('generate_rfc9728_prm_bundle'), 'initialize.instructions missing Tool #15');
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-    assert.ok(readme.includes('16 read-only tools'), 'README.md missing 16 read-only tools');
-    assert.ok(readme.includes('16-Tool Server'), 'README.md missing 16-Tool Server');
+    assert.ok(readme.includes('17 read-only tools'), 'README.md missing 16 read-only tools');
+    assert.ok(readme.includes('17-Tool Server'), 'README.md missing 16-Tool Server');
     assert.equal(readme.includes('14 read-only tools'), false, 'README.md still says 14 read-only tools');
     assert.equal(readme.includes('14-Tool Server'), false, 'README.md still says 14-Tool Server');
   });
@@ -3189,7 +3191,7 @@ describe('Wave 32 — Tool #16 inspect_mcp_jwt_pkce (offline JWT decode, 6-point
 
   it('Playground Tab 1 exposes inspect_mcp_jwt_pkce with Clean (Auth0 + PKCE S256) and Broken (Trailing-Slash aud + Bad PKCE) presets', () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (16 Live Endpoints on POST /mcp)'));
+    assert.ok(html.includes('Select Tool (17 Live Endpoints on POST /mcp)'));
     assert.equal(html.includes('15 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found');
@@ -3205,13 +3207,13 @@ describe('Wave 32 — Tool #16 inspect_mcp_jwt_pkce (offline JWT decode, 6-point
     assert.ok(String(init.result?.instructions || '').includes('inspect_mcp_jwt_pkce'), 'initialize.instructions missing Tool #16');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '16-tool',
-      'Live 16-Tool /mcp Playground',
-      '16 read-only tools',
+      '17-tool',
+      'Live 17-Tool /mcp Playground',
+      '17 read-only tools',
       'inspect_mcp_jwt_pkce',
-      '125-route',
-      '125-Route',
-      '25/25',
+      '127-route',
+      '127-Route',
+      '26/26',
       'https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/',
       'https://yibai2175-ai.github.io/jp/tools/mcp-stdio-to-streamable-http-migrator/'
     ]) {
@@ -3219,9 +3221,283 @@ describe('Wave 32 — Tool #16 inspect_mcp_jwt_pkce (offline JWT decode, 6-point
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('inspect_mcp_jwt_pkce'), 'README.md missing inspect_mcp_jwt_pkce');
-    assert.ok(readme.includes('Exposes **16** deterministic read-only tools'), 'README.md missing updated 16-tool list');
+    assert.ok(readme.includes('Exposes **17** deterministic read-only tools'), 'README.md missing updated 16-tool list');
     assert.equal(readme.includes('15 read-only tools'), false);
     assert.equal(readme.includes('15-Tool Server'), false);
+  });
+});
+
+describe('Wave 33 — Tool #17 convert_mcp_stdio_to_http (stdio-to-HTTP converter, secret/flag audit & 4 client configs)', () => {
+  async function callConvert(args, id) {
+    const res = await callMcp('tools/call', { name: 'convert_mcp_stdio_to_http', arguments: args }, id);
+    assert.equal(res.error, undefined, `Unexpected RPC error: ${JSON.stringify(res.error)}`);
+    const text = res.result?.content?.[0]?.text || '';
+    if (res.result?.isError) return { isError: true, errorText: text };
+    return { isError: false, data: JSON.parse(text) };
+  }
+
+  it('tools/list exposes convert_mcp_stdio_to_http with readOnlyHint/idempotentHint annotations and required config_json', async () => {
+    const list = await callMcp('tools/list', {}, 3301);
+    const tools = list.result?.tools || [];
+    assert.equal(tools.length, 17);
+    const t = tools.find((x) => x.name === 'convert_mcp_stdio_to_http');
+    assert.ok(t, 'convert_mcp_stdio_to_http missing from tools/list');
+    assert.equal(t.annotations?.readOnlyHint, true);
+    assert.equal(t.annotations?.destructiveHint, false);
+    assert.equal(t.annotations?.idempotentHint, true);
+    assert.equal(t.annotations?.openWorldHint, false);
+    assert.deepEqual(t.inputSchema?.required, ['config_json']);
+    assert.deepEqual(t.inputSchema?.properties?.idp_preset?.enum, ['auth0', 'workos', 'entra', 'okta', 'custom']);
+    assert.deepEqual(t.inputSchema?.properties?.server_stack?.enum, ['express', 'cloudflare', 'fastapi']);
+  });
+
+  it('clean Postgres npx -> Auth0 Express config scores 6/6 PASS with zero warnings/secrets/risks', async () => {
+    const cfg = JSON.stringify({
+      mcpServers: {
+        'postgres-readonly': {
+          command: 'npx',
+          args: ['-y', '@example/mcp-postgres-readonly', '--read-only'],
+          env: { PG_MODE: 'readonly', LOG_LEVEL: 'info' }
+        }
+      }
+    });
+    const { isError, data } = await callConvert({
+      config_json: cfg,
+      target_url: 'https://mcp.example.com/mcp',
+      idp_preset: 'auth0',
+      server_stack: 'express'
+    }, 3302);
+    assert.equal(isError, false);
+    assert.equal(data.score, 6);
+    assert.equal(data.total, 6);
+    assert.equal(data.verdict, 'PASS');
+    assert.equal(data.server_count, 1);
+    assert.equal(data.canonical_url, 'https://mcp.example.com/mcp');
+    assert.deepEqual(data.url_warnings, []);
+    assert.deepEqual(data.flagged_secrets, []);
+    assert.deepEqual(data.inline_arg_risks, []);
+    assert.ok(data.server_snippet.includes('express'));
+    assert.ok(data.server_snippet.includes('auth0.com'));
+    assert.ok(Array.isArray(data.migration_checklist) && data.migration_checklist.length >= 4);
+    assert.ok(typeof data.summary?.message === 'string');
+  });
+
+  it('detects STRIPE_API_KEY, GITHUB_TOKEN, DATABASE_URL, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY & suffix keys without leaking raw values', async () => {
+    const rawStripe = 'sk_live_SUPERSECRET_STRIPE_VALUE_999';
+    const rawGh = 'ghp_SUPERSECRET_GITHUB_TOKEN_123456';
+    const cfg = JSON.stringify({
+      mcpServers: {
+        billing: {
+          command: 'node',
+          args: ['server.js'],
+          env: {
+            STRIPE_API_KEY: rawStripe,
+            GITHUB_TOKEN: rawGh,
+            DATABASE_URL: 'postgres://admin:superpass@db.internal:5432/app',
+            OPENAI_API_KEY: 'sk-openai-example-1234567890abcdef',
+            ANTHROPIC_API_KEY: 'sk-ant-example-1234567890abcdef',
+            AWS_SECRET_ACCESS_KEY: 'aws_secret_example_value',
+            CUSTOM_SECRET: 'my_custom_secret',
+            WEBHOOK_TOKEN: 'wh_token_value',
+            SIGNING_KEY: 'sign_key_value',
+            ADMIN_PASSWORD: 'admin_password_value',
+            SENTRY_DSN: 'https://abc@sentry.io/123'
+          }
+        }
+      }
+    });
+    const { isError, data } = await callConvert({ config_json: cfg, target_url: 'https://mcp.example.com/mcp' }, 3303);
+    assert.equal(isError, false);
+    assert.equal(data.verdict, 'FAIL');
+    const keys = data.flagged_secrets.map((s) => s.env_key);
+    for (const k of [
+      'STRIPE_API_KEY', 'GITHUB_TOKEN', 'DATABASE_URL', 'OPENAI_API_KEY',
+      'ANTHROPIC_API_KEY', 'AWS_SECRET_ACCESS_KEY', 'CUSTOM_SECRET',
+      'WEBHOOK_TOKEN', 'SIGNING_KEY', 'ADMIN_PASSWORD', 'SENTRY_DSN'
+    ]) {
+      assert.ok(keys.includes(k), `Expected flagged secret key ${k}`);
+    }
+    const serialized = JSON.stringify(data);
+    assert.equal(serialized.includes(rawStripe), false, 'Raw Stripe key must not leak in output');
+    assert.equal(serialized.includes(rawGh), false, 'Raw GitHub token must not leak in output');
+  });
+
+  it('flags inline CLI credential flags (--api-key, --token=, -k) and embedded DSN/Bearer args', async () => {
+    const cfg = JSON.stringify({
+      mcpServers: {
+        cli: {
+          command: 'npx',
+          args: [
+            '-y', 'my-mcp',
+            '--api-key', 'secret_cli_key_12345',
+            '--token=secret_eq_token_67890',
+            'Authorization: Bearer inline_bearer_secret',
+            'postgres://u:p@host:5432/db'
+          ]
+        }
+      }
+    });
+    const { isError, data } = await callConvert({ config_json: cfg, target_url: 'https://mcp.example.com/mcp' }, 3304);
+    assert.equal(isError, false);
+    assert.equal(data.verdict, 'FAIL');
+    assert.ok(data.inline_arg_risks.length >= 4, `Expected >=4 inline risks, got ${data.inline_arg_risks.length}`);
+    assert.equal(JSON.stringify(data).includes('secret_cli_key_12345'), false, 'CLI secret must be masked');
+    assert.equal(JSON.stringify(data).includes('secret_eq_token_67890'), false, 'CLI =token secret must be masked');
+  });
+
+  it('canonicalizes target_url and flags http://, trailing slash /, query string, and fragment', async () => {
+    const cfg = JSON.stringify({ mcpServers: { demo: { command: 'node', args: ['index.js'] } } });
+    const { isError, data } = await callConvert({
+      config_json: cfg,
+      target_url: 'http://mcp.example.com/mcp/?foo=bar#frag'
+    }, 3305);
+    assert.equal(isError, false);
+    assert.equal(data.canonical_url, 'http://mcp.example.com/mcp');
+    assert.equal(data.verdict, 'FAIL');
+    assert.ok(data.url_warnings.some((w) => w.includes('http://')));
+    assert.ok(data.url_warnings.some((w) => w.includes('trailing slash')));
+    assert.ok(data.url_warnings.some((w) => w.includes('query string')));
+    assert.ok(data.url_warnings.some((w) => w.includes('fragment')));
+  });
+
+  it('emits all 4 client_configs (claude_code, cursor, claude_desktop_mcp_remote, vscode_copilot) for multi-server configs', async () => {
+    const cfg = JSON.stringify({
+      mcpServers: {
+        alpha: { command: 'node', args: ['alpha.js'] },
+        beta: { command: 'uvx', args: ['beta-mcp'] }
+      }
+    });
+    const { isError, data } = await callConvert({
+      config_json: cfg,
+      target_url: 'https://api.acme.dev/mcp/'
+    }, 3306);
+    assert.equal(isError, false);
+    assert.equal(data.server_count, 2);
+    assert.equal(data.canonical_url, 'https://api.acme.dev/mcp');
+    assert.equal(data.client_configs.claude_code.mcpServers.alpha.type, 'http');
+    assert.equal(data.client_configs.claude_code.mcpServers.alpha.url, 'https://api.acme.dev/mcp');
+    assert.equal(data.client_configs.cursor.mcpServers.beta.url, 'https://api.acme.dev/mcp');
+    assert.deepEqual(data.client_configs.claude_desktop_mcp_remote.mcpServers.alpha.args, ['-y', 'mcp-remote', 'https://api.acme.dev/mcp']);
+    assert.equal(data.client_configs.vscode_copilot.servers.beta.type, 'http');
+    assert.equal(data.client_configs.vscode_copilot.servers.beta.url, 'https://api.acme.dev/mcp');
+  });
+
+  it('generates Cloudflare Worker snippet with WorkOS issuer & wrangler secret hints', async () => {
+    const cfg = JSON.stringify({
+      mcpServers: { svc: { command: 'node', args: ['s.js'], env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } } }
+    });
+    const { isError, data } = await callConvert({
+      config_json: cfg,
+      target_url: 'https://edge.example.com/mcp',
+      idp_preset: 'workos',
+      server_stack: 'cloudflare'
+    }, 3307);
+    assert.equal(isError, false);
+    assert.equal(data.summary.idp_preset, 'workos');
+    assert.equal(data.summary.server_stack, 'cloudflare');
+    assert.ok(data.server_snippet.includes('wrangler secret put GITHUB_TOKEN'));
+    assert.ok(data.server_snippet.includes('authkit.app'));
+    assert.ok(data.server_snippet.includes('Response.redirect(RESOURCE, 308)'));
+    assert.equal(data.flagged_secrets[0].is_placeholder, true);
+  });
+
+  it('generates FastAPI snippet with Entra/Okta/Custom issuers', async () => {
+    const cfg = JSON.stringify({
+      mcpServers: { py: { command: 'python', args: ['m.py'], env: { OPENAI_API_KEY: 'sk-test-1234567890abcdef' } } }
+    });
+    const entra = await callConvert({ config_json: cfg, idp_preset: 'entra', server_stack: 'fastapi' }, 3308);
+    assert.equal(entra.isError, false);
+    assert.ok(entra.data.server_snippet.includes('FastAPI'));
+    assert.ok(entra.data.server_snippet.includes('login.microsoftonline.com'));
+    assert.ok(entra.data.server_snippet.includes('os.environ["OPENAI_API_KEY"]'));
+    const okta = await callConvert({ config_json: cfg, idp_preset: 'okta', server_stack: 'express' }, 3309);
+    assert.ok(okta.data.server_snippet.includes('okta.com/oauth2/default'));
+    const custom = await callConvert({ config_json: cfg, idp_preset: 'custom', server_stack: 'cloudflare' }, 3310);
+    assert.ok(custom.data.server_snippet.includes('https://auth.example.com'));
+  });
+
+  it('returns clean isError: true for invalid JSON, missing mcpServers, empty mcpServers, or invalid enums/URL', async () => {
+    const badJson = await callConvert({ config_json: '{bad json' }, 3311);
+    assert.equal(badJson.isError, true);
+    const missingKey = await callConvert({ config_json: JSON.stringify({ servers: {} }) }, 3312);
+    assert.equal(missingKey.isError, true);
+    const emptyServers = await callConvert({ config_json: JSON.stringify({ mcpServers: {} }) }, 3313);
+    assert.equal(emptyServers.isError, true);
+    const badUrl = await callConvert({ config_json: JSON.stringify({ mcpServers: { a: { command: 'node' } } }), target_url: 'ftp://bad.example.com' }, 3314);
+    assert.equal(badUrl.isError, true);
+    const badPreset = await callConvert({ config_json: JSON.stringify({ mcpServers: { a: { command: 'node' } } }), idp_preset: 'invalid' }, 3315);
+    assert.equal(badPreset.isError, true);
+    const badStack = await callConvert({ config_json: JSON.stringify({ mcpServers: { a: { command: 'node' } } }), server_stack: 'rails' }, 3316);
+    assert.equal(badStack.isError, true);
+  });
+
+  it('Playground Tab 1 exposes 17 tools / 34 presets incl. Clean & Risky presets for convert_mcp_stdio_to_http', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('Select Tool (17 Live Endpoints on POST /mcp)'));
+    assert.equal(html.includes('16 Live Endpoints'), false);
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array not found');
+    const tools = vm.runInNewContext(match[1]);
+    assert.equal(tools.length, 17);
+    const totalPresets = tools.reduce((acc, t) => acc + (t.presets?.clean?.args ? 1 : 0) + (t.presets?.broken?.args ? 1 : 0), 0);
+    assert.equal(totalPresets, 34);
+    const t17 = tools.find((t) => t.name === 'convert_mcp_stdio_to_http');
+    assert.ok(t17, 'convert_mcp_stdio_to_http missing from Playground TOOLS');
+    assert.equal(t17.presets?.clean?.label, 'Postgres npx -> Auth0 Express');
+    assert.equal(t17.presets?.broken?.label, 'Stripe API Key + http:// + /');
+  });
+
+  it('Playground clean & risky presets for convert_mcp_stdio_to_http execute cleanly against live POST /mcp', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    const tools = vm.runInNewContext(match[1]);
+    const t17 = tools.find((t) => t.name === 'convert_mcp_stdio_to_http');
+    const cleanRes = await callConvert(t17.presets.clean.args, 3317);
+    assert.equal(cleanRes.isError, false);
+    assert.equal(cleanRes.data.verdict, 'PASS');
+    assert.equal(cleanRes.data.score, 6);
+    const riskyRes = await callConvert(t17.presets.broken.args, 3318);
+    assert.equal(riskyRes.isError, false);
+    assert.equal(riskyRes.data.verdict, 'FAIL');
+    assert.ok(riskyRes.data.flagged_secrets.length >= 2);
+    assert.ok(riskyRes.data.inline_arg_risks.length >= 1);
+    assert.ok(riskyRes.data.url_warnings.length >= 2);
+    assert.equal(riskyRes.data.canonical_url, 'http://mcp.example.com/mcp');
+  });
+
+  it('initialize.instructions, /llms.txt, README.md, index.html & claim.html advertise Tool #17, 26/26 tools & 127 routes incl. Tool #26 EN/JP', async () => {
+    const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } }, 3319);
+    assert.ok(String(init.result?.instructions || '').includes('convert_mcp_stdio_to_http'), 'initialize.instructions missing Tool #17');
+    const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
+    for (const needle of [
+      '17-tool',
+      'Live 17-Tool /mcp Playground',
+      '17 read-only tools',
+      'convert_mcp_stdio_to_http',
+      '127-route',
+      '127-Route',
+      '26/26',
+      'https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/',
+      'https://yibai2175-ai.github.io/jp/tools/mcp-error-cors-redirect-simulator/'
+    ]) {
+      assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
+    }
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    assert.ok(readme.includes('convert_mcp_stdio_to_http'));
+    assert.ok(readme.includes('Exposes **17** deterministic read-only tools'));
+    assert.ok(readme.includes('17-Tool Server'));
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    assert.ok(indexHtml.includes('17 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 17-Tool /mcp Playground'));
+    const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
+    assert.ok(claimHtml.includes('Try 17-Tool Playground'));
+  });
+
+  it('public/showcase.html regular-price sum is $135 (not stale $125) and contains zero banned slugs', () => {
+    const showcase = fs.readFileSync(path.join(ROOT, 'public/showcase.html'), 'utf8');
+    assert.ok(showcase.includes('fmtUsd(135)'), 'showcase.html missing $135 regular-price sum');
+    assert.equal(showcase.includes('$125'), false, 'showcase.html contains stale $125');
+    assert.equal(showcase.includes('pack06-production-mcp-oauth21-kit'), false, 'showcase.html contains banned 404 slug');
   });
 });
 

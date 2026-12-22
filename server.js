@@ -1482,6 +1482,28 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'convert_mcp_stdio_to_http',
+    description: 'Offline converter and security auditor for migrating local stdio .mcp.json / claude_desktop_config.json (mcpServers) into remote Streamable HTTP MCP configurations. Detects static secrets in env keys (STRIPE_API_KEY, GITHUB_TOKEN, DATABASE_URL, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY, *_SECRET, *_TOKEN, *_KEY, *_PASSWORD, *_DSN) and inline CLI credential flags, canonicalizes target_url (flags trailing slash / and http://), emits Claude Code / Cursor / Claude Desktop mcp-remote / VS Code Copilot configs, an IdP+stack server snippet, and a migration checklist.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        config_json: { type: 'string', description: 'Raw JSON string of local stdio .mcp.json or claude_desktop_config.json containing a non-empty mcpServers object (max 100000 chars).' },
+        target_url: { type: 'string', description: 'Optional target Streamable HTTP MCP endpoint URL (e.g. https://mcp.example.com/mcp). Defaults to https://mcp.example.com/mcp.' },
+        idp_preset: { type: 'string', enum: ['auth0', 'workos', 'entra', 'okta', 'custom'], description: 'Optional OAuth 2.1 IdP preset for the generated server snippet (default: auth0).' },
+        server_stack: { type: 'string', enum: ['express', 'cloudflare', 'fastapi'], description: 'Optional target server stack for the generated RFC 9728 + Streamable HTTP snippet (default: express).' }
+      },
+      required: ['config_json'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Convert stdio MCP Config to Streamable HTTP',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -3874,6 +3896,427 @@ function inspectMcpJwtPkce({
   };
 }
 
+function maskSecretPreview(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return '<empty>';
+  if (/^\$\{[A-Z0-9_]+\}$/i.test(s) || /^\$[A-Z0-9_]+$/i.test(s) || /^<[A-Za-z0-9_.-]+>$/.test(s)) {
+    return s;
+  }
+  if (s.length <= 6) return '***';
+  return `${s.slice(0, 4)}***${s.slice(-2)}`;
+}
+
+function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_stack }) {
+  if (typeof config_json !== 'string' || !config_json.trim()) {
+    throw new Error('config_json is required and must be a non-empty JSON string containing mcpServers.');
+  }
+  const rawConfig = config_json.trim();
+  if (rawConfig.length > 100000) {
+    throw new Error('config_json exceeds maximum length of 100000 characters.');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawConfig);
+  } catch (err) {
+    throw new Error(`config_json is not valid JSON: ${err.message}`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('config_json must parse to a JSON object with a "mcpServers" object.');
+  }
+  if (!parsed.mcpServers || typeof parsed.mcpServers !== 'object' || Array.isArray(parsed.mcpServers)) {
+    throw new Error('config_json is missing a valid "mcpServers" object.');
+  }
+  const serverEntries = Object.entries(parsed.mcpServers).filter(
+    ([name, cfg]) => typeof name === 'string' && name.trim().length > 0 && cfg && typeof cfg === 'object' && !Array.isArray(cfg)
+  );
+  if (serverEntries.length === 0) {
+    throw new Error('config_json "mcpServers" object must contain at least one server definition.');
+  }
+
+  let resolvedPreset = 'auth0';
+  if (idp_preset !== undefined && idp_preset !== null && String(idp_preset).trim() !== '') {
+    const candidate = String(idp_preset).trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(RFC9728_IDP_PRESETS, candidate)) {
+      throw new Error(`Invalid idp_preset "${idp_preset}". Must be one of: auth0, workos, entra, okta, custom.`);
+    }
+    resolvedPreset = candidate;
+  }
+
+  let resolvedStack = 'express';
+  if (server_stack !== undefined && server_stack !== null && String(server_stack).trim() !== '') {
+    const candidate = String(server_stack).trim().toLowerCase();
+    if (!['express', 'cloudflare', 'fastapi'].includes(candidate)) {
+      throw new Error(`Invalid server_stack "${server_stack}". Must be one of: express, cloudflare, fastapi.`);
+    }
+    resolvedStack = candidate;
+  }
+
+  const preset = RFC9728_IDP_PRESETS[resolvedPreset];
+  const issuerUrl = preset.issuer || 'https://auth.example.com';
+
+  // Target URL canonicalization & warnings
+  const rawUrlInput = typeof target_url === 'string' && target_url.trim()
+    ? target_url.trim()
+    : 'https://mcp.example.com/mcp';
+  if (rawUrlInput.length > 2000) {
+    throw new Error('target_url exceeds maximum length of 2000 characters.');
+  }
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawUrlInput);
+  } catch {
+    throw new Error(`target_url "${rawUrlInput}" is not a valid URL.`);
+  }
+
+  const url_warnings = [];
+  const isHttp = parsedUrl.protocol === 'http:';
+  const isHttps = parsedUrl.protocol === 'https:';
+  const isLocalhost = ['localhost', '127.0.0.1', '[::1]'].includes(parsedUrl.hostname.toLowerCase());
+  if (!isHttps && !isHttp) {
+    throw new Error(`target_url protocol "${parsedUrl.protocol}" must be https: (or http: for local inspection).`);
+  }
+  if (isHttp) {
+    url_warnings.push(
+      isLocalhost
+        ? 'target_url uses plain http:// (acceptable only for localhost dev; production remote MCP requires https://).'
+        : 'target_url uses insecure http:// — remote Streamable HTTP MCP with OAuth 2.1 requires https://.'
+    );
+  }
+  const hadTrailingSlash = parsedUrl.pathname.length > 1 && parsedUrl.pathname.endsWith('/');
+  const isRootSlash = parsedUrl.pathname === '/' && rawUrlInput.endsWith('/');
+  if (hadTrailingSlash || isRootSlash) {
+    url_warnings.push(
+      'target_url has a trailing slash "/" — strip it so canonical resource URI matches RFC 8707 JWT aud exactly and avoid HTTP 308 redirect failures.'
+    );
+  }
+  if (parsedUrl.search) {
+    url_warnings.push('target_url contains a query string — stripped from canonical_url for RFC 8707/9728 resource matching.');
+  }
+  if (parsedUrl.hash) {
+    url_warnings.push('target_url contains a URL fragment (#...) — stripped from canonical_url per RFC 8707.');
+  }
+  const cleanPath = parsedUrl.pathname.replace(/\/+$/, '');
+  const canonical_url = `${parsedUrl.origin}${cleanPath}`;
+  const canonicalPath = cleanPath || '/mcp';
+  const prmUrl = `${parsedUrl.origin}/.well-known/oauth-protected-resource`;
+
+  // Secret & inline CLI credential scanners
+  const EXACT_SECRET_KEYS = new Set([
+    'STRIPE_API_KEY',
+    'GITHUB_TOKEN',
+    'DATABASE_URL',
+    'OPENAI_API_KEY',
+    'ANTHROPIC_API_KEY',
+    'AWS_SECRET_ACCESS_KEY'
+  ]);
+  const SECRET_KEY_SUFFIX_RE = /(?:_SECRET|_TOKEN|_KEY|_PASSWORD|_DSN)$/i;
+  const SECRET_VALUE_RE = /\b(?:sk_live_[A-Za-z0-9]{6,}|sk_test_[A-Za-z0-9]{6,}|sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|AKIA[0-9A-Z]{16}|xoxb-[A-Za-z0-9-]{8,}|AIza[A-Za-z0-9_-]{16,})\b|(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:[^@\s]+@/i;
+  const INLINE_FLAG_RE = /^(--(?:api[-_]?key|token|access[-_]?token|auth[-_]?token|secret|client[-_]?secret|password|pass|bearer|key|dsn|database[-_]?url)|-[kpt])(?:=(.+))?$/i;
+  const AUTH_HEADER_ARG_RE = /authorization\s*:\s*bearer\s+\S+/i;
+
+  const isPlaceholderValue = (val) => {
+    const s = String(val ?? '').trim();
+    if (!s) return true;
+    return /^\$\{[^}]+\}$/.test(s) || /^\$[A-Z_][A-Z0-9_]*$/.test(s) || /^<[^>]+>$/.test(s) || /^process\.env\.[A-Z0-9_]+$/i.test(s);
+  };
+
+  const flagged_secrets = [];
+  const inline_arg_risks = [];
+  const discoveredEnvKeys = new Set();
+
+  for (const [serverName, cfg] of serverEntries) {
+    if (cfg.env && typeof cfg.env === 'object' && !Array.isArray(cfg.env)) {
+      for (const [envKey, envVal] of Object.entries(cfg.env)) {
+        const upperKey = envKey.toUpperCase();
+        const valStr = String(envVal ?? '');
+        const keyMatched = EXACT_SECRET_KEYS.has(upperKey) || SECRET_KEY_SUFFIX_RE.test(upperKey);
+        const valMatched = SECRET_VALUE_RE.test(valStr);
+        if (keyMatched || valMatched) {
+          const placeholder = isPlaceholderValue(valStr);
+          discoveredEnvKeys.add(upperKey);
+          flagged_secrets.push({
+            server: serverName,
+            env_key: envKey,
+            severity: placeholder ? 'medium' : 'critical',
+            is_placeholder: placeholder,
+            reason: keyMatched
+              ? `Static credential env key "${envKey}" found in client stdio config — move to server-side secrets.`
+              : `Value under env key "${envKey}" matches a credential/secret pattern — move to server-side secrets.`,
+            masked_preview: maskSecretPreview(valStr)
+          });
+        }
+      }
+    }
+
+    if (Array.isArray(cfg.args)) {
+      for (let i = 0; i < cfg.args.length; i += 1) {
+        const arg = String(cfg.args[i] ?? '');
+        const flagMatch = arg.match(INLINE_FLAG_RE);
+        if (flagMatch) {
+          const flag = flagMatch[1];
+          const inlineVal = flagMatch[2] !== undefined ? flagMatch[2] : (i + 1 < cfg.args.length ? String(cfg.args[i + 1] ?? '') : '');
+          inline_arg_risks.push({
+            server: serverName,
+            flag,
+            arg_index: i,
+            severity: 'high',
+            reason: `Inline CLI credential flag "${flag}" leaks secrets via process listings (ps), shell history, and client JSON configs.`,
+            masked_arg: flagMatch[2] !== undefined
+              ? `${flag}=${maskSecretPreview(inlineVal)}`
+              : `${flag} ${maskSecretPreview(inlineVal)}`
+          });
+          if (flagMatch[2] === undefined && i + 1 < cfg.args.length) {
+            i += 1;
+          }
+          continue;
+        }
+        if (AUTH_HEADER_ARG_RE.test(arg) || SECRET_VALUE_RE.test(arg)) {
+          inline_arg_risks.push({
+            server: serverName,
+            flag: 'inline_credential',
+            arg_index: i,
+            severity: 'critical',
+            reason: 'Embedded credential/DSN/Bearer token literal detected in stdio CLI args.',
+            masked_arg: maskSecretPreview(arg)
+          });
+        }
+      }
+    }
+  }
+
+  // Build remote client configurations for all migrated servers
+  const claudeCodeServers = {};
+  const cursorServers = {};
+  const desktopRemoteServers = {};
+  const vscodeServers = {};
+  for (const [serverName] of serverEntries) {
+    claudeCodeServers[serverName] = { type: 'http', url: canonical_url };
+    cursorServers[serverName] = {
+      url: canonical_url,
+      headers: { Accept: 'application/json, text/event-stream' }
+    };
+    desktopRemoteServers[serverName] = {
+      command: 'npx',
+      args: ['-y', 'mcp-remote', canonical_url]
+    };
+    vscodeServers[serverName] = { type: 'http', url: canonical_url };
+  }
+  const client_configs = {
+    claude_code: { mcpServers: claudeCodeServers },
+    cursor: { mcpServers: cursorServers },
+    claude_desktop_mcp_remote: { mcpServers: desktopRemoteServers },
+    vscode_copilot: { servers: vscodeServers }
+  };
+
+  // Server-side secret references (safe names only)
+  const envKeyList = Array.from(discoveredEnvKeys);
+  const scopesList = preset.scopes.slice();
+  const prmObj = {
+    resource: canonical_url,
+    authorization_servers: [issuerUrl],
+    scopes_supported: scopesList,
+    bearer_methods_supported: ['header']
+  };
+  const wwwAuthHeader = `Bearer resource_metadata="${prmUrl}", scope="${scopesList.slice(0, 2).join(' ')}"`;
+
+  let server_snippet = '';
+  if (resolvedStack === 'express') {
+    const envLines = envKeyList.length
+      ? envKeyList.map((k) => `const ${k} = process.env.${k}; // server-side secret only`).join('\n')
+      : '// No static secret keys detected — bind upstream credentials via process.env.<NAME>';
+    server_snippet = [
+      `// Express (Node 22) Streamable HTTP MCP + RFC 9728 (${resolvedPreset})`,
+      `import express from 'express';`,
+      `const app = express();`,
+      `const RESOURCE = ${JSON.stringify(canonical_url)};`,
+      `const PRM = ${JSON.stringify(prmObj, null, 2)};`,
+      envLines,
+      '',
+      `app.use((req, res, next) => {`,
+      `  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');`,
+      `  if (req.method === 'OPTIONS') {`,
+      `    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');`,
+      `    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version');`,
+      `    return res.status(204).end();`,
+      `  }`,
+      `  next();`,
+      `});`,
+      '',
+      `app.get('/.well-known/oauth-protected-resource', (_req, res) => res.json(PRM));`,
+      `app.all('${canonicalPath}/', (_req, res) => res.redirect(308, '${canonicalPath}'));`,
+      `app.post('${canonicalPath}', (req, res) => {`,
+      `  if (!req.headers.authorization?.startsWith('Bearer ')) {`,
+      `    res.setHeader('WWW-Authenticate', ${JSON.stringify(wwwAuthHeader)});`,
+      `    return res.status(401).json({ error: 'unauthorized' });`,
+      `  }`,
+      `  // Verify JWT signature (JWKS), iss === ${JSON.stringify(issuerUrl)}, aud === RESOURCE (RFC 8707), exp, and scope`,
+      `  res.status(200).json({ jsonrpc: '2.0', id: req.body?.id ?? null, result: { ok: true } });`,
+      `});`
+    ].join('\n');
+  } else if (resolvedStack === 'cloudflare') {
+    const envLines = envKeyList.length
+      ? envKeyList.map((k) => `// wrangler secret put ${k}  (read via env.${k})`).join('\n')
+      : '// Bind upstream secrets with: wrangler secret put <SECRET_NAME>';
+    server_snippet = [
+      `// Cloudflare Worker Streamable HTTP MCP + RFC 9728 (${resolvedPreset})`,
+      envLines,
+      `const RESOURCE = ${JSON.stringify(canonical_url)};`,
+      `const PRM = ${JSON.stringify(prmObj, null, 2)};`,
+      `const EXPOSE = 'Mcp-Session-Id, WWW-Authenticate';`,
+      '',
+      `export default {`,
+      `  async fetch(request, env) {`,
+      `    const url = new URL(request.url);`,
+      `    if (url.pathname === '/.well-known/oauth-protected-resource') {`,
+      `      return Response.json(PRM, { headers: { 'Access-Control-Expose-Headers': EXPOSE } });`,
+      `    }`,
+      `    if (url.pathname === '${canonicalPath}/') {`,
+      `      return Response.redirect(RESOURCE, 308);`,
+      `    }`,
+      `    if (url.pathname === '${canonicalPath}' && request.method === 'POST') {`,
+      `      const auth = request.headers.get('Authorization') || '';`,
+      `      if (!auth.startsWith('Bearer ')) {`,
+      `        return new Response(JSON.stringify({ error: 'unauthorized' }), {`,
+      `          status: 401,`,
+      `          headers: { 'Content-Type': 'application/json', 'WWW-Authenticate': ${JSON.stringify(wwwAuthHeader)}, 'Access-Control-Expose-Headers': EXPOSE }`,
+      `        });`,
+      `      }`,
+      `      // Verify JWT signature (JWKS), iss === ${JSON.stringify(issuerUrl)}, aud === RESOURCE (RFC 8707), exp, and scope`,
+      `      return Response.json({ ok: true }, { headers: { 'Access-Control-Expose-Headers': EXPOSE } });`,
+      `    }`,
+      `    return new Response('Not Found', { status: 404 });`,
+      `  }`,
+      `};`
+    ].join('\n');
+  } else {
+    const envLines = envKeyList.length
+      ? envKeyList.map((k) => `${k} = os.environ["${k}"]  # server-side secret only`).join('\n')
+      : '# Load upstream secrets from os.environ[...] only';
+    server_snippet = [
+      `# FastAPI (Python) Streamable HTTP MCP + RFC 9728 (${resolvedPreset})`,
+      `import os`,
+      `from fastapi import FastAPI, Request`,
+      `from fastapi.responses import JSONResponse, RedirectResponse`,
+      '',
+      `app = FastAPI()`,
+      `RESOURCE = ${JSON.stringify(canonical_url)}`,
+      `PRM = ${JSON.stringify(prmObj, null, 2)}`,
+      envLines,
+      '',
+      `@app.get("/.well-known/oauth-protected-resource")`,
+      `def prm():`,
+      `    return JSONResponse(PRM, headers={"Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate"})`,
+      '',
+      `@app.api_route("${canonicalPath}/", methods=["GET", "POST", "DELETE"])`,
+      `def redirect_slash():`,
+      `    return RedirectResponse(url="${canonicalPath}", status_code=308)`,
+      '',
+      `@app.post("${canonicalPath}")`,
+      `async def mcp_endpoint(request: Request):`,
+      `    auth = request.headers.get("authorization", "")`,
+      `    if not auth.startswith("Bearer "):`,
+      `        return JSONResponse({"error": "unauthorized"}, status_code=401, headers={"WWW-Authenticate": ${JSON.stringify(wwwAuthHeader)}, "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate"})`,
+      `    # Verify JWT signature (JWKS), iss == ${JSON.stringify(issuerUrl)}, aud == RESOURCE (RFC 8707), exp, and scope`,
+      `    return JSONResponse({"ok": True}, headers={"Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate"})`
+    ].join('\n');
+  }
+
+  // Score (6 deterministic readiness checks)
+  const checks = [
+    {
+      id: 'valid_mcp_servers',
+      passed: true,
+      label: `Parsed ${serverEntries.length} MCP server(s) from mcpServers`
+    },
+    {
+      id: 'no_static_env_secrets',
+      passed: flagged_secrets.length === 0,
+      label: flagged_secrets.length === 0
+        ? 'No static secret env keys found in client config'
+        : `${flagged_secrets.length} static secret env key(s) detected`
+    },
+    {
+      id: 'no_inline_cli_credentials',
+      passed: inline_arg_risks.length === 0,
+      label: inline_arg_risks.length === 0
+        ? 'No inline CLI credential flags detected in args'
+        : `${inline_arg_risks.length} inline CLI credential risk(s) detected`
+    },
+    {
+      id: 'target_url_https',
+      passed: isHttps,
+      label: isHttps ? 'Target URL enforces HTTPS' : 'Target URL uses insecure http://'
+    },
+    {
+      id: 'target_url_no_trailing_slash',
+      passed: !hadTrailingSlash && !isRootSlash,
+      label: (!hadTrailingSlash && !isRootSlash)
+        ? 'Canonical URL omits trailing slash'
+        : 'Target URL includes trailing slash "/"'
+    },
+    {
+      id: 'target_url_clean_resource',
+      passed: !parsedUrl.search && !parsedUrl.hash,
+      label: (!parsedUrl.search && !parsedUrl.hash)
+        ? 'Canonical URL has no query string or fragment'
+        : 'Target URL contains query string or fragment'
+    }
+  ];
+  const score = checks.filter((c) => c.passed).length;
+  const total = checks.length;
+  const hasCriticalRisk = flagged_secrets.some((s) => !s.is_placeholder)
+    || inline_arg_risks.length > 0
+    || (isHttp && !isLocalhost);
+  const verdict = score === total ? 'PASS' : (hasCriticalRisk || score < 4 ? 'FAIL' : 'WARN');
+
+  // Ordered migration checklist
+  const migration_checklist = [];
+  if (flagged_secrets.length > 0) {
+    migration_checklist.push(
+      `Remove ${flagged_secrets.length} static secret env key(s) (${envKeyList.join(', ')}) from client stdio JSON and bind them strictly as server-side secrets.`
+    );
+  }
+  if (inline_arg_risks.length > 0) {
+    migration_checklist.push(
+      `Remove ${inline_arg_risks.length} inline CLI credential flag(s)/literal(s) from args and read upstream tokens from server runtime secrets.`
+    );
+  }
+  if (url_warnings.length > 0) {
+    migration_checklist.push(
+      `Canonicalize target URL to ${canonical_url} (HTTPS, no trailing slash, no query/fragment) and configure HTTP 308 redirect for trailing-slash requests.`
+    );
+  }
+  migration_checklist.push(
+    `Deploy ${resolvedStack} Streamable HTTP endpoint at ${canonical_url} with GET /.well-known/oauth-protected-resource (RFC 9728) referencing ${issuerUrl}.`,
+    'Return HTTP 401 with WWW-Authenticate: Bearer resource_metadata=... on unauthenticated POST requests and expose Mcp-Session-Id & WWW-Authenticate via CORS.',
+    `Enforce OAuth 2.1 + PKCE S256 and exact RFC 8707 JWT aud === "${canonical_url}" validation on the server.`,
+    'Replace local stdio entries in Claude Code, Cursor, Claude Desktop (mcp-remote), and VS Code Copilot with the generated client_configs.'
+  );
+
+  return {
+    score,
+    total,
+    verdict,
+    server_count: serverEntries.length,
+    canonical_url,
+    url_warnings,
+    flagged_secrets,
+    inline_arg_risks,
+    client_configs,
+    server_snippet,
+    migration_checklist,
+    summary: {
+      message: `${score}/${total} migration readiness checks passed (${verdict}): ${serverEntries.length} server(s), ${flagged_secrets.length} secret env key(s), ${inline_arg_risks.length} inline arg risk(s), ${url_warnings.length} URL warning(s).`,
+      idp_preset: resolvedPreset,
+      server_stack: resolvedStack,
+      issuer_url: issuerUrl,
+      secret_count: flagged_secrets.length,
+      inline_arg_risk_count: inline_arg_risks.length,
+      url_warning_count: url_warnings.length
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -4322,7 +4765,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -4468,6 +4911,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           code_verifier: args.code_verifier,
           expected_code_challenge: args.expected_code_challenge,
           now_epoch: args.now_epoch
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'convert_mcp_stdio_to_http') {
+        const res = convertMcpStdioToHttp({
+          config_json: args.config_json,
+          target_url: args.target_url,
+          idp_preset: args.idp_preset,
+          server_stack: args.server_stack
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
@@ -5130,33 +5581,35 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 16-tool public remote MCP server (RFC 9728, PRM bundle generator, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 125-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 17-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 127-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 16-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 17-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 16 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 125-Route EN/JP GEO Hub & 25/25 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (25 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector & MCP stdio-to-Streamable-HTTP Migrator): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 17 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 127-Route EN/JP GEO Hub & 26/26 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (26 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator & MCP Error / CORS / 308 Redirect Simulator): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
     '  - Tool #24 (EN) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/',
     '  - Tool #25 (EN) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/',
-    '- Japanese Hub & Free Tools (25/25 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #26 (EN) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/',
+    '- Japanese Hub & Free Tools (26/26 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
     '  - Tool #24 (JP) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/jp/tools/mcp-jwt-aud-pkce-inspector/',
     '  - Tool #25 (JP) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-stdio-to-streamable-http-migrator/',
+    '  - Tool #26 (JP) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/jp/tools/mcp-error-cors-redirect-simulator/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
