@@ -35,4 +35,4 @@ jobs:
         run: npm run lint
 
       - name: Run automated test suite
-        run: node --test test/server.test.mjs
+        run: node --test test/server.test.mjs test/lab-physics.test.mjs
