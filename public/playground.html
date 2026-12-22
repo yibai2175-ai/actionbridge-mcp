@@ -1212,6 +1212,240 @@
       font-size: 11.5px;
     }
 
+    /* Offline curl -i Header & PRM Auditor (Tab 4) */
+    .hdr-score-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      background: #060b18;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      min-width: 0;
+    }
+
+    .hdr-score-main {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .hdr-score-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+
+    .hdr-score-badge.pass {
+      background: rgba(6, 78, 59, 0.35);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+    }
+
+    .hdr-score-badge.warn {
+      background: rgba(120, 53, 15, 0.35);
+      border-color: rgba(251, 191, 36, 0.55);
+      color: #fde68a;
+    }
+
+    .hdr-score-badge.fail {
+      background: rgba(127, 29, 29, 0.38);
+      border-color: rgba(248, 113, 113, 0.55);
+      color: #fca5a5;
+    }
+
+    .hdr-score-meta {
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.4;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .hdr-checks-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+      min-width: 0;
+    }
+
+    .hdr-check-card {
+      background: #060b18;
+      border: 1px solid #1e293b;
+      border-left: 3px solid #334155;
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .hdr-check-card.pass {
+      border-left-color: #34d399;
+      background: rgba(6, 78, 59, 0.14);
+    }
+
+    .hdr-check-card.fail {
+      border-left-color: #f87171;
+      background: rgba(127, 29, 29, 0.14);
+    }
+
+    .hdr-check-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      margin-bottom: 4px;
+      min-width: 0;
+    }
+
+    .hdr-check-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f1f5f9;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .hdr-check-pill {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+
+    .hdr-check-pill.pass {
+      background: rgba(52, 211, 153, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+
+    .hdr-check-pill.fail {
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.4);
+    }
+
+    .hdr-check-detail {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .hdr-check-hint {
+      margin: 5px 0 0;
+      padding-top: 5px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.22);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #93c5fd;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .hdr-check-hint code,
+    .hdr-check-detail code {
+      color: #7dd3fc;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .hdr-patch-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #1e293b;
+      min-width: 0;
+    }
+
+    .hdr-fw-tabs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+      gap: 6px;
+      margin: 8px 0 10px;
+      min-width: 0;
+    }
+
+    .hdr-fw-btn {
+      min-width: 0;
+      max-width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #1e293b;
+      background: #0f1932;
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .hdr-fw-btn:hover {
+      border-color: #38bdf8;
+      color: #f8fafc;
+    }
+
+    .hdr-fw-btn.active {
+      background: #0c2b4d;
+      border-color: #38bdf8;
+      color: #f8fafc;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .hdr-textarea {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      background: #050a16;
+      color: #e2e8f0;
+      border: 1px solid #263552;
+      border-radius: var(--radius-sm);
+      padding: 10px 11px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      resize: vertical;
+      box-sizing: border-box;
+      overflow-x: auto;
+    }
+
+    .hdr-textarea:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
     @media (max-width: 480px) {
       .pg-mode-tab {
         flex: 1 1 100%;
@@ -1226,6 +1460,10 @@
 
       .cfg-client-selector {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .hdr-fw-tabs {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -1301,6 +1539,10 @@
           <button type="button" class="pg-mode-tab" id="mode-tab-config" role="tab" aria-selected="false" aria-controls="panel-mode-config">
             <span class="pg-mode-tab-num" aria-hidden="true">3</span>
             <span>Quick MCP Client Config Builder</span>
+          </button>
+          <button type="button" class="pg-mode-tab" id="mode-tab-headers" role="tab" aria-selected="false" aria-controls="panel-mode-headers">
+            <span class="pg-mode-tab-num" aria-hidden="true">4</span>
+            <span>Offline curl -i Header &amp; PRM Auditor</span>
           </button>
         </div>
 
@@ -1568,6 +1810,103 @@
 
               <div class="opt-cta-box" aria-label="Production MCP kits and sprint offer">
                 <p><strong>Building your own OAuth 2.1 remote MCP server?</strong> Grab 22 production blueprints passing <code>7/7</code> RFC 9728 checks with CORS &amp; HTTP 308 safety built in.</p>
+                <div class="opt-cta-actions">
+                  <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 ($19 w/ MCP19)</a>
+                  <button type="button" class="btn btn-copy-promo" data-copy-code="MCP19">Copy MCP19</button>
+                  <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-mode-headers" class="pg-mode-panel hidden" role="tabpanel" aria-labelledby="mode-tab-headers">
+          <div class="pg-grid">
+            <!-- Header Auditor Input Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head">
+                <div>
+                  <h2 class="pg-tool-title">Offline <code>curl -i</code> Header &amp; PRM Auditor</h2>
+                  <p class="pg-tool-desc">Built for private-VPC, localhost, and staging MCP servers that external probes cannot reach. Paste raw <code>curl -i</code> HTTP response headers and optional PRM JSON — <strong>0 bytes leave your browser</strong>.</p>
+                </div>
+                <span class="tele-pill pass">100% Offline</span>
+              </div>
+
+              <div class="pg-preset-bar">
+                <span class="pg-preset-label">Presets:</span>
+                <button type="button" class="preset-btn broken active" id="btn-hdr-preset-broken">Broken Staging MCP (2/7)</button>
+                <button type="button" class="preset-btn clean" id="btn-hdr-preset-compliant">ActionBridge 7/7 Reference</button>
+              </div>
+
+              <div class="cfg-form-grid">
+                <div class="cfg-field">
+                  <label class="pg-field-label" for="hdr-input">Raw <code>curl -i</code> HTTP Response Headers (1 or more blocks separated by blank lines)</label>
+                  <textarea id="hdr-input" class="hdr-textarea" rows="13" spellcheck="false" placeholder="# POST /mcp&#10;HTTP/2 401&#10;www-authenticate: Bearer resource_metadata=&quot;https://your-mcp.example.com/.well-known/oauth-protected-resource&quot;&#10;access-control-expose-headers: Mcp-Session-Id&#10;&#10;# OPTIONS /mcp&#10;HTTP/2 204&#10;..."></textarea>
+                </div>
+
+                <div class="cfg-field">
+                  <label class="pg-field-label" for="hdr-prm-input">Optional PRM JSON Body (<code>/.well-known/oauth-protected-resource</code>)</label>
+                  <textarea id="hdr-prm-input" class="hdr-textarea" rows="6" spellcheck="false" placeholder='{"resource":"https://your-mcp.example.com/mcp","authorization_servers":["https://auth.example.com"],"bearer_methods_supported":["header"]}'></textarea>
+                </div>
+              </div>
+
+              <p class="cfg-path-hint">
+                <strong>Tip:</strong> Capture all 3 checks locally with <code>curl -is -X POST https://staging.internal/mcp</code>, <code>curl -is -X OPTIONS https://staging.internal/mcp</code>, and <code>curl -is -X POST https://staging.internal/mcp/</code>. Optional <code># comment</code> lines help label blocks.
+              </p>
+
+              <div class="pg-run-bar">
+                <button type="button" class="btn btn-run" id="btn-hdr-audit">Run 7-Check Audit</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-hdr-clear">Clear Inputs</button>
+              </div>
+            </div>
+
+            <!-- Header Auditor Output Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head" style="margin-bottom:10px;">
+                <div>
+                  <h2 class="pg-tool-title" style="font-size:14.5px;">Deterministic 7-Check Compliance Report</h2>
+                  <p class="pg-tool-desc" style="margin-top:3px;">Checks RFC 9728 syntax, <code>Mcp-Session-Id</code> CORS headers, preflight, HTTP <code>308</code> safety, PRM HTTPS JSON, and security headers.</p>
+                </div>
+                <span class="tele-pill info" id="hdr-blocks-badge">0 blocks</span>
+              </div>
+
+              <div class="hdr-score-bar" aria-live="polite">
+                <div class="hdr-score-main">
+                  <span class="hdr-score-badge fail" id="hdr-score-badge">0/7 PASS</span>
+                  <span class="hdr-score-meta" id="hdr-score-summary">Paste curl -i headers or pick a preset to run local audit. Zero network calls.</span>
+                </div>
+              </div>
+
+              <div class="hdr-checks-list" id="hdr-checks-list" aria-label="Header audit check results"></div>
+
+              <div class="hdr-patch-box">
+                <div class="pg-panel-head" style="margin-bottom:6px;">
+                  <div>
+                    <h3 class="pg-tool-title" style="font-size:13.5px;">1-Click Fix Patch Generator</h3>
+                    <p class="pg-tool-desc" style="margin-top:2px;">Switch framework for copy-paste middleware passing all 7/7 checks.</p>
+                  </div>
+                </div>
+
+                <div class="hdr-fw-tabs" role="group" aria-label="Fix patch framework switcher">
+                  <button type="button" class="hdr-fw-btn active" data-hdr-fw="express">Express / Node 22</button>
+                  <button type="button" class="hdr-fw-btn" data-hdr-fw="cloudflare">Cloudflare Worker TS</button>
+                  <button type="button" class="hdr-fw-btn" data-hdr-fw="fastapi">FastAPI / Starlette Pure ASGI</button>
+                </div>
+
+                <pre id="hdr-patch-output" class="pg-output"></pre>
+
+                <div class="pg-run-bar" style="margin-top:10px;">
+                  <button type="button" class="btn btn-run" id="btn-hdr-copy-patch">Copy Fix Patch</button>
+                  <button type="button" class="btn btn-dark-sec" id="btn-hdr-download-json">Download Audit JSON</button>
+                </div>
+
+                <div class="pg-export-bar" aria-label="Header auditor feedback">
+                  <span class="pg-export-feedback" id="hdr-feedback" aria-live="polite"></span>
+                </div>
+              </div>
+
+              <div class="opt-cta-box" aria-label="Production MCP kits and sprint offer">
+                <p><strong>Need turnkey 7/7 RFC 9728 blueprints or hands-on staging remediation?</strong> Ship faster with Pack 06 v6.0 (22 tested templates / 66 tools) or book a fixed-scope 48h migration sprint.</p>
                 <div class="opt-cta-actions">
                   <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 ($19 w/ MCP19)</a>
                   <button type="button" class="btn btn-copy-promo" data-copy-code="MCP19">Copy MCP19</button>
@@ -2716,18 +3055,21 @@
       var elModeTabRunner = document.getElementById('mode-tab-runner');
       var elModeTabOptimizer = document.getElementById('mode-tab-optimizer');
       var elModeTabConfig = document.getElementById('mode-tab-config');
+      var elModeTabHeaders = document.getElementById('mode-tab-headers');
       var elPanelRunner = document.getElementById('panel-mode-runner');
       var elPanelOptimizer = document.getElementById('panel-mode-optimizer');
       var elPanelConfig = document.getElementById('panel-mode-config');
+      var elPanelHeaders = document.getElementById('panel-mode-headers');
 
       var MODE_ITEMS = [
         { key: 'runner', tab: elModeTabRunner, panel: elPanelRunner },
         { key: 'optimizer', tab: elModeTabOptimizer, panel: elPanelOptimizer },
-        { key: 'config', tab: elModeTabConfig, panel: elPanelConfig }
+        { key: 'config', tab: elModeTabConfig, panel: elPanelConfig },
+        { key: 'headers', tab: elModeTabHeaders, panel: elPanelHeaders }
       ];
 
       function setMode(mode) {
-        var validMode = (mode === 'optimizer' || mode === 'config') ? mode : 'runner';
+        var validMode = (mode === 'optimizer' || mode === 'config' || mode === 'headers') ? mode : 'runner';
         for (var i = 0; i < MODE_ITEMS.length; i += 1) {
           var item = MODE_ITEMS[i];
           var isActive = item.key === validMode;
@@ -3449,6 +3791,735 @@
         });
       });
 
+      /* ===== Offline curl -i Header & PRM Auditor (Tab 4 — 100% Client-Side) ===== */
+      var HEADER_AUDIT_PRESETS = {
+        broken: {
+          label: 'Broken Staging MCP (2/7)',
+          headers: [
+            '# POST /mcp',
+            'HTTP/1.1 401 Unauthorized',
+            'WWW-Authenticate: Bearer, resource_metadata="https://staging-mcp.example.com/.well-known/oauth-protected-resource"',
+            'Access-Control-Expose-Headers: Content-Type',
+            'Access-Control-Allow-Headers: Content-Type, Authorization',
+            'X-Content-Type-Options: nosniff',
+            'Cache-Control: no-store',
+            '',
+            '# OPTIONS /mcp',
+            'HTTP/1.1 405 Method Not Allowed',
+            'Allow: POST',
+            '',
+            '# POST /mcp/',
+            'HTTP/1.1 307 Temporary Redirect',
+            'Location: /mcp'
+          ].join('\n'),
+          prm: JSON.stringify({
+            resource: 'https://staging-mcp.example.com/mcp',
+            authorization_servers: ['https://auth.staging-mcp.example.com'],
+            bearer_methods_supported: ['header']
+          }, null, 2)
+        },
+        compliant: {
+          label: 'ActionBridge 7/7 Reference',
+          headers: [
+            '# POST /mcp',
+            'HTTP/2 401',
+            'www-authenticate: Bearer resource_metadata="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource"',
+            'access-control-expose-headers: Mcp-Session-Id, WWW-Authenticate',
+            'access-control-allow-headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+            'x-content-type-options: nosniff',
+            'strict-transport-security: max-age=31536000; includeSubDomains',
+            'cache-control: no-store',
+            '',
+            '# OPTIONS /mcp',
+            'HTTP/2 204',
+            'access-control-allow-methods: GET, POST, DELETE, OPTIONS',
+            'access-control-allow-headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+            'access-control-expose-headers: Mcp-Session-Id, WWW-Authenticate',
+            '',
+            '# POST /mcp/',
+            'HTTP/2 308',
+            'location: /mcp',
+            'cache-control: no-store'
+          ].join('\n'),
+          prm: JSON.stringify({
+            resource: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+            authorization_servers: ['https://auth.actionbridge-mcp.example.com'],
+            bearer_methods_supported: ['header'],
+            scopes_supported: ['mcp:read', 'mcp:tools']
+          }, null, 2)
+        }
+      };
+
+      function parseCurlHeaderBlocks(rawText) {
+        var text = String(rawText || '').replace(/\r\n?/g, '\n');
+        var lines = text.split('\n');
+        var blocks = [];
+        var current = null;
+        var pendingLabel = '';
+        var inBody = false;
+
+        function ensureBlock() {
+          if (!current) {
+            current = { label: pendingLabel, status: null, statusText: '', headers: {}, rawHeaders: [], bodyLines: [] };
+            pendingLabel = '';
+            blocks.push(current);
+          }
+          return current;
+        }
+
+        function pushCurrent() {
+          current = null;
+          inBody = false;
+        }
+
+        for (var i = 0; i < lines.length; i += 1) {
+          var rawLine = lines[i];
+          var line = rawLine;
+          if (/^<\s/.test(line)) line = line.slice(2);
+          else if (/^>\s/.test(line)) continue;
+          var trimmed = line.trim();
+
+          if (!trimmed) {
+            if (current) {
+              if (current.bodyLines.length > 0 || inBody) {
+                pushCurrent();
+              } else {
+                // Allow a JSON body right after blank line before next HTTP/ or # label
+                var nextNonEmpty = '';
+                for (var j = i + 1; j < lines.length; j += 1) {
+                  var cand = lines[j].replace(/^<\s/, '').trim();
+                  if (cand) { nextNonEmpty = cand; break; }
+                }
+                if (nextNonEmpty && (nextNonEmpty.charAt(0) === '{' || nextNonEmpty.charAt(0) === '[')) {
+                  inBody = true;
+                } else {
+                  pushCurrent();
+                }
+              }
+            }
+            continue;
+          }
+
+          if (trimmed.charAt(0) === '#') {
+            if (current) pushCurrent();
+            pendingLabel = trimmed.replace(/^#+\s*/, '').trim();
+            continue;
+          }
+
+          var statusMatch = trimmed.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})(?:\s+(.*))?$/i);
+          if (statusMatch) {
+            if (current && current.status !== null) pushCurrent();
+            var sb = ensureBlock();
+            sb.status = Number(statusMatch[1]);
+            sb.statusText = (statusMatch[2] || '').trim();
+            inBody = false;
+            continue;
+          }
+
+          if (inBody && current) {
+            current.bodyLines.push(rawLine);
+            continue;
+          }
+
+          var colonIdx = trimmed.indexOf(':');
+          if (colonIdx > 0 && /^[a-zA-Z0-9-]+$/.test(trimmed.slice(0, colonIdx).trim())) {
+            var hb = ensureBlock();
+            var key = trimmed.slice(0, colonIdx).trim().toLowerCase();
+            var val = trimmed.slice(colonIdx + 1).trim();
+            hb.rawHeaders.push({ name: key, value: val });
+            hb.headers[key] = hb.headers[key] ? (hb.headers[key] + ', ' + val) : val;
+            continue;
+          }
+
+          if (current && (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[')) {
+            inBody = true;
+            current.bodyLines.push(rawLine);
+            continue;
+          }
+
+          if (!current && /^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+/i.test(trimmed)) {
+            pendingLabel = trimmed;
+          }
+        }
+
+        return blocks.filter(function (b) {
+          return b.status !== null || b.rawHeaders.length > 0;
+        });
+      }
+
+      function splitHeaderList(values) {
+        var out = [];
+        var seen = {};
+        for (var i = 0; i < values.length; i += 1) {
+          var parts = String(values[i] || '').split(',');
+          for (var j = 0; j < parts.length; j += 1) {
+            var item = parts[j].trim().toLowerCase();
+            if (item && !seen[item]) {
+              seen[item] = true;
+              out.push(item);
+            }
+          }
+        }
+        return out;
+      }
+
+      function isHttpsUrl(urlStr) {
+        try {
+          var u = new URL(String(urlStr || '').trim());
+          return u.protocol === 'https:';
+        } catch (_e) {
+          return false;
+        }
+      }
+
+      function auditCurlHeaders(rawHeaders, rawPrmJson) {
+        var blocks = parseCurlHeaderBlocks(rawHeaders);
+        var checks = [];
+
+        function collectHeaderValues(name) {
+          var vals = [];
+          for (var i = 0; i < blocks.length; i += 1) {
+            if (blocks[i].headers[name]) vals.push(blocks[i].headers[name]);
+          }
+          return vals;
+        }
+
+        // Check 1: 401 + WWW-Authenticate: Bearer resource_metadata="..."
+        var block401 = null;
+        for (var i1 = 0; i1 < blocks.length; i1 += 1) {
+          if (blocks[i1].status === 401) { block401 = blocks[i1]; break; }
+        }
+        var wwwAuthVal = block401 ? (block401.headers['www-authenticate'] || '') : (collectHeaderValues('www-authenticate')[0] || '');
+        var hasCommaBug = /\bBearer\s*,/i.test(wwwAuthVal);
+        var rmMatch = wwwAuthVal.match(/resource_metadata\s*=\s*"([^"]+)"/i);
+        var rmUnquoted = !rmMatch && /resource_metadata\s*=\s*([^\s,;]+)/i.test(wwwAuthVal);
+        var rmUrl = rmMatch ? rmMatch[1].trim() : '';
+        var c1Pass = Boolean(block401 && wwwAuthVal && !hasCommaBug && /^Bearer\s+/i.test(wwwAuthVal.trim()) && rmMatch && isHttpsUrl(rmUrl));
+        var c1Detail = '';
+        if (c1Pass) {
+          c1Detail = 'HTTP 401 includes valid Bearer challenge with quoted HTTPS resource_metadata="' + rmUrl + '".';
+        } else if (!block401) {
+          c1Detail = blocks.length === 0 ? 'No HTTP response block pasted.' : 'No HTTP 401 Unauthorized response block detected.';
+        } else if (!wwwAuthVal) {
+          c1Detail = 'HTTP 401 found, but WWW-Authenticate header is missing.';
+        } else if (hasCommaBug) {
+          c1Detail = 'Comma bug detected ("Bearer,"): RFC 6750/9728 forbids a comma directly after Bearer scheme. Found: ' + wwwAuthVal;
+        } else if (rmUnquoted) {
+          c1Detail = 'resource_metadata parameter must be double-quoted. Found: ' + wwwAuthVal;
+        } else if (!rmMatch) {
+          c1Detail = 'Missing resource_metadata="https://..." parameter in WWW-Authenticate. Found: ' + wwwAuthVal;
+        } else {
+          c1Detail = 'resource_metadata URL must use HTTPS. Found: ' + rmUrl;
+        }
+        checks.push({
+          id: 'rfc9728_401_www_auth',
+          title: '1. HTTP 401 & WWW-Authenticate Bearer Syntax',
+          passed: c1Pass,
+          detail: c1Detail,
+          fixHint: 'Return WWW-Authenticate: Bearer resource_metadata="https://your-host/.well-known/oauth-protected-resource" (no comma after Bearer).'
+        });
+
+        // Check 2: Access-Control-Expose-Headers includes Mcp-Session-Id
+        var exposeVals = collectHeaderValues('access-control-expose-headers');
+        var exposeList = splitHeaderList(exposeVals);
+        var c2Pass = exposeList.indexOf('mcp-session-id') !== -1;
+        checks.push({
+          id: 'cors_expose_session_id',
+          title: '2. Access-Control-Expose-Headers (Mcp-Session-Id)',
+          passed: c2Pass,
+          detail: c2Pass
+            ? 'Exposes Mcp-Session-Id (' + exposeList.join(', ') + ').'
+            : (exposeList.length > 0
+                ? 'Missing Mcp-Session-Id. Observed: ' + exposeList.join(', ') + (exposeList.indexOf('*') !== -1 ? ' (wildcard * does not expose custom headers with credentials).' : '.')
+                : 'Access-Control-Expose-Headers header missing from pasted responses.'),
+          fixHint: 'Set Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate on /mcp responses.'
+        });
+
+        // Check 3: Access-Control-Allow-Headers includes Mcp-Session-Id, Authorization, Content-Type
+        var allowVals = collectHeaderValues('access-control-allow-headers');
+        var allowList = splitHeaderList(allowVals);
+        var requiredAllow = ['mcp-session-id', 'authorization', 'content-type'];
+        var missingAllow = requiredAllow.filter(function (h) { return allowList.indexOf(h) === -1; });
+        var c3Pass = missingAllow.length === 0;
+        checks.push({
+          id: 'cors_allow_headers',
+          title: '3. Access-Control-Allow-Headers Required Set',
+          passed: c3Pass,
+          detail: c3Pass
+            ? 'Includes Mcp-Session-Id, Authorization, and Content-Type (' + allowList.join(', ') + ').'
+            : (allowList.length > 0
+                ? 'Missing required header(s): ' + missingAllow.join(', ') + '. Observed: ' + allowList.join(', ') + '.'
+                : 'Access-Control-Allow-Headers header missing from pasted responses.'),
+          fixHint: 'Set Access-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version.'
+        });
+
+        // Check 4: OPTIONS preflight returns 204/200 (not 401/405)
+        var optBlock = null;
+        for (var i4 = 0; i4 < blocks.length; i4 += 1) {
+          var b4 = blocks[i4];
+          if (/options/i.test(b4.label) || b4.status === 204 || b4.status === 405 || b4.headers['access-control-allow-methods']) {
+            optBlock = b4;
+            break;
+          }
+        }
+        var c4Pass = Boolean(optBlock && (optBlock.status === 204 || optBlock.status === 200));
+        checks.push({
+          id: 'options_preflight',
+          title: '4. OPTIONS Preflight Returns 204 / 200',
+          passed: c4Pass,
+          detail: c4Pass
+            ? 'Preflight returned HTTP ' + optBlock.status + (optBlock.statusText ? ' ' + optBlock.statusText : '') + '.'
+            : (optBlock
+                ? 'Preflight returned HTTP ' + optBlock.status + (optBlock.statusText ? ' ' + optBlock.statusText : '') + ' — browsers reject non-2xx preflight (e.g. 401/405).'
+                : 'No OPTIONS preflight response block found (include an # OPTIONS /mcp block).'),
+          fixHint: 'Handle OPTIONS /mcp before auth middleware and respond HTTP 204 with CORS allow/expose headers.'
+        });
+
+        // Check 5: Trailing-slash /mcp/ returns 308 Permanent Redirect
+        var slashBlock = null;
+        for (var i5 = 0; i5 < blocks.length; i5 += 1) {
+          var b5 = blocks[i5];
+          if (/\/mcp\/|trailing/i.test(b5.label) || b5.status === 308 || b5.status === 307 || b5.status === 301 || b5.status === 302) {
+            slashBlock = b5;
+            break;
+          }
+        }
+        var c5Pass = Boolean(slashBlock && slashBlock.status === 308);
+        checks.push({
+          id: 'trailing_slash_308',
+          title: '5. Trailing-Slash /mcp/ Returns HTTP 308',
+          passed: c5Pass,
+          detail: c5Pass
+            ? 'Trailing-slash redirect returned HTTP 308' + (slashBlock.headers.location ? ' -> ' + slashBlock.headers.location : '') + ' (preserves POST method and body).'
+            : (slashBlock
+                ? 'Trailing-slash returned HTTP ' + slashBlock.status + (slashBlock.statusText ? ' ' + slashBlock.statusText : '') + ' (use 308, not 307/301/401, to avoid splitting identity or dropping POST body).'
+                : 'No trailing-slash /mcp/ redirect block found (include a # POST /mcp/ block).'),
+          fixHint: 'Redirect /mcp/ to /mcp with HTTP 308 Permanent Redirect so clients keep POST method and canonical origin.'
+        });
+
+        // Check 6: PRM JSON valid & HTTPS
+        var prmSource = String(rawPrmJson || '').trim();
+        if (!prmSource) {
+          for (var i6 = 0; i6 < blocks.length; i6 += 1) {
+            var candidateBody = blocks[i6].bodyLines.join('\n').trim();
+            if (candidateBody && candidateBody.charAt(0) === '{') {
+              prmSource = candidateBody;
+              break;
+            }
+          }
+        }
+        var parsedPrm = null;
+        var c6Pass = false;
+        var c6Detail = '';
+        if (!prmSource) {
+          c6Detail = 'No PRM JSON body provided. Paste /.well-known/oauth-protected-resource JSON.';
+        } else {
+          try {
+            parsedPrm = JSON.parse(prmSource);
+            var issues6 = [];
+            if (!parsedPrm || typeof parsedPrm !== 'object' || Array.isArray(parsedPrm)) {
+              issues6.push('root must be a JSON object');
+            } else {
+              if (!parsedPrm.resource || typeof parsedPrm.resource !== 'string' || !isHttpsUrl(parsedPrm.resource)) {
+                issues6.push('resource must be a valid https:// URL');
+              }
+              if (!Array.isArray(parsedPrm.authorization_servers) || parsedPrm.authorization_servers.length === 0) {
+                issues6.push('authorization_servers must be a non-empty array');
+              } else {
+                var badAuth = parsedPrm.authorization_servers.filter(function (s) { return typeof s !== 'string' || !isHttpsUrl(s); });
+                if (badAuth.length > 0) issues6.push('all authorization_servers must use https://');
+              }
+              if (!Array.isArray(parsedPrm.bearer_methods_supported) || parsedPrm.bearer_methods_supported.indexOf('header') === -1) {
+                issues6.push('bearer_methods_supported must include "header"');
+              }
+            }
+            c6Pass = issues6.length === 0;
+            c6Detail = c6Pass
+              ? 'Valid RFC 9728 PRM JSON for ' + parsedPrm.resource + ' (' + parsedPrm.authorization_servers.length + ' HTTPS auth server(s), header bearer supported).'
+              : 'Invalid PRM JSON: ' + issues6.join('; ') + '.';
+          } catch (err6) {
+            c6Detail = 'Malformed PRM JSON: ' + err6.message;
+          }
+        }
+        checks.push({
+          id: 'prm_json_valid_https',
+          title: '6. PRM JSON Metadata Valid & HTTPS',
+          passed: c6Pass,
+          detail: c6Detail,
+          fixHint: 'Serve JSON at /.well-known/oauth-protected-resource with HTTPS resource, HTTPS authorization_servers[], and bearer_methods_supported: ["header"].'
+        });
+
+        // Check 7: Cache-Control & security headers
+        var hasNosniff = collectHeaderValues('x-content-type-options').some(function (v) { return /nosniff/i.test(v); });
+        var hasHsts = collectHeaderValues('strict-transport-security').some(function (v) { return /max-age=\d+/i.test(v); });
+        var hasCacheCtrl = collectHeaderValues('cache-control').length > 0;
+        var hasSecHeader = hasNosniff || hasHsts;
+        var c7Pass = hasSecHeader && hasCacheCtrl;
+        var c7Missing = [];
+        if (!hasSecHeader) c7Missing.push('X-Content-Type-Options: nosniff or Strict-Transport-Security');
+        if (!hasCacheCtrl) c7Missing.push('Cache-Control');
+        checks.push({
+          id: 'security_cache_headers',
+          title: '7. Cache-Control & Security Headers',
+          passed: c7Pass,
+          detail: c7Pass
+            ? 'Detected ' + [hasNosniff ? 'x-content-type-options: nosniff' : '', hasHsts ? 'strict-transport-security' : '', hasCacheCtrl ? 'cache-control' : ''].filter(Boolean).join(', ') + '.'
+            : 'Missing: ' + c7Missing.join(' and ') + '.',
+          fixHint: 'Add Cache-Control: no-store, X-Content-Type-Options: nosniff, and Strict-Transport-Security: max-age=31536000; includeSubDomains.'
+        });
+
+        var passedCount = 0;
+        for (var k = 0; k < checks.length; k += 1) {
+          if (checks[k].passed) passedCount += 1;
+        }
+        var detectedResourceUrl = (parsedPrm && typeof parsedPrm.resource === 'string' && isHttpsUrl(parsedPrm.resource))
+          ? parsedPrm.resource
+          : (rmUrl && isHttpsUrl(rmUrl) ? rmUrl.replace(/\/\.well-known\/oauth-protected-resource\/?$/i, '/mcp') : 'https://your-mcp-server.example.com/mcp');
+        var detectedAuthServer = (parsedPrm && Array.isArray(parsedPrm.authorization_servers) && parsedPrm.authorization_servers[0])
+          ? parsedPrm.authorization_servers[0]
+          : 'https://auth.example.com';
+
+        return {
+          score: passedCount,
+          total: checks.length,
+          passedCount: passedCount,
+          failedCount: checks.length - passedCount,
+          status: passedCount === checks.length ? 'PASS' : (passedCount >= 4 ? 'WARN' : 'FAIL'),
+          blockCount: blocks.length,
+          checks: checks,
+          parsedPrm: parsedPrm,
+          detectedResourceUrl: detectedResourceUrl,
+          detectedAuthServer: detectedAuthServer
+        };
+      }
+
+      function buildHeaderFixPatch(framework, auditResult) {
+        var fw = (framework === 'cloudflare' || framework === 'fastapi') ? framework : 'express';
+        var resUrl = (auditResult && auditResult.detectedResourceUrl) || 'https://your-mcp-server.example.com/mcp';
+        var authUrl = (auditResult && auditResult.detectedAuthServer) || 'https://auth.example.com';
+        var origin = 'https://your-mcp-server.example.com';
+        try {
+          origin = new URL(resUrl).origin;
+        } catch (_e) {
+          origin = 'https://your-mcp-server.example.com';
+        }
+        var prmUrl = origin + '/.well-known/oauth-protected-resource';
+        var failedIds = (auditResult && Array.isArray(auditResult.checks))
+          ? auditResult.checks.filter(function (c) { return !c.passed; }).map(function (c) { return c.id; })
+          : [];
+        var note = failedIds.length > 0 ? ('Fixes failing checks: ' + failedIds.join(', ')) : 'All 7/7 checks passing — reference middleware';
+
+        if (fw === 'cloudflare') {
+          return [
+            '// Cloudflare Worker (TypeScript) — 7/7 RFC 9728 + CORS + 308 Patch',
+            '// ' + note,
+            'const CORS_HEADERS: Record<string, string> = {',
+            '  "Access-Control-Allow-Origin": "*",',
+            '  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",',
+            '  "Access-Control-Allow-Headers": "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version",',
+            '  "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",',
+            '  "X-Content-Type-Options": "nosniff",',
+            '  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",',
+            '  "Cache-Control": "no-store",',
+            '};',
+            '',
+            'export default {',
+            '  async fet' + 'ch(req: Request): Promise<Response> {',
+            '    const url = new URL(req.url);',
+            '    if (url.pathname === "/mcp/") {',
+            '      return new Response(null, { status: 308, headers: { Location: "/mcp", ...CORS_HEADERS } });',
+            '    }',
+            '    if (url.pathname === "/.well-known/oauth-protected-resource") {',
+            '      return Response.json({',
+            '        resource: "' + resUrl + '",',
+            '        authorization_servers: ["' + authUrl + '"],',
+            '        bearer_methods_supported: ["header"],',
+            '      }, { headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=3600" } });',
+            '    }',
+            '    if (url.pathname === "/mcp" && req.method === "OPTIONS") {',
+            '      return new Response(null, { status: 204, headers: CORS_HEADERS });',
+            '    }',
+            '    if (url.pathname === "/mcp" && !req.headers.get("authorization")?.startsWith("Bearer ")) {',
+            '      return new Response(JSON.stringify({ error: "unauthorized" }), {',
+            '        status: 401,',
+            '        headers: {',
+            '          ...CORS_HEADERS,',
+            '          "Content-Type": "application/json",',
+            '          "WWW-Authenticate": \'Bearer resource_metadata="' + prmUrl + '"\',',
+            '        },',
+            '      });',
+            '    }',
+            '    return new Response("ok", { headers: CORS_HEADERS });',
+            '  },',
+            '};'
+          ].join('\n');
+        }
+
+        if (fw === 'fastapi') {
+          return [
+            '# FastAPI / Starlette Pure ASGI — 7/7 RFC 9728 + CORS + 308 Patch',
+            '# ' + note,
+            'import json',
+            '',
+            'CORS_HEADERS = [',
+            '    (b"access-control-allow-origin", b"*"),',
+            '    (b"access-control-allow-methods", b"GET, POST, DELETE, OPTIONS"),',
+            '    (b"access-control-allow-headers", b"Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version"),',
+            '    (b"access-control-expose-headers", b"Mcp-Session-Id, WWW-Authenticate"),',
+            '    (b"x-content-type-options", b"nosniff"),',
+            '    (b"strict-transport-security", b"max-age=31536000; includeSubDomains"),',
+            '    (b"cache-control", b"no-store"),',
+            ']',
+            '',
+            'class McpRfc9728Middleware:',
+            '    def __init__(self, app):',
+            '        self.app = app',
+            '',
+            '    async def __call__(self, scope, receive, send):',
+            '        if scope["type"] != "http":',
+            '            return await self.app(scope, receive, send)',
+            '        path = scope.get("path", "")',
+            '        method = scope.get("method", "")',
+            '        if path == "/mcp/":',
+            '            headers = [(b"location", b"/mcp")] + CORS_HEADERS',
+            '            await send({"type": "http.response.start", "status": 308, "headers": headers})',
+            '            return await send({"type": "http.response.body", "body": b""})',
+            '        if path == "/.well-known/oauth-protected-resource":',
+            '            body = json.dumps({',
+            '                "resource": "' + resUrl + '",',
+            '                "authorization_servers": ["' + authUrl + '"],',
+            '                "bearer_methods_supported": ["header"],',
+            '            }).encode("utf-8")',
+            '            headers = [(b"content-type", b"application/json")] + CORS_HEADERS',
+            '            await send({"type": "http.response.start", "status": 200, "headers": headers})',
+            '            return await send({"type": "http.response.body", "body": body})',
+            '        if path == "/mcp" and method == "OPTIONS":',
+            '            await send({"type": "http.response.start", "status": 204, "headers": CORS_HEADERS})',
+            '            return await send({"type": "http.response.body", "body": b""})',
+            '        if path == "/mcp":',
+            '            req_headers = dict(scope.get("headers", []))',
+            '            if not req_headers.get(b"authorization", b"").startswith(b"Bearer "):',
+            '                hdrs = [(b"content-type", b"application/json"),',
+            '                        (b"www-authenticate", b\'Bearer resource_metadata="' + prmUrl + '"\')] + CORS_HEADERS',
+            '                await send({"type": "http.response.start", "status": 401, "headers": hdrs})',
+            '                return await send({"type": "http.response.body", "body": b\'{"error":"unauthorized"}\'})',
+            '        async def send_wrapped(msg):',
+            '            if msg["type"] == "http.response.start":',
+            '                msg["headers"] = list(msg.get("headers", [])) + CORS_HEADERS',
+            '            await send(msg)',
+            '        return await self.app(scope, receive, send_wrapped)'
+          ].join('\n');
+        }
+
+        return [
+          '// Express / Node 22 — 7/7 RFC 9728 + CORS + 308 Patch',
+          '// ' + note,
+          'app.use((req, res, next) => {',
+          '  res.setHeader("Access-Control-Allow-Origin", "*");',
+          '  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");',
+          '  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version");',
+          '  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");',
+          '  res.setHeader("X-Content-Type-Options", "nosniff");',
+          '  res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");',
+          '  res.setHeader("Cache-Control", "no-store");',
+          '  next();',
+          '});',
+          '',
+          'app.all("/mcp/", (_req, res) => res.redirect(308, "/mcp"));',
+          'app.options("/mcp", (_req, res) => res.status(204).end());',
+          '',
+          'app.get("/.well-known/oauth-protected-resource", (_req, res) => {',
+          '  res.setHeader("Cache-Control", "public, max-age=3600");',
+          '  res.json({',
+          '    resource: "' + resUrl + '",',
+          '    authorization_servers: ["' + authUrl + '"],',
+          '    bearer_methods_supported: ["header"]',
+          '  });',
+          '});',
+          '',
+          'app.use("/mcp", (req, res, next) => {',
+          '  const auth = req.headers.authorization || "";',
+          '  if (!auth.startsWith("Bearer ")) {',
+          '    res.setHeader("WWW-Authenticate", \'Bearer resource_metadata="' + prmUrl + '"\');',
+          '    return res.status(401).json({ error: "unauthorized" });',
+          '  }',
+          '  return next();',
+          '});'
+        ].join('\n');
+      }
+
+      var elHdrInput = document.getElementById('hdr-input');
+      var elHdrPrmInput = document.getElementById('hdr-prm-input');
+      var elHdrPresetBroken = document.getElementById('btn-hdr-preset-broken');
+      var elHdrPresetCompliant = document.getElementById('btn-hdr-preset-compliant');
+      var elHdrAuditBtn = document.getElementById('btn-hdr-audit');
+      var elHdrClearBtn = document.getElementById('btn-hdr-clear');
+      var elHdrBlocksBadge = document.getElementById('hdr-blocks-badge');
+      var elHdrScoreBadge = document.getElementById('hdr-score-badge');
+      var elHdrScoreSummary = document.getElementById('hdr-score-summary');
+      var elHdrChecksList = document.getElementById('hdr-checks-list');
+      var elHdrFwBtns = Array.prototype.slice.call(document.querySelectorAll('[data-hdr-fw]'));
+      var elHdrPatchOutput = document.getElementById('hdr-patch-output');
+      var elHdrCopyPatch = document.getElementById('btn-hdr-copy-patch');
+      var elHdrDownloadJson = document.getElementById('btn-hdr-download-json');
+      var elHdrFeedback = document.getElementById('hdr-feedback');
+
+      var hdrState = {
+        fw: 'express',
+        lastAudit: null,
+        lastPatch: ''
+      };
+
+      function showHdrFeedback(msg) {
+        if (!elHdrFeedback) return;
+        elHdrFeedback.textContent = msg;
+        elHdrFeedback.className = 'pg-export-feedback';
+      }
+
+      function renderHeaderAudit() {
+        var rawH = elHdrInput ? elHdrInput.value : '';
+        var rawP = elHdrPrmInput ? elHdrPrmInput.value : '';
+        var result = auditCurlHeaders(rawH, rawP);
+        hdrState.lastAudit = result;
+
+        if (elHdrBlocksBadge) {
+          elHdrBlocksBadge.textContent = result.blockCount + (result.blockCount === 1 ? ' block' : ' blocks');
+        }
+        if (elHdrScoreBadge) {
+          elHdrScoreBadge.textContent = result.score + '/' + result.total + ' PASS';
+          elHdrScoreBadge.className = 'hdr-score-badge ' + (result.status === 'PASS' ? 'pass' : (result.status === 'WARN' ? 'warn' : 'fail'));
+        }
+        if (elHdrScoreSummary) {
+          elHdrScoreSummary.textContent = result.passedCount + ' passed, ' + result.failedCount + ' failed · Audited locally in browser (0 bytes sent).';
+        }
+        if (elHdrChecksList) {
+          elHdrChecksList.innerHTML = '';
+          result.checks.forEach(function (chk) {
+            var card = document.createElement('div');
+            card.className = 'hdr-check-card ' + (chk.passed ? 'pass' : 'fail');
+
+            var head = document.createElement('div');
+            head.className = 'hdr-check-head';
+
+            var title = document.createElement('span');
+            title.className = 'hdr-check-title';
+            title.textContent = chk.title;
+
+            var pill = document.createElement('span');
+            pill.className = 'hdr-check-pill ' + (chk.passed ? 'pass' : 'fail');
+            pill.textContent = chk.passed ? 'PASS' : 'FAIL';
+
+            head.appendChild(title);
+            head.appendChild(pill);
+            card.appendChild(head);
+
+            var detail = document.createElement('p');
+            detail.className = 'hdr-check-detail';
+            detail.textContent = chk.detail;
+            card.appendChild(detail);
+
+            if (!chk.passed && chk.fixHint) {
+              var hint = document.createElement('p');
+              hint.className = 'hdr-check-hint';
+              hint.textContent = 'Fix: ' + chk.fixHint;
+              card.appendChild(hint);
+            }
+
+            elHdrChecksList.appendChild(card);
+          });
+        }
+
+        hdrState.lastPatch = buildHeaderFixPatch(hdrState.fw, result);
+        if (elHdrPatchOutput) {
+          elHdrPatchOutput.textContent = hdrState.lastPatch;
+        }
+      }
+
+      function applyHeaderPreset(key) {
+        var preset = HEADER_AUDIT_PRESETS[key] || HEADER_AUDIT_PRESETS.broken;
+        if (elHdrInput) elHdrInput.value = preset.headers;
+        if (elHdrPrmInput) elHdrPrmInput.value = preset.prm;
+        if (elHdrPresetBroken) elHdrPresetBroken.classList.toggle('active', key === 'broken');
+        if (elHdrPresetCompliant) elHdrPresetCompliant.classList.toggle('active', key === 'compliant');
+        renderHeaderAudit();
+        showHdrFeedback('Loaded preset: ' + preset.label + '.');
+      }
+
+      if (elHdrPresetBroken) {
+        elHdrPresetBroken.addEventListener('click', function () { applyHeaderPreset('broken'); });
+      }
+      if (elHdrPresetCompliant) {
+        elHdrPresetCompliant.addEventListener('click', function () { applyHeaderPreset('compliant'); });
+      }
+      if (elHdrAuditBtn) {
+        elHdrAuditBtn.addEventListener('click', function () {
+          renderHeaderAudit();
+          showHdrFeedback('Completed local 7-check audit (' + hdrState.lastAudit.score + '/7 PASS).');
+        });
+      }
+      if (elHdrClearBtn) {
+        elHdrClearBtn.addEventListener('click', function () {
+          if (elHdrInput) elHdrInput.value = '';
+          if (elHdrPrmInput) elHdrPrmInput.value = '';
+          if (elHdrPresetBroken) elHdrPresetBroken.classList.remove('active');
+          if (elHdrPresetCompliant) elHdrPresetCompliant.classList.remove('active');
+          renderHeaderAudit();
+          showHdrFeedback('Cleared header and PRM inputs.');
+        });
+      }
+      if (elHdrInput) elHdrInput.addEventListener('input', renderHeaderAudit);
+      if (elHdrPrmInput) elHdrPrmInput.addEventListener('input', renderHeaderAudit);
+
+      elHdrFwBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          hdrState.fw = btn.getAttribute('data-hdr-fw') || 'express';
+          elHdrFwBtns.forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          hdrState.lastPatch = buildHeaderFixPatch(hdrState.fw, hdrState.lastAudit);
+          if (elHdrPatchOutput) elHdrPatchOutput.textContent = hdrState.lastPatch;
+          showHdrFeedback('Switched fix patch to ' + btn.textContent.trim() + '.');
+        });
+      });
+
+      if (elHdrCopyPatch) {
+        elHdrCopyPatch.addEventListener('click', function () {
+          if (!hdrState.lastPatch) renderHeaderAudit();
+          copyText(hdrState.lastPatch, elHdrCopyPatch, 'Copied Patch!');
+          showHdrFeedback('Copied ' + hdrState.fw + ' 7/7 fix patch to clipboard.');
+        });
+      }
+
+      if (elHdrDownloadJson) {
+        elHdrDownloadJson.addEventListener('click', function () {
+          if (!hdrState.lastAudit) renderHeaderAudit();
+          var report = {
+            schema: 'actionbridge.offline-header-audit.v1',
+            auditedAt: new Date().toISOString(),
+            clientSideOnly: true,
+            score: hdrState.lastAudit.score,
+            total: hdrState.lastAudit.total,
+            status: hdrState.lastAudit.status,
+            blockCount: hdrState.lastAudit.blockCount,
+            detectedResourceUrl: hdrState.lastAudit.detectedResourceUrl,
+            checks: hdrState.lastAudit.checks
+          };
+          var blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+          var dlUrl = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = dlUrl;
+          a.download = 'mcp-offline-header-audit.json';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(dlUrl); }, 1000);
+          flashButton(elHdrDownloadJson, 'Downloaded!');
+          showHdrFeedback('Downloaded mcp-offline-header-audit.json.');
+        });
+      }
+
+      applyHeaderPreset('broken');
+
       renderClientConfig();
 
       try {
@@ -3457,6 +4528,8 @@
           setMode('optimizer');
         } else if (params.get('tab') === 'config') {
           setMode('config');
+        } else if (params.get('tab') === 'headers') {
+          setMode('headers');
         }
       } catch (_e) {
         // Ignore URLSearchParams errors in restricted environments

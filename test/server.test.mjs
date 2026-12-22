@@ -1661,4 +1661,188 @@ describe('OpenGraph & Twitter social card assets', () => {
   });
 });
 
+describe('Tab 4 — Offline curl -i Header & PRM Auditor (?tab=headers)', () => {
+  function loadHeaderAuditorCtx() {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const presetsMatch = html.match(/var HEADER_AUDIT_PRESETS = (\{[\s\S]*?\n      \});/);
+    const fnsMatch = html.match(/(function parseCurlHeaderBlocks[\s\S]*?function buildHeaderFixPatch[\s\S]*?\n        \]\.join\('\\n'\);\n      \})/);
+    assert.ok(presetsMatch, 'Missing HEADER_AUDIT_PRESETS in playground.html');
+    assert.ok(fnsMatch, 'Missing parseCurlHeaderBlocks..buildHeaderFixPatch in playground.html');
+    return vm.runInNewContext(
+      `${presetsMatch[0]}\n${fnsMatch[1]}\n({ HEADER_AUDIT_PRESETS, parseCurlHeaderBlocks, auditCurlHeaders, buildHeaderFixPatch });`,
+      { URL }
+    );
+  }
+
+  it('GET /playground exposes Tab 4 UI markers, ARIA wiring, presets, framework switcher, CTAs, and ?tab=headers deep-link', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    for (const marker of [
+      'id="mode-tab-headers"',
+      'id="panel-mode-headers"',
+      'aria-controls="panel-mode-headers"',
+      'aria-labelledby="mode-tab-headers"',
+      'id="hdr-input"',
+      'id="hdr-prm-input"',
+      'id="btn-hdr-preset-broken"',
+      'id="btn-hdr-preset-compliant"',
+      'id="hdr-score-badge"',
+      'id="hdr-checks-list"',
+      'data-hdr-fw="express"',
+      'data-hdr-fw="cloudflare"',
+      'data-hdr-fw="fastapi"',
+      'id="btn-hdr-copy-patch"',
+      'id="btn-hdr-download-json"',
+      'Copy Fix Patch',
+      'Download Audit JSON',
+      "params.get('tab') === 'headers'",
+      'https://yibai4.gumroad.com/l/wzhtph',
+      'https://yibai4.gumroad.com/l/tzjabr'
+    ]) {
+      assert.ok(html.includes(marker), `/playground missing Tab 4 marker: ${marker}`);
+    }
+  });
+
+  it('HEADER_AUDIT_PRESETS score exact 2/7 FAIL (broken) and 7/7 PASS (compliant)', () => {
+    const ctx = loadHeaderAuditorCtx();
+    const broken = ctx.auditCurlHeaders(ctx.HEADER_AUDIT_PRESETS.broken.headers, ctx.HEADER_AUDIT_PRESETS.broken.prm);
+    assert.equal(broken.total, 7);
+    assert.equal(broken.score, 2, `Expected broken preset score 2/7, got ${broken.score}/7`);
+    assert.equal(broken.status, 'FAIL');
+    const brokenById = Object.fromEntries(broken.checks.map((c) => [c.id, c]));
+    assert.equal(brokenById.rfc9728_401_www_auth.passed, false);
+    assert.match(brokenById.rfc9728_401_www_auth.detail, /comma bug/i);
+    assert.equal(brokenById.cors_expose_session_id.passed, false);
+    assert.equal(brokenById.cors_allow_headers.passed, false);
+    assert.equal(brokenById.options_preflight.passed, false);
+    assert.equal(brokenById.trailing_slash_308.passed, false);
+    assert.equal(brokenById.prm_json_valid_https.passed, true);
+    assert.equal(brokenById.security_cache_headers.passed, true);
+
+    const compliant = ctx.auditCurlHeaders(ctx.HEADER_AUDIT_PRESETS.compliant.headers, ctx.HEADER_AUDIT_PRESETS.compliant.prm);
+    assert.equal(compliant.total, 7);
+    assert.equal(compliant.score, 7, `Expected compliant preset score 7/7, got ${compliant.score}/7`);
+    assert.equal(compliant.status, 'PASS');
+    assert.equal(compliant.failedCount, 0);
+  });
+
+  it('parseCurlHeaderBlocks handles CRLF, curl -v prefixes, duplicate headers, and inline PRM JSON body', () => {
+    const ctx = loadHeaderAuditorCtx();
+    const verbose = [
+      '> POST /mcp HTTP/2',
+      '< HTTP/2 401',
+      '< www-authenticate: Bearer resource_metadata="https://priv.example.com/.well-known/oauth-protected-resource"',
+      '< access-control-expose-headers: Content-Type',
+      '< access-control-expose-headers: Mcp-Session-Id',
+      '< access-control-allow-headers: Content-Type, Authorization, Mcp-Session-Id',
+      '< x-content-type-options: nosniff',
+      '< cache-control: no-store',
+      '',
+      '# GET PRM',
+      'HTTP/2 200',
+      'content-type: application/json',
+      '',
+      '{"resource":"https://priv.example.com/mcp","authorization_servers":["https://auth.priv.example.com"],"bearer_methods_supported":["header"]}'
+    ].join('\r\n');
+
+    const blocks = ctx.parseCurlHeaderBlocks(verbose);
+    assert.equal(blocks.length, 2);
+    assert.equal(blocks[0].status, 401);
+    assert.equal(blocks[0].headers['access-control-expose-headers'], 'Content-Type, Mcp-Session-Id');
+    const res = ctx.auditCurlHeaders(verbose, '');
+    const byId = Object.fromEntries(res.checks.map((c) => [c.id, c]));
+    assert.equal(byId.rfc9728_401_www_auth.passed, true);
+    assert.equal(byId.cors_expose_session_id.passed, true);
+    assert.equal(byId.prm_json_valid_https.passed, true);
+    assert.equal(res.detectedResourceUrl, 'https://priv.example.com/mcp');
+  });
+
+  it('buildHeaderFixPatch generates Express, Cloudflare Worker TS, and FastAPI Pure ASGI patches with failing check IDs', () => {
+    const ctx = loadHeaderAuditorCtx();
+    const broken = ctx.auditCurlHeaders(ctx.HEADER_AUDIT_PRESETS.broken.headers, ctx.HEADER_AUDIT_PRESETS.broken.prm);
+
+    const expPatch = ctx.buildHeaderFixPatch('express', broken);
+    assert.ok(expPatch.includes('Express / Node 22'));
+    assert.ok(expPatch.includes('res.redirect(308, "/mcp")'));
+    assert.ok(expPatch.includes('https://staging-mcp.example.com/mcp'));
+    assert.ok(expPatch.includes('rfc9728_401_www_auth'));
+
+    const cfPatch = ctx.buildHeaderFixPatch('cloudflare', broken);
+    assert.ok(cfPatch.includes('Cloudflare Worker (TypeScript)'));
+    assert.ok(cfPatch.includes('status: 308'));
+    assert.ok(cfPatch.includes('Mcp-Session-Id'));
+    assert.ok(cfPatch.includes('https://staging-mcp.example.com/.well-known/oauth-protected-resource'));
+
+    const pyPatch = ctx.buildHeaderFixPatch('fastapi', broken);
+    assert.ok(pyPatch.includes('FastAPI / Starlette Pure ASGI'));
+    assert.ok(pyPatch.includes('class McpRfc9728Middleware'));
+    assert.ok(pyPatch.includes('"status": 308'));
+    assert.ok(pyPatch.includes('b"access-control-expose-headers"'));
+  });
+
+  it('auditCurlHeaders catches edge cases: unquoted resource_metadata, wildcard *, HTTP PRM, missing Cache-Control, malformed JSON', () => {
+    const ctx = loadHeaderAuditorCtx();
+    const edgeHeaders = [
+      '# POST /mcp',
+      'HTTP/1.1 401 Unauthorized',
+      'WWW-Authenticate: Bearer resource_metadata=https://edge.example.com/.well-known/oauth-protected-resource',
+      'Access-Control-Expose-Headers: *',
+      'Access-Control-Allow-Headers: Authorization',
+      'X-Content-Type-Options: nosniff',
+      '',
+      '# OPTIONS /mcp',
+      'HTTP/1.1 401 Unauthorized',
+      '',
+      '# POST /mcp/',
+      'HTTP/1.1 301 Moved Permanently'
+    ].join('\n');
+
+    const badPrm = '{"resource":"http://edge.example.com/mcp","authorization_servers":["http://auth.edge.example.com"],"bearer_methods_supported":["query"]}';
+    const res = ctx.auditCurlHeaders(edgeHeaders, badPrm);
+    assert.equal(res.score, 0);
+    const byId = Object.fromEntries(res.checks.map((c) => [c.id, c]));
+    assert.match(byId.rfc9728_401_www_auth.detail, /double-quoted/i);
+    assert.match(byId.cors_expose_session_id.detail, /wildcard \*/i);
+    assert.match(byId.cors_allow_headers.detail, /mcp-session-id/i);
+    assert.match(byId.options_preflight.detail, /401/);
+    assert.match(byId.trailing_slash_308.detail, /301/);
+    assert.match(byId.prm_json_valid_https.detail, /https:\/\//i);
+    assert.match(byId.security_cache_headers.detail, /Cache-Control/i);
+
+    const malformed = ctx.auditCurlHeaders('', '{not-valid-json');
+    const malById = Object.fromEntries(malformed.checks.map((c) => [c.id, c]));
+    assert.equal(malById.prm_json_valid_https.passed, false);
+    assert.match(malById.prm_json_valid_https.detail, /Malformed PRM JSON/i);
+  });
+
+  it('GET / links /playground?tab=headers and /llms.txt documents 4-tab /playground including ?tab=headers', async () => {
+    const home = await (await fetch(`${BASE_URL}/`)).text();
+    assert.ok(home.includes('href="/playground?tab=headers"'), 'GET / missing /playground?tab=headers quick-launch link');
+
+    const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
+    assert.ok(llms.includes('4 tabs:'), '/llms.txt missing 4 tabs description');
+    assert.ok(llms.includes('/playground?tab=headers'), '/llms.txt missing /playground?tab=headers URL');
+  });
+
+  it('OPSEC & mobile safety: playground.html inline JS valid, zero Google Fonts, zero raw CJK, zero banned slugs, zero raw minmax(>=240px)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(scripts.length >= 1, 'Missing inline script in playground.html');
+    for (const src of scripts) {
+      assert.doesNotThrow(() => new vm.Script(src, { filename: 'public/playground.html' }), 'playground.html inline JS syntax error');
+    }
+    assert.equal(/fonts\.googleapis\.com/i.test(html), false, 'playground.html contains fonts.googleapis.com');
+    assert.equal(/fonts\.gstatic\.com/i.test(html), false, 'playground.html contains fonts.gstatic.com');
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(html), false, 'playground.html contains raw CJK characters');
+    assert.equal(html.includes('pack06-production-mcp-oauth21-kit'), false, 'playground.html contains banned 404 slug');
+    const rawMinmaxHazards = [...html.matchAll(/minmax\(\s*(\d+)px\s*,/gi)].filter((m) => Number(m[1]) >= 240);
+    assert.deepEqual(rawMinmaxHazards, [], 'playground.html contains raw minmax(>=240px) hazard');
+    assert.ok(html.includes('.hdr-check-card'), 'playground.html missing .hdr-check-card CSS');
+    assert.ok(html.includes('overflow-wrap: anywhere;'), 'playground.html missing overflow-wrap: anywhere');
+  });
+});
+
+
 
