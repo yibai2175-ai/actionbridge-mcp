@@ -8829,7 +8829,7 @@ app.get('/llms.txt', (_req, res) => {
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Health Check (JSON): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/health',
-    '- Glama Verified Connector (Grade A): https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp',
+    '- Glama MCP Connector: https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
     '- Live 22-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',

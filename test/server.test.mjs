@@ -4322,7 +4322,7 @@ describe('Wave 36 — Tool #20 design_mcp_oauth_scopes (OAuth 2.1 least-privileg
   });
 });
 
-describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & Tool #21 advise_mcp_client_registration', () => {
+describe('Wave 37 — GET /health JSON, Glama MCP Connector backlink, 30/30 footer & Tool #21 advise_mcp_client_registration', () => {
   async function callAdvise(args, id) {
     const rpc = await callMcp('tools/call', { name: 'advise_mcp_client_registration', arguments: args }, id);
     const isError = Boolean(rpc.result?.isError);
@@ -4350,12 +4350,12 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     });
   });
 
-  it('GET / includes Glama Verified Connector (Grade A) backlink and 30/30 EN/JP Tools footer (no stale 20/20)', async () => {
+  it('GET / includes Glama MCP Connector backlink and 30/30 EN/JP Tools footer (no stale 20/20)', async () => {
     const res = await fetch(`${BASE_URL}/`);
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes('https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp'));
-    assert.ok(html.includes('Glama Verified Connector (Grade A)'));
+    assert.ok(html.includes('Glama MCP Connector'));
     assert.ok(html.includes('30/30 EN/JP Tools'));
     assert.ok(html.includes('30/30 EN/JP Browser Tools'));
     assert.equal(html.includes('20/20 EN/JP Tools'), false);
@@ -4575,7 +4575,7 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     assert.ok(indexHtml.includes('22 public MCP tools'));
     assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
     assert.ok(indexHtml.includes('https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp'));
-    assert.ok(indexHtml.includes('Glama Verified Connector (Grade A)'));
+    assert.ok(indexHtml.includes('Glama MCP Connector'));
     assert.ok(indexHtml.includes('30/30 EN/JP Tools'));
     const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
     assert.ok(claimHtml.includes('Try 22-Tool Playground'));
