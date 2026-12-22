@@ -1504,6 +1504,53 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'simulate_mcp_transport_error',
+    description: 'Deterministic MCP Streamable HTTP transport error simulator and root-cause diagnostician. Evaluates redirect downgrades (301/302/307), missing Access-Control-Expose-Headers: Mcp-Session-Id, blocked CORS OPTIONS preflights, comma-joined RFC 9728 WWW-Authenticate header bugs, JSON-RPC 2.0 error codes (-32700, -32600, -32601, -32602, -32603, -32001), HTTP 406/415/5xx failures, and SSE proxy buffering. Returns numeric health score (0-100), severity (CRITICAL/HIGH/WARN/PASS), verdict, affected_clients, spec_violations, checks, copyable fix_snippet for express/cloudflare/fastapi/nginx, and summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scenario: {
+          type: 'string',
+          enum: [
+            'redirect_307_downgrade',
+            'missing_expose_session',
+            'options_blocked',
+            'www_auth_comma_bug',
+            'jsonrpc_error_triage',
+            'sse_proxy_buffering',
+            'custom'
+          ],
+          description: 'Transport failure scenario preset to simulate, or "custom" to diagnose raw http_status/headers/body.'
+        },
+        http_status: {
+          type: 'integer',
+          minimum: 100,
+          maximum: 599,
+          description: 'Optional HTTP response status code (100-599), e.g. 200, 307, 308, 400, 401, 403, 406, 502.'
+        },
+        headers: {
+          description: 'Optional HTTP response headers as either a JSON object ({ "header": "value" }) or raw curl -i header text (max 20000 chars).'
+        },
+        body: {
+          description: 'Optional HTTP response body string or JSON-RPC error object (max 40000 chars).'
+        },
+        stack: {
+          type: 'string',
+          enum: ['express', 'cloudflare', 'fastapi', 'nginx'],
+          description: 'Target server/proxy stack for the copyable fix_snippet (default: express).'
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Simulate & Diagnose MCP Transport Error',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -4317,6 +4364,619 @@ function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_sta
   };
 }
 
+function simulateMcpTransportError({ scenario, http_status, headers, body, stack }) {
+  const ALLOWED_SCENARIOS = [
+    'redirect_307_downgrade',
+    'missing_expose_session',
+    'options_blocked',
+    'www_auth_comma_bug',
+    'jsonrpc_error_triage',
+    'sse_proxy_buffering',
+    'custom'
+  ];
+  const ALLOWED_STACKS = ['express', 'cloudflare', 'fastapi', 'nginx'];
+
+  const hasScenario = scenario !== undefined && scenario !== null && String(scenario).trim() !== '';
+  const hasStatus = http_status !== undefined && http_status !== null && http_status !== '';
+  const hasHeaders = headers !== undefined && headers !== null && (
+    (typeof headers === 'string' && headers.trim() !== '')
+    || (typeof headers === 'object' && !Array.isArray(headers) && Object.keys(headers).length > 0)
+  );
+  const hasBody = body !== undefined && body !== null && (
+    (typeof body === 'string' && body.trim() !== '')
+    || (typeof body === 'object')
+  );
+
+  if (headers !== undefined && headers !== null && (typeof headers !== 'string' && (typeof headers !== 'object' || Array.isArray(headers)))) {
+    throw new Error('headers must be a plain object or raw HTTP header string.');
+  }
+  if (typeof headers === 'string' && headers.length > 20000) {
+    throw new Error('headers exceeds maximum length of 20000 characters.');
+  }
+
+  let bodyStr = '';
+  if (body !== undefined && body !== null) {
+    bodyStr = typeof body === 'string' ? body : JSON.stringify(body);
+    if (bodyStr.length > 40000) {
+      throw new Error('body exceeds maximum length of 40000 characters.');
+    }
+  }
+
+  if (!hasScenario && !hasStatus && !hasHeaders && !hasBody) {
+    throw new Error('Provide scenario, or at least one of http_status, headers, or body.');
+  }
+
+  const resolvedScenario = hasScenario ? String(scenario).trim().toLowerCase() : 'custom';
+  if (!ALLOWED_SCENARIOS.includes(resolvedScenario)) {
+    throw new Error(`Invalid scenario "${scenario}". Allowed values: ${ALLOWED_SCENARIOS.join(', ')}.`);
+  }
+
+  const resolvedStack = (stack !== undefined && stack !== null && String(stack).trim() !== '')
+    ? String(stack).trim().toLowerCase()
+    : 'express';
+  if (!ALLOWED_STACKS.includes(resolvedStack)) {
+    throw new Error(`Invalid stack "${stack}". Allowed values: ${ALLOWED_STACKS.join(', ')}.`);
+  }
+
+  let parsedStatus = null;
+  if (hasStatus) {
+    const num = Number(http_status);
+    if (!Number.isInteger(num) || num < 100 || num > 599) {
+      throw new Error(`Invalid http_status "${http_status}". Must be an integer between 100 and 599.`);
+    }
+    parsedStatus = num;
+  }
+
+  if (resolvedScenario === 'custom' && parsedStatus === null && !hasHeaders && !hasBody) {
+    throw new Error('Scenario "custom" requires at least one of http_status, headers, or body.');
+  }
+
+  // Normalize headers map (lowercase keys; preserve comma-joined duplicate headers)
+  const normHeaders = {};
+  let statusFromRawHeaders = null;
+  const appendHeader = (k, v) => {
+    const key = String(k || '').trim().toLowerCase();
+    const val = String(v ?? '').trim();
+    if (!key) return;
+    if (Object.prototype.hasOwnProperty.call(normHeaders, key)) {
+      normHeaders[key] = `${normHeaders[key]}, ${val}`;
+    } else {
+      normHeaders[key] = val;
+    }
+  };
+
+  if (typeof headers === 'string' && headers.trim()) {
+    const lines = headers.replace(/\r\n/g, '\n').split('\n');
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const statusMatch = trimmed.match(/^HTTP\/[0-9.]+\s+(\d{3})\b/i);
+      if (statusMatch) {
+        statusFromRawHeaders = Number(statusMatch[1]);
+        continue;
+      }
+      const colonIdx = trimmed.indexOf(':');
+      if (colonIdx > 0) {
+        appendHeader(trimmed.slice(0, colonIdx), trimmed.slice(colonIdx + 1));
+      }
+    }
+  } else if (headers && typeof headers === 'object' && !Array.isArray(headers)) {
+    const rawJson = JSON.stringify(headers);
+    if (rawJson.length > 20000) {
+      throw new Error('headers exceeds maximum serialized length of 20000 characters.');
+    }
+    for (const [k, v] of Object.entries(headers)) {
+      if (Array.isArray(v)) {
+        for (const item of v) appendHeader(k, item);
+      } else {
+        appendHeader(k, v);
+      }
+    }
+  }
+
+  // Scenario defaults (applied when caller leaves fields unspecified)
+  const PRESETS = {
+    redirect_307_downgrade: {
+      http_status: 307,
+      headers: {
+        location: 'http://mcp.example.com/mcp',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ error: 'Temporary Redirect from /mcp/ to http://mcp.example.com/mcp' })
+    },
+    missing_expose_session: {
+      http_status: 200,
+      headers: {
+        'content-type': 'application/json',
+        'access-control-allow-origin': 'https://claude.ai',
+        'access-control-expose-headers': 'Content-Type',
+        'mcp-session-id': 'sess_example_019a2b'
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } })
+    },
+    options_blocked: {
+      http_status: 403,
+      headers: {
+        'content-type': 'application/json',
+        allow: 'POST'
+      },
+      body: JSON.stringify({ error: 'Forbidden: OPTIONS preflight rejected' })
+    },
+    www_auth_comma_bug: {
+      http_status: 401,
+      headers: {
+        'content-type': 'application/json',
+        'www-authenticate': 'Bearer realm="mcp", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource", Bearer error="invalid_token"'
+      },
+      body: JSON.stringify({ error: 'unauthorized', error_description: 'Missing or invalid Bearer token' })
+    },
+    jsonrpc_error_triage: {
+      http_status: 400,
+      headers: {
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } })
+    },
+    sse_proxy_buffering: {
+      http_status: 200,
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'x-accel-buffering': 'yes',
+        'cache-control': 'public, max-age=60'
+      },
+      body: 'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n'
+    }
+  };
+
+  const preset = PRESETS[resolvedScenario] || null;
+  const effectiveStatus = parsedStatus !== null
+    ? parsedStatus
+    : (statusFromRawHeaders !== null ? statusFromRawHeaders : (preset ? preset.http_status : 200));
+
+  const effectiveHeaders = preset ? { ...preset.headers, ...normHeaders } : { ...normHeaders };
+  const effectiveBody = hasBody ? bodyStr : (preset ? preset.body : '');
+
+  // Extract JSON-RPC payload if present
+  let parsedBody = null;
+  if (effectiveBody.trim().startsWith('{')) {
+    try {
+      parsedBody = JSON.parse(effectiveBody);
+    } catch {
+      parsedBody = null;
+    }
+  }
+
+  const locationVal = String(effectiveHeaders.location || '').trim();
+  const acaoVal = String(effectiveHeaders['access-control-allow-origin'] || '').trim();
+  const acamVal = String(effectiveHeaders['access-control-allow-methods'] || '').trim().toUpperCase();
+  const acehVal = String(effectiveHeaders['access-control-expose-headers'] || '').trim().toLowerCase();
+  const wwwAuthVal = String(effectiveHeaders['www-authenticate'] || '').trim();
+  const contentTypeVal = String(effectiveHeaders['content-type'] || '').trim().toLowerCase();
+  const xAccelVal = String(effectiveHeaders['x-accel-buffering'] || '').trim().toLowerCase();
+  const cacheControlVal = String(effectiveHeaders['cache-control'] || '').trim().toLowerCase();
+
+  // Check 1: Redirect safety (301/302/303/307 break POST /mcp clients; only canonical 200/401 or 308 is safe)
+  const isUnsafeRedirect = [301, 302, 303, 307].includes(effectiveStatus);
+  const redirectSafe = !isUnsafeRedirect;
+
+  // Check 2: HTTPS no-downgrade on Location
+  const hasHttpDowngrade = /^http:\/\//i.test(locationVal) && !/^http:\/\/(localhost|127\.0\.0\.1|\[\:\:1\])(:|\/|$)/i.test(locationVal);
+  const httpsNoDowngrade = !hasHttpDowngrade;
+
+  // Check 3: CORS preflight safety
+  const isOptionsBlocked = resolvedScenario === 'options_blocked'
+    ? (effectiveStatus === 403 || effectiveStatus === 405 || effectiveStatus === 404 || !acaoVal)
+    : (
+      ((effectiveStatus === 403 || effectiveStatus === 405) && !acaoVal)
+      || (effectiveStatus === 204 && !acaoVal && Object.keys(effectiveHeaders).length > 0 && !wwwAuthVal)
+      || (acamVal.length > 0 && !acamVal.includes('OPTIONS') && !acamVal.includes('*'))
+    );
+  const corsPreflightOk = !isOptionsBlocked;
+
+  // Check 4: Access-Control-Expose-Headers includes Mcp-Session-Id
+  const corsContextPresent = Boolean(acaoVal) || Boolean(acehVal) || Boolean(effectiveHeaders['mcp-session-id']) || resolvedScenario === 'missing_expose_session';
+  const exposesSessionId = acehVal.split(',').map((s) => s.trim()).includes('mcp-session-id') || acehVal === '*';
+  const exposeSessionOk = corsContextPresent ? exposesSessionId : true;
+
+  // Check 5: RFC 9728 WWW-Authenticate validity & comma-bug check
+  const rmMatches = wwwAuthVal.match(/resource_metadata\s*=/gi) || [];
+  const hasCommaJoinedChallenge = /,\s*(?:Bearer|Basic|Digest|DPoP)\b/i.test(wwwAuthVal) || rmMatches.length > 1;
+  const rmValueMatch = wwwAuthVal.match(/resource_metadata\s*=\s*(?:"([^"]*)"|([^\s,]+))/i);
+  const rmValue = rmValueMatch ? (rmValueMatch[1] ?? rmValueMatch[2] ?? '') : '';
+  const rmQuoted = rmValueMatch ? wwwAuthVal.slice(rmValueMatch.index).includes(`"${rmValue}"`) : false;
+  const rmInsecure = /^http:\/\//i.test(rmValue) && !/^http:\/\/(localhost|127\.0\.0\.1|\[\:\:1\])(:|\/|$)/i.test(rmValue);
+  let wwwAuthFailDetail = '';
+  if (effectiveStatus === 401 && !wwwAuthVal) {
+    wwwAuthFailDetail = 'HTTP 401 response omits WWW-Authenticate header (RFC 9728 §5.1).';
+  } else if (wwwAuthVal) {
+    if (hasCommaJoinedChallenge) {
+      wwwAuthFailDetail = 'Comma-joined multiple WWW-Authenticate challenges or duplicate resource_metadata= detected (breaks single-scheme Bearer parsers).';
+    } else if (!rmValueMatch) {
+      wwwAuthFailDetail = 'WWW-Authenticate header is missing resource_metadata="<origin>/.well-known/oauth-protected-resource".';
+    } else if (!rmQuoted) {
+      wwwAuthFailDetail = 'resource_metadata parameter value must be double-quoted per RFC 9728 / RFC 9110.';
+    } else if (rmInsecure) {
+      wwwAuthFailDetail = `resource_metadata URL uses insecure http:// (${rmValue}).`;
+    }
+  }
+  const wwwAuthValid = !wwwAuthFailDetail;
+
+  // Check 6: JSON-RPC 2.0 envelope & HTTP protocol error triage
+  const JSONRPC_CATALOG = {
+    [-32700]: {
+      name: 'Parse error',
+      cause: 'Malformed JSON request body (truncated payload, invalid UTF-8, stray trailing comma, or wrong Content-Encoding).',
+      fix: 'Validate raw request body as UTF-8 JSON and confirm clients send Content-Type: application/json.'
+    },
+    [-32600]: {
+      name: 'Invalid Request',
+      cause: 'Payload is valid JSON but violates JSON-RPC 2.0 envelope rules (missing "jsonrpc":"2.0", invalid method type, or empty batch).',
+      fix: 'Ensure every request includes { "jsonrpc": "2.0", "id": ..., "method": "..." } and return HTTP 400 on envelope errors.'
+    },
+    [-32601]: {
+      name: 'Method not found',
+      cause: 'Client invoked a method or tool route not registered on this MCP server (or hit a legacy SSE /messages path).',
+      fix: 'Implement initialize, notifications/initialized, ping, tools/list, and tools/call on canonical POST /mcp.'
+    },
+    [-32602]: {
+      name: 'Invalid params',
+      cause: 'Tool or method arguments failed inputSchema validation (missing required field, wrong enum, or extra property).',
+      fix: 'Verify client arguments against tools/list inputSchema and return clear field-level validation details.'
+    },
+    [-32603]: {
+      name: 'Internal error',
+      cause: 'Unhandled server exception inside JSON-RPC dispatch or upstream API call.',
+      fix: 'Wrap tool handlers in try/catch, return structured isError: true for tool-level failures, and log correlated request IDs server-side.'
+    },
+    [-32001]: {
+      name: 'Server / Auth Error',
+      cause: 'Server-defined authentication, session, or policy rejection returned inside JSON-RPC body.',
+      fix: 'Reject unauthenticated requests with HTTP 401 + RFC 9728 WWW-Authenticate header instead of HTTP 200 with -32001.'
+    }
+  };
+
+  let jsonrpcError = null;
+  if (parsedBody && parsedBody.error && typeof parsedBody.error === 'object' && Number.isInteger(Number(parsedBody.error.code))) {
+    const code = Number(parsedBody.error.code);
+    const entry = JSONRPC_CATALOG[code] || {
+      name: 'Application / Server error',
+      cause: String(parsedBody.error.message || 'Unspecified JSON-RPC error.'),
+      fix: 'Inspect server logs and align error codes with JSON-RPC 2.0 (-32700..-32603) or HTTP 401/403/400 status semantics.'
+    };
+    jsonrpcError = {
+      code,
+      name: entry.name,
+      message: String(parsedBody.error.message || entry.name),
+      cause: entry.cause,
+      fix: entry.fix
+    };
+  }
+
+  let jsonrpcEnvelopeOk = true;
+  let jsonrpcFailDetail = '';
+  if (jsonrpcError) {
+    jsonrpcEnvelopeOk = false;
+    jsonrpcFailDetail = `JSON-RPC ${jsonrpcError.code} (${jsonrpcError.name}): ${jsonrpcError.cause}`;
+  } else if (effectiveStatus === 406) {
+    jsonrpcEnvelopeOk = false;
+    jsonrpcFailDetail = 'HTTP 406 Not Acceptable: server rejected client Accept header (Streamable HTTP expects application/json, text/event-stream).';
+  } else if (effectiveStatus === 415) {
+    jsonrpcEnvelopeOk = false;
+    jsonrpcFailDetail = 'HTTP 415 Unsupported Media Type: missing or invalid Content-Type: application/json.';
+  } else if (effectiveStatus === 400 || effectiveStatus === 404 || effectiveStatus >= 500) {
+    jsonrpcEnvelopeOk = false;
+    jsonrpcFailDetail = `HTTP ${effectiveStatus} transport/endpoint error on MCP request.`;
+  } else if (resolvedScenario === 'jsonrpc_error_triage' && !jsonrpcError) {
+    jsonrpcEnvelopeOk = false;
+    jsonrpcFailDetail = `HTTP ${effectiveStatus} JSON-RPC / transport error triage triggered.`;
+  }
+
+  // Check 7: SSE proxy buffering disabled
+  const isSseContext = contentTypeVal.includes('text/event-stream')
+    || resolvedScenario === 'sse_proxy_buffering'
+    || ['yes', 'on', '1', 'true'].includes(xAccelVal);
+  const bufferingExplicitlyOn = ['yes', 'on', '1', 'true'].includes(xAccelVal);
+  const bufferingExplicitlyOff = xAccelVal === 'no' || xAccelVal === '0' || xAccelVal === 'off';
+  const cacheBlocksStream = /public|max-age=(?:[1-9]\d*)/i.test(cacheControlVal) && !cacheControlVal.includes('no-cache') && !cacheControlVal.includes('no-store');
+  const sseBufferingOk = !isSseContext || (!bufferingExplicitlyOn && bufferingExplicitlyOff && !cacheBlocksStream);
+
+  // Build checks array with exact penalties
+  const checks = [
+    {
+      id: 'redirect_safe',
+      passed: redirectSafe,
+      severity: redirectSafe ? 'PASS' : (effectiveStatus === 307 && !hasHttpDowngrade ? 'HIGH' : 'CRITICAL'),
+      penalty: redirectSafe ? 0 : (effectiveStatus === 307 && !hasHttpDowngrade ? 35 : 45),
+      label: redirectSafe ? 'No unsafe 301/302/307 redirect on /mcp' : `Unsafe HTTP ${effectiveStatus} redirect on MCP endpoint`,
+      detail: redirectSafe
+        ? `HTTP ${effectiveStatus} avoids POST-dropping or temporary 307 redirects.`
+        : `HTTP ${effectiveStatus}${locationVal ? ` -> ${locationVal}` : ''} breaks Streamable HTTP POST clients; canonicalize /mcp or return HTTP 308 permanent redirect for /mcp/.`
+    },
+    {
+      id: 'https_no_downgrade',
+      passed: httpsNoDowngrade,
+      severity: httpsNoDowngrade ? 'PASS' : 'CRITICAL',
+      penalty: httpsNoDowngrade ? 0 : 25,
+      label: httpsNoDowngrade ? 'No HTTPS->HTTP redirect downgrade' : 'Location header downgrades HTTPS to insecure HTTP',
+      detail: httpsNoDowngrade
+        ? (locationVal ? `Location target stays safe (${locationVal}).` : 'No insecure http:// Location redirect header observed.')
+        : `Redirect Location "${locationVal}" downgrades TLS to http://, causing SDKs to abort or strip Authorization headers.`
+    },
+    {
+      id: 'cors_preflight_ok',
+      passed: corsPreflightOk,
+      severity: corsPreflightOk ? 'PASS' : 'HIGH',
+      penalty: corsPreflightOk ? 0 : 35,
+      label: corsPreflightOk ? 'CORS OPTIONS preflight allowed' : `CORS OPTIONS preflight blocked (HTTP ${effectiveStatus})`,
+      detail: corsPreflightOk
+        ? 'No blocked CORS preflight detected.'
+        : 'Browser MCP clients require HTTP 204/200 on OPTIONS with Access-Control-Allow-Origin and Access-Control-Allow-Methods including OPTIONS.'
+    },
+    {
+      id: 'expose_session_id',
+      passed: exposeSessionOk,
+      severity: exposeSessionOk ? 'PASS' : 'WARN',
+      penalty: exposeSessionOk ? 0 : 15,
+      label: exposeSessionOk ? 'Mcp-Session-Id exposed to browser clients' : 'Access-Control-Expose-Headers omits Mcp-Session-Id',
+      detail: exposeSessionOk
+        ? (corsContextPresent ? 'Mcp-Session-Id is exposed via Access-Control-Expose-Headers.' : 'No cross-origin CORS exposure violation observed.')
+        : `Browser clients cannot read Mcp-Session-Id (saw "${acehVal || '(missing)'}"). Add Mcp-Session-Id to Access-Control-Expose-Headers.`
+    },
+    {
+      id: 'www_auth_valid',
+      passed: wwwAuthValid,
+      severity: wwwAuthValid ? 'PASS' : 'HIGH',
+      penalty: wwwAuthValid ? 0 : 35,
+      label: wwwAuthValid ? 'RFC 9728 WWW-Authenticate header clean' : 'Invalid or comma-joined WWW-Authenticate header',
+      detail: wwwAuthValid
+        ? (wwwAuthVal ? 'Single clean Bearer challenge with quoted resource_metadata.' : 'No WWW-Authenticate violation observed.')
+        : wwwAuthFailDetail
+    },
+    {
+      id: 'jsonrpc_envelope_ok',
+      passed: jsonrpcEnvelopeOk,
+      severity: jsonrpcEnvelopeOk ? 'PASS' : 'HIGH',
+      penalty: jsonrpcEnvelopeOk ? 0 : 30,
+      label: jsonrpcEnvelopeOk ? 'JSON-RPC 2.0 / HTTP framing healthy' : (jsonrpcError ? `JSON-RPC ${jsonrpcError.code} (${jsonrpcError.name})` : `HTTP ${effectiveStatus} protocol error`),
+      detail: jsonrpcEnvelopeOk
+        ? 'No JSON-RPC 2.0 error object or 400/404/406/415/5xx failure detected.'
+        : jsonrpcFailDetail
+    },
+    {
+      id: 'sse_buffering_disabled',
+      passed: sseBufferingOk,
+      severity: sseBufferingOk ? 'PASS' : 'WARN',
+      penalty: sseBufferingOk ? 0 : 20,
+      label: sseBufferingOk ? 'SSE streaming flush safe' : 'SSE proxy buffering enabled or missing X-Accel-Buffering: no',
+      detail: sseBufferingOk
+        ? 'No SSE proxy buffering misconfiguration detected.'
+        : 'text/event-stream responses require X-Accel-Buffering: no and Cache-Control: no-cache, no-transform to avoid stalled/timed-out streams.'
+    }
+  ];
+
+  const totalPenalty = checks.reduce((sum, c) => sum + (c.passed ? 0 : c.penalty), 0);
+  const score = Math.max(0, Math.min(100, 100 - totalPenalty));
+  const failedChecks = checks.filter((c) => !c.passed);
+
+  let severity = 'PASS';
+  if (failedChecks.some((c) => c.severity === 'CRITICAL') || score <= 40) {
+    severity = 'CRITICAL';
+  } else if (failedChecks.some((c) => c.severity === 'HIGH') || score <= 74) {
+    severity = 'HIGH';
+  } else if (failedChecks.length > 0 || score < 100) {
+    severity = 'WARN';
+  }
+
+  // Affected clients & spec violations
+  const clientSet = new Set();
+  const violationSet = new Set();
+  if (!redirectSafe || !httpsNoDowngrade) {
+    for (const cl of ['Claude Code', 'Claude Desktop (mcp-remote)', 'Cursor', 'ChatGPT Connectors', 'VS Code Copilot']) clientSet.add(cl);
+    if (!redirectSafe) violationSet.add(`RFC 9110 §15.4 (HTTP ${effectiveStatus} redirect breaks POST /mcp; use canonical /mcp or HTTP 308 permanent redirect for /mcp/)`);
+    if (!httpsNoDowngrade) violationSet.add('RFC 9728 §3.1 / TLS Transport (Location header downgrades HTTPS to http://, causing Authorization stripping)');
+  }
+  if (!corsPreflightOk) {
+    for (const cl of ['claude.ai Web Connector', 'ChatGPT Web Connectors', 'Browser MCP Inspectors', 'ActionBridge /playground']) clientSet.add(cl);
+    violationSet.add('Fetch CORS Preflight Spec (OPTIONS must return 204/200 with Allow-Origin, Allow-Methods, and Allow-Headers)');
+  }
+  if (!exposeSessionOk) {
+    for (const cl of ['claude.ai Web Connector', 'Browser MCP Inspectors', 'Web-based MCP Clients']) clientSet.add(cl);
+    violationSet.add('Fetch CORS Exposure Spec (Access-Control-Expose-Headers must list Mcp-Session-Id for browser session continuity)');
+  }
+  if (!wwwAuthValid) {
+    for (const cl of ['Claude Code', 'Claude Desktop / claude.ai', 'Cursor', 'ChatGPT Connectors']) clientSet.add(cl);
+    if (hasCommaJoinedChallenge) {
+      violationSet.add('RFC 9110 §11.6.1 (comma-joined WWW-Authenticate challenges break single-scheme Bearer OAuth discovery parsers)');
+    }
+    violationSet.add('RFC 9728 §5.1 (401 must return single clean Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource")');
+  }
+  if (!jsonrpcEnvelopeOk) {
+    for (const cl of ['Claude Code', 'Cursor', 'VS Code Copilot', 'ChatGPT Connectors']) clientSet.add(cl);
+    if (jsonrpcError) {
+      violationSet.add(`JSON-RPC 2.0 Error ${jsonrpcError.code} (${jsonrpcError.name}): ${jsonrpcError.fix}`);
+    } else {
+      violationSet.add(`MCP Streamable HTTP Framing (HTTP ${effectiveStatus} rejected valid client request envelope or Accept/Content-Type headers)`);
+    }
+  }
+  if (!sseBufferingOk) {
+    for (const cl of ['Claude Code', 'Cursor', 'VS Code Copilot', 'Long-lived Streaming MCP Clients']) clientSet.add(cl);
+    violationSet.add('MCP Streamable HTTP SSE Framing (proxy buffering stalls event delivery without X-Accel-Buffering: no)');
+  }
+
+  const affected_clients = [...clientSet];
+  const spec_violations = [...violationSet];
+
+  // Root cause & verdict
+  let root_cause = 'Streamable HTTP /mcp transport headers, redirect policy, and JSON-RPC framing passed all 7 checks.';
+  let verdict = 'PASS — Streamable HTTP Transport Healthy';
+  if (failedChecks.length > 0) {
+    const primary = failedChecks.sort((a, b) => b.penalty - a.penalty)[0];
+    root_cause = primary.detail;
+    if (severity === 'CRITICAL') {
+      verdict = `CRITICAL — ${primary.label}`;
+    } else if (severity === 'HIGH') {
+      verdict = `HIGH — ${primary.label}`;
+    } else {
+      verdict = `WARN — ${primary.label}`;
+    }
+  }
+
+  // Copyable production-ready fix snippet for requested stack
+  let fix_snippet = '';
+  if (resolvedStack === 'express') {
+    fix_snippet = [
+      '// Express / Node 22 — RFC 9728 + Streamable HTTP /mcp Transport Fix',
+      'app.use((req, res, next) => {',
+      '  if (/^\\/mcp\\/+$/i.test(req.path)) {',
+      '    const qs = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";',
+      '    res.setHeader("Location", `https://${req.get("host")}/mcp${qs}`);',
+      '    res.setHeader("Access-Control-Allow-Origin", "*");',
+      '    return res.status(308).end(); // Permanent method-preserving HTTPS redirect',
+      '  }',
+      '  return next();',
+      '});',
+      'app.all("/mcp", (req, res) => {',
+      '  res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");',
+      '  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");',
+      '  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, Mcp-Session-Id");',
+      '  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");',
+      '  if (req.method === "OPTIONS") return res.status(204).end();',
+      '  if (!req.headers.authorization) {',
+      '    // Single clean RFC 9728 Bearer challenge (never comma-join multiple challenges)',
+      '    res.setHeader("WWW-Authenticate", \'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"\');',
+      '    return res.status(401).json({ error: "unauthorized" });',
+      '  }',
+      '  res.setHeader("X-Accel-Buffering", "no");',
+      '  res.setHeader("Cache-Control", "no-cache, no-transform");',
+      '  return res.status(200).json({ jsonrpc: "2.0", id: req.body?.id ?? null, result: { ok: true } });',
+      '});'
+    ].join('\n');
+  } else if (resolvedStack === 'cloudflare') {
+    fix_snippet = [
+      '// Cloudflare Worker (TS) — RFC 9728 + Streamable HTTP /mcp Transport Fix',
+      'const CORS_HEADERS = {',
+      '  "Access-Control-Allow-Origin": "*",',
+      '  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",',
+      '  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id",',
+      '  "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate"',
+      '};',
+      'export default {',
+      '  async fetch(req: Request): Promise<Response> {',
+      '    const url = new URL(req.url);',
+      '    if (/^\\/mcp\\/+$/i.test(url.pathname)) {',
+      '      url.protocol = "https:";',
+      '      url.pathname = "/mcp";',
+      '      return new Response(null, { status: 308, headers: { ...CORS_HEADERS, Location: url.toString() } });',
+      '    }',
+      '    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });',
+      '    if (!req.headers.get("Authorization")) {',
+      '      return new Response(JSON.stringify({ error: "unauthorized" }), {',
+      '        status: 401,',
+      '        headers: {',
+      '          ...CORS_HEADERS,',
+      '          "Content-Type": "application/json",',
+      '          "WWW-Authenticate": \'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"\'',
+      '        }',
+      '      });',
+      '    }',
+      '    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: true } }), {',
+      '      headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" }',
+      '    });',
+      '  }',
+      '};'
+    ].join('\n');
+  } else if (resolvedStack === 'fastapi') {
+    fix_snippet = [
+      '# FastAPI / Pure ASGI — RFC 9728 + Streamable HTTP /mcp Transport Fix',
+      'from fastapi import FastAPI, Request',
+      'from fastapi.responses import JSONResponse, Response',
+      '',
+      'app = FastAPI(redirect_slashes=False)',
+      'CORS = {',
+      '    "Access-Control-Allow-Origin": "*",',
+      '    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",',
+      '    "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id",',
+      '    "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",',
+      '}',
+      '@app.api_route("/mcp/", methods=["GET", "POST", "DELETE", "OPTIONS"])',
+      'async def redirect_mcp_slash(request: Request):',
+      '    target = str(request.url.replace(scheme="https", path="/mcp"))',
+      '    return Response(status_code=308, headers={**CORS, "Location": target})',
+      '',
+      '@app.api_route("/mcp", methods=["GET", "POST", "DELETE", "OPTIONS"])',
+      'async def mcp_endpoint(request: Request):',
+      '    if request.method == "OPTIONS":',
+      '        return Response(status_code=204, headers=CORS)',
+      '    if not request.headers.get("authorization"):',
+      '        return JSONResponse(',
+      '            {"error": "unauthorized"},',
+      '            status_code=401,',
+      '            headers={**CORS, "WWW-Authenticate": \'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"\'},',
+      '        )',
+      '    return JSONResponse({"jsonrpc": "2.0", "id": 1, "result": {"ok": True}}, headers={**CORS, "X-Accel-Buffering": "no", "Cache-Control": "no-cache, no-transform"})'
+    ].join('\n');
+  } else {
+    fix_snippet = [
+      '# Nginx Reverse Proxy — RFC 9728 + Streamable HTTP /mcp Transport Fix',
+      'location ~ ^/mcp/+$ {',
+      '  add_header Access-Control-Allow-Origin "*" always;',
+      '  return 308 https://$host/mcp$is_args$args;',
+      '}',
+      'location = /mcp {',
+      '  if ($request_method = OPTIONS) {',
+      '    add_header Access-Control-Allow-Origin "*" always;',
+      '    add_header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS" always;',
+      '    add_header Access-Control-Allow-Headers "Content-Type, Accept, Authorization, Mcp-Session-Id" always;',
+      '    add_header Access-Control-Expose-Headers "Mcp-Session-Id, WWW-Authenticate" always;',
+      '    return 204;',
+      '  }',
+      '  # Prevent upstream/proxy comma-joining duplicate WWW-Authenticate challenges',
+      '  proxy_hide_header WWW-Authenticate;',
+      '  add_header WWW-Authenticate \'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"\' always;',
+      '  add_header Access-Control-Expose-Headers "Mcp-Session-Id, WWW-Authenticate" always;',
+      '  # Disable SSE proxy buffering for Streamable HTTP event streams',
+      '  proxy_buffering off;',
+      '  proxy_cache off;',
+      '  add_header X-Accel-Buffering "no" always;',
+      '  add_header Cache-Control "no-cache, no-transform" always;',
+      '  proxy_http_version 1.1;',
+      '  proxy_set_header Connection "";',
+      '  proxy_pass http://127.0.0.1:8080;',
+      '}'
+    ].join('\n');
+  }
+
+  const cleanChecks = checks.map(({ penalty: _penalty, ...rest }) => rest);
+  const checksPassed = cleanChecks.filter((c) => c.passed).length;
+
+  return {
+    scenario: resolvedScenario,
+    stack: resolvedStack,
+    http_status: effectiveStatus,
+    score,
+    severity,
+    verdict,
+    root_cause,
+    affected_clients,
+    spec_violations,
+    checks: cleanChecks,
+    ...(jsonrpcError ? { jsonrpc_error: jsonrpcError } : {}),
+    fix_snippet,
+    summary: {
+      message: `${severity} (${score}/100) — ${checksPassed}/${cleanChecks.length} transport checks passed for "${resolvedScenario}" (HTTP ${effectiveStatus}, stack: ${resolvedStack}, ${spec_violations.length} violation(s)).`,
+      scenario: resolvedScenario,
+      stack: resolvedStack,
+      score,
+      severity,
+      http_status: effectiveStatus,
+      checks_passed: checksPassed,
+      checks_total: cleanChecks.length,
+      violation_count: spec_violations.length,
+      affected_client_count: affected_clients.length
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -4765,7 +5425,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -4919,6 +5579,15 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           target_url: args.target_url,
           idp_preset: args.idp_preset,
           server_stack: args.server_stack
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'simulate_mcp_transport_error') {
+        const res = simulateMcpTransportError({
+          scenario: args.scenario,
+          http_status: args.http_status,
+          headers: args.headers,
+          body: args.body,
+          stack: args.stack
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
@@ -5581,35 +6250,37 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 17-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 127-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 18-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 129-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 17-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 18-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 17 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 127-Route EN/JP GEO Hub & 26/26 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (26 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator & MCP Error / CORS / 308 Redirect Simulator): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 18 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 129-Route EN/JP GEO Hub & 27/27 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (27 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator & MCP SSE-to-Streamable-HTTP Migrator): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
     '  - Tool #24 (EN) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/',
     '  - Tool #25 (EN) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/',
     '  - Tool #26 (EN) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/',
-    '- Japanese Hub & Free Tools (26/26 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #27 (EN) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/',
+    '- Japanese Hub & Free Tools (27/27 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
     '  - Tool #24 (JP) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/jp/tools/mcp-jwt-aud-pkce-inspector/',
     '  - Tool #25 (JP) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-stdio-to-streamable-http-migrator/',
     '  - Tool #26 (JP) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/jp/tools/mcp-error-cors-redirect-simulator/',
+    '  - Tool #27 (JP) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-sse-to-streamable-http-migrator/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
