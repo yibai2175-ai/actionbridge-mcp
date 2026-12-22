@@ -96,9 +96,9 @@ const GUMROAD_PRODUCTS = {
     key: 'bundle_all',
     id: process.env.GUMROAD_BUNDLE_ALL_PRODUCT_ID || 'vJZNGHQfZDR_9YvlYqAmXw==',
     kind: 'download',
-    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v4.0.zip',
+    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v5.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/hrtmnw',
-    label: 'Yibai Studio All-Access STEM Creator Mega-Bundle v4.0 (All 5 Packs v2.0 — $106 Value)'
+    label: 'Yibai Studio All-Access Mega-Bundle v5.0 (Packs 01-06 — 22 MCP Templates / 66 Tools)'
   },
   custom_anim: {
     key: 'custom_anim',
@@ -119,9 +119,9 @@ const GUMROAD_PRODUCTS = {
     key: 'pack06_mcp_kit',
     id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
     kind: 'download',
-    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v5.0.zip',
+    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
-    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v5.0 (20 Templates / 60 Tools — Pack 06)'
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v6.0 (22 Templates / 66 Tools — Pack 06)'
   },
   mcp_migration_sprint: {
     key: 'mcp_migration_sprint',
@@ -2886,10 +2886,10 @@ function handlePublicMcpRpc(rpc, baseUrl) {
               url: 'https://github.com/yibai2175-ai/mcp-oauth21-starter'
             },
             {
-              tier: 'Pack 06 v5.0 (20 Production Templates)',
+              tier: 'Pack 06 v6.0 (22 Production Templates)',
               price: '$19 w/ MCP19 (reg. $29)',
               effort: '~1-2h customization',
-              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase, Google Calendar, Salesforce, Discord, Sentry, AWS S3, Cloudflare Workers/KV, BigQuery & Gmail Read-Only Triage MCP servers (60 tools, 20/20 self-tests).',
+              includes: 'Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase, Google Calendar, Salesforce, Discord, Sentry, AWS S3, Cloudflare Workers/KV, BigQuery, Gmail Read-Only Triage, mcp-schema-diff CI Guard & BibTeX Citation Auditor MCP servers (66 tools, 22/22 self-tests).',
               url: 'https://yibai4.gumroad.com/l/wzhtph'
             },
             {
@@ -3492,16 +3492,16 @@ app.get('/llms.txt', (_req, res) => {
     '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
     '- Streamable HTTP Public MCP (v2.2.0, 12 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
     '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 74-Route EN/JP GEO Hub & 17 Free Browser Tools: https://yibai2175-ai.github.io/',
+    '- 82-Route EN/JP GEO Hub & 19 Free Browser Tools: https://yibai2175-ai.github.io/',
     '- Japanese Hub & Free Tools: https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '',
     '## 18 MIT Open-Source Repositories (github.com/yibai2175-ai)',
-    '- actionbridge-mcp (v2.2.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-server-benchmark (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), latex-si-units-auditor (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
+    '- actionbridge-mcp (v2.2.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-server-benchmark (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), mcp-schema-diff (v1.0.0), bibtex-citation-auditor (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), latex-si-units-auditor (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
     '',
     '## Storefront (yibai4.gumroad.com)',
-    '- Pack 06 v5.0 (20 MCP OAuth 2.1 Templates / 60 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
+    '- Pack 06 v6.0 (22 MCP OAuth 2.1 Templates / 66 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
     '- 48h Done-For-You MCP Migration Sprint: $149 fixed — https://yibai4.gumroad.com/l/tzjabr',
-    '- All-Access STEM Creator Mega-Bundle v4.0 (Packs 01-05 v2.0, $106 value): $45 w/ BUNDLE45 (reg. $59) — https://yibai4.gumroad.com/l/hrtmnw',
+    '- All-Access Mega-Bundle v5.0 (Packs 01-06, 22 MCP Templates / 66 Tools): $45 w/ BUNDLE45 (reg. $59) — https://yibai4.gumroad.com/l/hrtmnw',
     '- Free Python STEM & OAuth 2.1 MCP Starter Pack v4.0 (8-Scene Colab + MCP Audits): $0+ — https://yibai4.gumroad.com/l/adsbb',
     '',
     '## Contact',

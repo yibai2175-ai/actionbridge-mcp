@@ -78,11 +78,11 @@ Equations~\eqref{eq:ssh_chiral} and~\eqref{eq:winding} yield gap $E_{\mathrm{gap
 const OFFER_CATALOG = {
   pack01: {
     url: 'https://yibai4.gumroad.com/l/zndgil',
-    cta: 'Get Pack 01 v2.0 ($19 w/ EARLY19)'
+    cta: 'Get Pack 01 v3.0 ($19 w/ EARLY19)'
   },
   pack02: {
     url: 'https://yibai4.gumroad.com/l/lekie',
-    cta: 'Get Pack 02 v2.0 SymPy Suite ($24)'
+    cta: 'Get Pack 02 v3.0 SymPy Suite ($24)'
   },
   pack03: {
     url: 'https://yibai4.gumroad.com/l/nvhfdx',
@@ -98,7 +98,7 @@ const OFFER_CATALOG = {
   },
   pack06: {
     url: 'https://yibai4.gumroad.com/l/wzhtph',
-    cta: 'Get Pack 06 v3.0 ($19 w/ MCP19)'
+    cta: 'Get Pack 06 v6.0 ($19 w/ MCP19)'
   },
   migration_sprint: {
     url: 'https://yibai4.gumroad.com/l/tzjabr',
@@ -106,7 +106,7 @@ const OFFER_CATALOG = {
   },
   bundle_all: {
     url: 'https://yibai4.gumroad.com/l/hrtmnw',
-    cta: 'Get Mega-Bundle v4.0 ($45 w/ BUNDLE45)'
+    cta: 'Get Mega-Bundle v5.0 ($45 w/ BUNDLE45)'
   },
   custom_anim: {
     url: 'https://yibai4.gumroad.com/l/kodakm',
@@ -784,18 +784,22 @@ function drawCardPanel(c, theme, x, y, w, h, title, rightLabel, accentColor) {
   c.fillRect(x + 20, y, w - 40, 3);
 
   const isNarrow = w < 660;
+  let rightWidth = 0;
+  if (rightLabel) {
+    c.font = `600 ${isNarrow ? 15 : 17}px "JetBrains Mono", monospace`;
+    rightWidth = c.measureText(rightLabel).width;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillStyle = theme.muted;
+    c.fillText(rightLabel, x + w - 26 - rightWidth, y + 36);
+  }
+
   c.textAlign = 'left';
   c.textBaseline = 'middle';
   c.font = `700 ${isNarrow ? 21 : 24}px Inter, -apple-system, sans-serif`;
   c.fillStyle = theme.text;
-  c.fillText(title, x + 26, y + 36);
-
-  if (rightLabel) {
-    c.font = `600 ${isNarrow ? 15 : 17}px "JetBrains Mono", monospace`;
-    const rw = c.measureText(rightLabel).width;
-    c.fillStyle = theme.muted;
-    c.fillText(rightLabel, x + w - 26 - rw, y + 36);
-  }
+  const maxTitleWidth = rightLabel ? Math.max(120, w - 52 - rightWidth - 20) : Math.max(120, w - 52);
+  c.fillText(title, x + 26, y + 36, maxTitleWidth);
 
   c.strokeStyle = theme.border;
   c.lineWidth = 1;
@@ -11408,8 +11412,8 @@ function renderFoucault(c, theme) {
     568,
     756,
     438,
-    'Exact Precession Period T(φ) = 24h / |sin φ|',
-    'Pole: 24.0h · Equator: ∞',
+    'Precession Period T(φ) = 24h/|sin φ|',
+    'Pole: 24h · Eq: ∞',
     theme.emerald
   );
 
@@ -11527,7 +11531,7 @@ function resetKarmanVortex(preWarm = true) {
       const dx = x - cx;
       const dy = y - cy;
       kv.solid[idx] = (dx * dx + dy * dy <= r * r) ? 1 : 0;
-      const pert = 0.008 * Math.sin((y / ny) * Math.PI * 2) * Math.exp(-Math.abs(x - cx - 10) / 14);
+      const pert = 0.012 * Math.sin((y / ny) * Math.PI * 2) * Math.exp(-Math.abs(x - cx - 10) / 14);
       const ux = kv.solid[idx] ? 0 : u0;
       const uy = kv.solid[idx] ? 0 : pert;
       const rho = 1.0;
@@ -11542,7 +11546,7 @@ function resetKarmanVortex(preWarm = true) {
     }
   }
   if (preWarm) {
-    stepKarmanVortex(300);
+    stepKarmanVortex(480);
   }
 }
 
@@ -11554,8 +11558,8 @@ function stepKarmanVortex(numSteps = 6) {
   const nu = (u0 * D) / Math.max(15, kv.reynolds);
   const tau = Math.max(0.512, Math.min(2.0, 3 * nu + 0.5));
   const invTau = 1.0 / tau;
-  const f = kv.f;
-  const fNew = kv.fNew;
+  let f = kv.f;
+  let fNew = kv.fNew;
   const solid = kv.solid;
   const uxArr = kv.ux;
   const uyArr = kv.uy;
@@ -11564,6 +11568,10 @@ function stepKarmanVortex(numSteps = 6) {
   let prevProbeUy = uyArr[probeIdx];
 
   for (let s = 0; s < numSteps; s += 1) {
+    const kickActive = kv.stepCount < 220 && kv.reynolds >= 45;
+    const kickPhase = Math.sin(kv.stepCount * 0.085);
+    const inletU = u0 * (0.65 + 0.35 * Math.min(1.0, kv.stepCount / 60));
+    const inletUSq = inletU * inletU;
     // 1. Macroscopic moments + BGK collision + streaming push
     for (let y = 0; y < ny; y += 1) {
       for (let x = 0; x < nx; x += 1) {
@@ -11600,6 +11608,12 @@ function stepKarmanVortex(numSteps = 6) {
           vx = 0;
           vy = 0;
         }
+        // Subtle asymmetric wake kick during early startup to initiate clean alternating shedding
+        if (kickActive && x >= cx + r + 2 && x <= cx + r + 14 && Math.abs(y - cy) <= r + 4) {
+          const wX = Math.exp(-Math.abs(x - (cx + r + 7)) / 4.5);
+          const wY = Math.exp(-((y - cy) * (y - cy)) / (2 * (r + 1) * (r + 1)));
+          vy += 0.0022 * kickPhase * wX * wY;
+        }
         // Gentle velocity clamp for bulletproof slider stability
         const spd = Math.hypot(vx, vy);
         if (spd > 0.22) {
@@ -11611,9 +11625,16 @@ function stepKarmanVortex(numSteps = 6) {
         rhoArr[idx] = rVal;
         const uSq = vx * vx + vy * vy;
 
+        // Gentle sponge relaxation near right outflow to curb upstream pressure ringing
+        const localInvTau = x >= nx - 12 ? invTau * (1 - 0.12 * ((x - (nx - 12)) / 12)) : invTau;
         for (let q = 0; q < 9; q += 1) {
           const feq = lbmEq(LBM_W[q], rVal, vx, vy, LBM_EX[q], LBM_EY[q], uSq);
-          const fOut = f[base + q] + invTau * (feq - f[base + q]);
+          let fOut = f[base + q] + localInvTau * (feq - f[base + q]);
+          if (x >= nx - 10) {
+            const sp = 0.04 * ((x - (nx - 10)) / 10);
+            const fAmb = lbmEq(LBM_W[q], 1.0, inletU, 0.0, LBM_EX[q], LBM_EY[q], inletUSq);
+            fOut = (1 - sp) * fOut + sp * fAmb;
+          }
           const x2 = x + LBM_EX[q];
           const y2 = (y + LBM_EY[q] + ny) % ny; // Periodic top/bottom free channel
           if (x2 >= 0 && x2 < nx) {
@@ -11623,21 +11644,23 @@ function stepKarmanVortex(numSteps = 6) {
       }
     }
 
-    // 2. Left inflow (equilibrium at u0) & right zero-gradient outflow
-    const u0Sq = u0 * u0;
+    // 2. Left inflow (smoothly ramped equilibrium at u0) & right zero-gradient outflow
     for (let y = 0; y < ny; y += 1) {
       const inBase = (y * nx) * 9;
       const outBase = (y * nx + (nx - 1)) * 9;
       const outPrev = (y * nx + (nx - 2)) * 9;
       for (let q = 0; q < 9; q += 1) {
-        fNew[inBase + q] = lbmEq(LBM_W[q], 1.0, u0, 0.0, LBM_EX[q], LBM_EY[q], u0Sq);
+        fNew[inBase + q] = lbmEq(LBM_W[q], 1.0, inletU, 0.0, LBM_EX[q], LBM_EY[q], inletUSq);
         fNew[outBase + q] = fNew[outPrev + q];
       }
     }
 
-    // Swap buffers
-    kv.f = fNew;
-    kv.fNew = f;
+    // Swap buffers (both local references and state fields so each substep advances in time)
+    const tmp = f;
+    f = fNew;
+    fNew = tmp;
+    kv.f = f;
+    kv.fNew = fNew;
     kv.stepCount += 1;
 
     // Sample probe transverse velocity for live Strouhal estimate
@@ -11645,10 +11668,10 @@ function stepKarmanVortex(numSteps = 6) {
       const curUy = uyArr[probeIdx];
       kv.probeHistory.push(curUy);
       if (kv.probeHistory.length > 180) kv.probeHistory.shift();
-      if (prevProbeUy <= 0 && curUy > 0 && Math.abs(curUy - prevProbeUy) > 1e-4) {
+      if (kv.stepCount > 320 && prevProbeUy <= 0 && curUy > 0 && Math.abs(curUy - prevProbeUy) > 1e-4) {
         if (kv.lastCrossStep > 0) {
           const periodSteps = kv.stepCount - kv.lastCrossStep;
-          if (periodSteps > 30 && periodSteps < 900) {
+          if (periodSteps > 260 && periodSteps < 1600) {
             const freq = 1.0 / periodSteps;
             const st = (freq * D) / u0;
             kv.measuredFreq = kv.measuredFreq === 0 ? freq : 0.72 * kv.measuredFreq + 0.28 * freq;
@@ -12976,7 +12999,7 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
       ],
       recommendedPack: {
         id: 'pack02',
-        name: 'Pack 02 v2.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
+        name: 'Pack 02 v3.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
         price: '$24',
         offerKey: 'pack02',
         reason: 'Paste equations to run all 8 consistency & SymPy checks.'
@@ -13210,17 +13233,17 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
     recommendedPack: critCount > 0
       ? {
           id: 'pack02',
-          name: 'Pack 02 v2.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
+          name: 'Pack 02 v3.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
           price: '$24',
           offerKey: 'pack02',
-          reason: `Caught ${critCount} critical issue(s). Run local SymPy Hamiltonian, Lindblad & Berry curvature verification.`
+          reason: `Caught ${critCount} critical issue(s). Run local SymPy Hamiltonian, Lindblad, Fresnel, QHO & WKB verification.`
         }
       : {
           id: 'bundle_all',
-          name: 'All-Access Creator Mega-Bundle v4.0 ($45 w/ BUNDLE45)',
+          name: 'All-Access Mega-Bundle v5.0 (Packs 01–06 · $45 w/ BUNDLE45)',
           price: '$45 w/ BUNDLE45',
           offerKey: 'bundle_all',
-          reason: 'Equations look crisp! Pair symbolic checks with all 5 upgraded STEM packs v2.0.'
+          reason: 'Equations look crisp! Pair symbolic checks with Packs 01–05 plus Pack 06 v6.0 (22 MCP templates / 66 tools).'
         }
   };
 }
