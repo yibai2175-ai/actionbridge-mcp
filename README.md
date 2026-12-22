@@ -17,7 +17,7 @@ Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-co
 
 ```text
 mcp-rfc9728-probe --public-mcp https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
-Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 12 read-only tools)
+Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 14 read-only tools)
 ```
 
 > **2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7** (228/379 applicable checks PASS; 44/52 missing `Mcp-Session-Id` expose, 30/52 failed trailing-slash safety, 28/52 failed CORS preflight) — [Read the Benchmark Report](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [CORS &amp; 308 Middleware Generator](https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/) · [Live `/mcp` Playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Showcase (`/showcase`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase) · [Claim Order (`/claim`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim) · [Pack 06 v6.0 ($19 w/ `MCP19`)](https://yibai4.gumroad.com/l/wzhtph)
@@ -126,7 +126,7 @@ Exposes **12** deterministic read-only tools: `diagnose_openapi_mcp_migration`, 
 
 ### Companion Open-Source Repositories (18 MIT Repos)
 
-- **ActionBridge MCP Workbench & 12-Tool Server (`v2.2.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
+- **ActionBridge MCP Workbench & 14-Tool Server (`v2.2.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
 - **MCP 10-Check Security & Tool-Poisoning Audit CLI (`v1.0.0`):** [`yibai2175-ai/mcp-security-audit`](https://github.com/yibai2175-ai/mcp-security-audit)
 - **OpenAPI 3.x → Zod/TypeScript MCP CLI & Action (`v1.0.0`):** [`yibai2175-ai/openapi-to-mcp-ts`](https://github.com/yibai2175-ai/openapi-to-mcp-ts)
 - **Custom GPT / Gemini Gem → `SKILL.md` Converter CLI (`v1.0.0`):** [`yibai2175-ai/custom-gpt-to-skill-md`](https://github.com/yibai2175-ai/custom-gpt-to-skill-md)

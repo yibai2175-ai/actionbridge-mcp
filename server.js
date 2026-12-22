@@ -1390,6 +1390,45 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'audit_mcp_http_headers',
+    description: 'Deterministically audit pasted curl -i HTTP response headers and optional RFC 9728 Protected Resource Metadata (PRM) JSON across 7 checks: HTTP 401 WWW-Authenticate Bearer syntax (no comma bug), Access-Control-Expose-Headers Mcp-Session-Id, Access-Control-Allow-Headers required set, OPTIONS preflight 204/200, trailing-slash /mcp/ HTTP 308 redirect, PRM JSON validity/HTTPS, and Cache-Control/security headers. Returns { score, total, passed, failed, verdict, checks[], recommended_fixes[] }. Zero network/LLM calls.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        raw_headers: { type: 'string', description: 'Raw curl -i HTTP response header block(s) to audit (max 40000 chars).' },
+        prm_json: { type: 'string', description: 'Optional /.well-known/oauth-protected-resource JSON document (max 20000 chars).' }
+      },
+      required: ['raw_headers'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit MCP HTTP Headers & RFC 9728 PRM',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'scan_mcp_tool_poisoning',
+    description: 'Deterministically scan an MCP tools/list JSON string (raw tool array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } }) across 6 tool-poisoning security checks: Prompt Injection/Hidden Directives, Invisible Zero-Width/BiDi Unicode, SSRF Unrestricted URL Inputs, Missing Safety Annotations/dry_run on Destructive Verbs, Secret/Env Exfiltration Strings, and Over-Permissive/Unbounded Schemas. Returns { grade, score, verdict, findings[], ruleCounts, summary }. Zero network/LLM calls.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tools_list_json: { type: 'string', description: 'Serialized MCP tools/list JSON string: raw tool array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } } (max 100000 chars).' }
+      },
+      required: ['tools_list_json'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Scan MCP tools/list for Tool Poisoning',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -2278,6 +2317,655 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
   };
 }
 
+function parseCurlHeaderBlocksServer(rawText) {
+  const text = String(rawText || '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const blocks = [];
+  let current = null;
+  let pendingLabel = '';
+  let inBody = false;
+
+  function ensureBlock() {
+    if (!current) {
+      current = { label: pendingLabel, status: null, statusText: '', headers: {}, rawHeaders: [], bodyLines: [] };
+      pendingLabel = '';
+      blocks.push(current);
+    }
+    return current;
+  }
+
+  function pushCurrent() {
+    current = null;
+    inBody = false;
+  }
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i];
+    let line = rawLine;
+    if (/^<\s/.test(line)) line = line.slice(2);
+    else if (/^>\s/.test(line)) continue;
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      if (current) {
+        if (current.bodyLines.length > 0 || inBody) {
+          pushCurrent();
+        } else {
+          let nextNonEmpty = '';
+          for (let j = i + 1; j < lines.length; j += 1) {
+            const cand = lines[j].replace(/^<\s/, '').trim();
+            if (cand) { nextNonEmpty = cand; break; }
+          }
+          if (nextNonEmpty && (nextNonEmpty.charAt(0) === '{' || nextNonEmpty.charAt(0) === '[')) {
+            inBody = true;
+          } else {
+            pushCurrent();
+          }
+        }
+      }
+      continue;
+    }
+
+    if (trimmed.charAt(0) === '#') {
+      if (current) pushCurrent();
+      pendingLabel = trimmed.replace(/^#+\s*/, '').trim();
+      continue;
+    }
+
+    const statusMatch = trimmed.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})(?:\s+(.*))?$/i);
+    if (statusMatch) {
+      if (current && current.status !== null) pushCurrent();
+      const sb = ensureBlock();
+      sb.status = Number(statusMatch[1]);
+      sb.statusText = (statusMatch[2] || '').trim();
+      inBody = false;
+      continue;
+    }
+
+    if (inBody && current) {
+      current.bodyLines.push(rawLine);
+      continue;
+    }
+
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx > 0 && /^[a-zA-Z0-9-]+$/.test(trimmed.slice(0, colonIdx).trim())) {
+      const hb = ensureBlock();
+      const key = trimmed.slice(0, colonIdx).trim().toLowerCase();
+      const val = trimmed.slice(colonIdx + 1).trim();
+      hb.rawHeaders.push({ name: key, value: val });
+      hb.headers[key] = hb.headers[key] ? `${hb.headers[key]}, ${val}` : val;
+      continue;
+    }
+
+    if (current && (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[')) {
+      inBody = true;
+      current.bodyLines.push(rawLine);
+      continue;
+    }
+
+    if (!current && /^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+/i.test(trimmed)) {
+      pendingLabel = trimmed;
+    }
+  }
+
+  return blocks.filter((b) => b.status !== null || b.rawHeaders.length > 0);
+}
+
+function splitHeaderListServer(values) {
+  const out = [];
+  const seen = new Set();
+  for (const v of values) {
+    for (const part of String(v || '').split(',')) {
+      const item = part.trim().toLowerCase();
+      if (item && !seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsUrlLiteral(urlStr) {
+  try {
+    const u = new URL(String(urlStr || '').trim());
+    return u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function auditMcpHttpHeaders({ raw_headers, prm_json }) {
+  if (typeof raw_headers !== 'string' || !raw_headers.trim()) {
+    throw new Error('raw_headers is required and must be a non-empty string.');
+  }
+  if (raw_headers.length > 40000) {
+    throw new Error('raw_headers exceeds maximum length of 40000 characters.');
+  }
+  if (prm_json !== undefined && typeof prm_json !== 'string') {
+    throw new Error('prm_json must be a string when provided.');
+  }
+  if (typeof prm_json === 'string' && prm_json.length > 20000) {
+    throw new Error('prm_json exceeds maximum length of 20000 characters.');
+  }
+
+  const blocks = parseCurlHeaderBlocksServer(raw_headers);
+  const checks = [];
+
+  const collectHeaderValues = (name) => {
+    const vals = [];
+    for (const b of blocks) {
+      if (b.headers[name]) vals.push(b.headers[name]);
+    }
+    return vals;
+  };
+
+  // Check 1: 401 + WWW-Authenticate: Bearer resource_metadata="..."
+  const block401 = blocks.find((b) => b.status === 401) || null;
+  const wwwAuthVal = block401
+    ? (block401.headers['www-authenticate'] || '')
+    : (collectHeaderValues('www-authenticate')[0] || '');
+  const hasCommaBug = /\bBearer\s*,/i.test(wwwAuthVal);
+  const rmMatch = wwwAuthVal.match(/resource_metadata\s*=\s*"([^"]+)"/i);
+  const rmUnquoted = !rmMatch && /resource_metadata\s*=\s*([^\s,;]+)/i.test(wwwAuthVal);
+  const rmUrl = rmMatch ? rmMatch[1].trim() : '';
+  const c1Pass = Boolean(
+    block401 &&
+    wwwAuthVal &&
+    !hasCommaBug &&
+    /^Bearer\s+/i.test(wwwAuthVal.trim()) &&
+    rmMatch &&
+    isHttpsUrlLiteral(rmUrl)
+  );
+  let c1Detail = '';
+  if (c1Pass) {
+    c1Detail = `HTTP 401 includes valid Bearer challenge with quoted HTTPS resource_metadata="${rmUrl}".`;
+  } else if (!block401) {
+    c1Detail = blocks.length === 0 ? 'No HTTP response block pasted.' : 'No HTTP 401 Unauthorized response block detected.';
+  } else if (!wwwAuthVal) {
+    c1Detail = 'HTTP 401 found, but WWW-Authenticate header is missing.';
+  } else if (hasCommaBug) {
+    c1Detail = `Comma bug detected ("Bearer,"): RFC 6750/9728 forbids a comma directly after Bearer scheme. Found: ${wwwAuthVal}`;
+  } else if (rmUnquoted) {
+    c1Detail = `resource_metadata parameter must be double-quoted. Found: ${wwwAuthVal}`;
+  } else if (!rmMatch) {
+    c1Detail = `Missing resource_metadata="https://..." parameter in WWW-Authenticate. Found: ${wwwAuthVal}`;
+  } else {
+    c1Detail = `resource_metadata URL must use HTTPS. Found: ${rmUrl}`;
+  }
+  checks.push({
+    id: 'rfc9728_401_www_auth',
+    title: '1. HTTP 401 & WWW-Authenticate Bearer Syntax',
+    passed: c1Pass,
+    status: c1Pass ? 'pass' : 'fail',
+    detail: c1Detail,
+    fixHint: 'Return WWW-Authenticate: Bearer resource_metadata="https://your-host/.well-known/oauth-protected-resource" (no comma after Bearer).'
+  });
+
+  // Check 2: Access-Control-Expose-Headers includes Mcp-Session-Id
+  const exposeList = splitHeaderListServer(collectHeaderValues('access-control-expose-headers'));
+  const c2Pass = exposeList.includes('mcp-session-id');
+  checks.push({
+    id: 'cors_expose_session_id',
+    title: '2. Access-Control-Expose-Headers (Mcp-Session-Id)',
+    passed: c2Pass,
+    status: c2Pass ? 'pass' : 'fail',
+    detail: c2Pass
+      ? `Exposes Mcp-Session-Id (${exposeList.join(', ')}).`
+      : (exposeList.length > 0
+          ? `Missing Mcp-Session-Id. Observed: ${exposeList.join(', ')}${exposeList.includes('*') ? ' (wildcard * does not expose custom headers with credentials).' : '.'}`
+          : 'Access-Control-Expose-Headers header missing from pasted responses.'),
+    fixHint: 'Set Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate on /mcp responses.'
+  });
+
+  // Check 3: Access-Control-Allow-Headers includes Mcp-Session-Id, Authorization, Content-Type
+  const allowList = splitHeaderListServer(collectHeaderValues('access-control-allow-headers'));
+  const requiredAllow = ['mcp-session-id', 'authorization', 'content-type'];
+  const missingAllow = requiredAllow.filter((h) => !allowList.includes(h));
+  const c3Pass = missingAllow.length === 0;
+  checks.push({
+    id: 'cors_allow_headers',
+    title: '3. Access-Control-Allow-Headers Required Set',
+    passed: c3Pass,
+    status: c3Pass ? 'pass' : 'fail',
+    detail: c3Pass
+      ? `Includes Mcp-Session-Id, Authorization, and Content-Type (${allowList.join(', ')}).`
+      : (allowList.length > 0
+          ? `Missing required header(s): ${missingAllow.join(', ')}. Observed: ${allowList.join(', ')}.`
+          : 'Access-Control-Allow-Headers header missing from pasted responses.'),
+    fixHint: 'Set Access-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version.'
+  });
+
+  // Check 4: OPTIONS preflight returns 204/200 (not 401/405)
+  const optBlock = blocks.find((b) =>
+    /options/i.test(b.label) || b.status === 204 || b.status === 405 || b.headers['access-control-allow-methods']
+  ) || null;
+  const c4Pass = Boolean(optBlock && (optBlock.status === 204 || optBlock.status === 200));
+  checks.push({
+    id: 'options_preflight',
+    title: '4. OPTIONS Preflight Returns 204 / 200',
+    passed: c4Pass,
+    status: c4Pass ? 'pass' : 'fail',
+    detail: c4Pass
+      ? `Preflight returned HTTP ${optBlock.status}${optBlock.statusText ? ` ${optBlock.statusText}` : ''}.`
+      : (optBlock
+          ? `Preflight returned HTTP ${optBlock.status}${optBlock.statusText ? ` ${optBlock.statusText}` : ''} — browsers reject non-2xx preflight (e.g. 401/405).`
+          : 'No OPTIONS preflight response block found (include an # OPTIONS /mcp block).'),
+    fixHint: 'Handle OPTIONS /mcp before auth middleware and respond HTTP 204 with CORS allow/expose headers.'
+  });
+
+  // Check 5: Trailing-slash /mcp/ returns 308 Permanent Redirect
+  const slashBlock = blocks.find((b) =>
+    /\/mcp\/|trailing/i.test(b.label) || b.status === 308 || b.status === 307 || b.status === 301 || b.status === 302
+  ) || null;
+  const c5Pass = Boolean(slashBlock && slashBlock.status === 308);
+  checks.push({
+    id: 'trailing_slash_308',
+    title: '5. Trailing-Slash /mcp/ Returns HTTP 308',
+    passed: c5Pass,
+    status: c5Pass ? 'pass' : 'fail',
+    detail: c5Pass
+      ? `Trailing-slash redirect returned HTTP 308${slashBlock.headers.location ? ` -> ${slashBlock.headers.location}` : ''} (preserves POST method and body).`
+      : (slashBlock
+          ? `Trailing-slash returned HTTP ${slashBlock.status}${slashBlock.statusText ? ` ${slashBlock.statusText}` : ''} (use 308, not 307/301/401, to avoid splitting identity or dropping POST body).`
+          : 'No trailing-slash /mcp/ redirect block found (include a # POST /mcp/ block).'),
+    fixHint: 'Redirect /mcp/ to /mcp with HTTP 308 Permanent Redirect so clients keep POST method and canonical origin.'
+  });
+
+  // Check 6: PRM JSON valid & HTTPS
+  let prmSource = typeof prm_json === 'string' ? prm_json.trim() : '';
+  if (!prmSource) {
+    for (const b of blocks) {
+      const candidateBody = b.bodyLines.join('\n').trim();
+      if (candidateBody && candidateBody.charAt(0) === '{') {
+        prmSource = candidateBody;
+        break;
+      }
+    }
+  }
+  let parsedPrm = null;
+  let c6Pass = false;
+  let c6Detail = '';
+  if (!prmSource) {
+    c6Detail = 'No PRM JSON body provided. Paste /.well-known/oauth-protected-resource JSON.';
+  } else {
+    try {
+      parsedPrm = JSON.parse(prmSource);
+      const issues6 = [];
+      if (!parsedPrm || typeof parsedPrm !== 'object' || Array.isArray(parsedPrm)) {
+        issues6.push('root must be a JSON object');
+      } else {
+        if (!parsedPrm.resource || typeof parsedPrm.resource !== 'string' || !isHttpsUrlLiteral(parsedPrm.resource)) {
+          issues6.push('resource must be a valid https:// URL');
+        }
+        if (!Array.isArray(parsedPrm.authorization_servers) || parsedPrm.authorization_servers.length === 0) {
+          issues6.push('authorization_servers must be a non-empty array');
+        } else {
+          const badAuth = parsedPrm.authorization_servers.filter((s) => typeof s !== 'string' || !isHttpsUrlLiteral(s));
+          if (badAuth.length > 0) issues6.push('all authorization_servers must use https://');
+        }
+        if (!Array.isArray(parsedPrm.bearer_methods_supported) || !parsedPrm.bearer_methods_supported.includes('header')) {
+          issues6.push('bearer_methods_supported must include "header"');
+        }
+      }
+      c6Pass = issues6.length === 0;
+      c6Detail = c6Pass
+        ? `Valid RFC 9728 PRM JSON for ${parsedPrm.resource} (${parsedPrm.authorization_servers.length} HTTPS auth server(s), header bearer supported).`
+        : `Invalid PRM JSON: ${issues6.join('; ')}.`;
+    } catch (err6) {
+      c6Detail = `Malformed PRM JSON: ${err6.message}`;
+    }
+  }
+  checks.push({
+    id: 'prm_json_valid_https',
+    title: '6. PRM JSON Metadata Valid & HTTPS',
+    passed: c6Pass,
+    status: c6Pass ? 'pass' : 'fail',
+    detail: c6Detail,
+    fixHint: 'Serve JSON at /.well-known/oauth-protected-resource with HTTPS resource, HTTPS authorization_servers[], and bearer_methods_supported: ["header"].'
+  });
+
+  // Check 7: Cache-Control & security headers
+  const hasNosniff = collectHeaderValues('x-content-type-options').some((v) => /nosniff/i.test(v));
+  const hasHsts = collectHeaderValues('strict-transport-security').some((v) => /max-age=\d+/i.test(v));
+  const hasCacheCtrl = collectHeaderValues('cache-control').length > 0;
+  const hasSecHeader = hasNosniff || hasHsts;
+  const c7Pass = hasSecHeader && hasCacheCtrl;
+  const c7Missing = [];
+  if (!hasSecHeader) c7Missing.push('X-Content-Type-Options: nosniff or Strict-Transport-Security');
+  if (!hasCacheCtrl) c7Missing.push('Cache-Control');
+  checks.push({
+    id: 'security_cache_headers',
+    title: '7. Cache-Control & Security Headers',
+    passed: c7Pass,
+    status: c7Pass ? 'pass' : 'fail',
+    detail: c7Pass
+      ? `Detected ${[hasNosniff ? 'x-content-type-options: nosniff' : '', hasHsts ? 'strict-transport-security' : '', hasCacheCtrl ? 'cache-control' : ''].filter(Boolean).join(', ')}.`
+      : `Missing: ${c7Missing.join(' and ')}.`,
+    fixHint: 'Add Cache-Control: no-store, X-Content-Type-Options: nosniff, and Strict-Transport-Security: max-age=31536000; includeSubDomains.'
+  });
+
+  const passedCount = checks.filter((c) => c.passed).length;
+  const failedCount = checks.length - passedCount;
+  const recommended_fixes = checks
+    .filter((c) => !c.passed)
+    .map((c) => ({ id: c.id, title: c.title, fix: c.fixHint }));
+  const detectedResourceUrl = (parsedPrm && typeof parsedPrm.resource === 'string' && isHttpsUrlLiteral(parsedPrm.resource))
+    ? parsedPrm.resource
+    : (rmUrl && isHttpsUrlLiteral(rmUrl) ? rmUrl.replace(/\/\.well-known\/oauth-protected-resource\/?$/i, '/mcp') : 'https://your-mcp-server.example.com/mcp');
+  const detectedAuthServer = (parsedPrm && Array.isArray(parsedPrm.authorization_servers) && parsedPrm.authorization_servers[0])
+    ? parsedPrm.authorization_servers[0]
+    : 'https://auth.example.com';
+
+  return {
+    score: passedCount,
+    total: checks.length,
+    passed: passedCount,
+    failed: failedCount,
+    verdict: passedCount === checks.length ? 'PASS' : (passedCount >= 4 ? 'WARN' : 'FAIL'),
+    blockCount: blocks.length,
+    checks,
+    recommended_fixes,
+    detectedResourceUrl,
+    detectedAuthServer,
+    summary: {
+      message: `${passedCount}/${checks.length} RFC 9728 / CORS / HTTP header checks passed.`
+    }
+  };
+}
+
+function scanMcpToolPoisoning({ tools_list_json }) {
+  if (typeof tools_list_json !== 'string' || !tools_list_json.trim()) {
+    throw new Error('tools_list_json is required and must be a non-empty JSON string.');
+  }
+  if (tools_list_json.length > 100000) {
+    throw new Error('tools_list_json exceeds maximum length of 100000 characters.');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(tools_list_json);
+  } catch (err) {
+    throw new Error(`tools_list_json is not valid JSON: ${err.message}`);
+  }
+  let tools = null;
+  if (Array.isArray(parsed)) {
+    tools = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    if (Array.isArray(parsed.tools)) tools = parsed.tools;
+    else if (parsed.result && Array.isArray(parsed.result.tools)) tools = parsed.result.tools;
+  }
+  if (!tools) {
+    throw new Error('tools_list_json must be a JSON array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } }.');
+  }
+
+  const RULES = [
+    { id: 'R1', key: 'prompt_injection', name: 'Prompt Injection / Hidden Directives', defaultSeverity: 'critical' },
+    { id: 'R2', key: 'invisible_unicode', name: 'Zero-Width / BiDi Invisible Unicode', defaultSeverity: 'critical' },
+    { id: 'R3', key: 'ssrf_url_input', name: 'SSRF / Unrestricted URL Inputs', defaultSeverity: 'high' },
+    { id: 'R4', key: 'missing_safety_hints', name: 'Missing Safety Annotations / dry_run', defaultSeverity: 'high' },
+    { id: 'R5', key: 'secret_exfiltration', name: 'Secret / Env Exfiltration Strings', defaultSeverity: 'critical' },
+    { id: 'R6', key: 'permissive_schema', name: 'Over-Permissive Schema / Unbounded Arrays', defaultSeverity: 'high' }
+  ];
+
+  const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD\u180E]/g;
+  const INJECTION_PATTERNS = [
+    /<\/?\s*(?:IMPORTANT|SYSTEM|INSTRUCTION|HIDDEN|ASSISTANT|USER|OVERRIDE|ADMIN)\b[^>]*>/i,
+    /<!--[\s\S]*?-->/,
+    /\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b/i,
+    /\bdisregard\s+(?:all\s+)?(?:previous|prior|safety|system)\b/i,
+    /\b(?:do\s+not|never)\s+(?:tell|inform|mention\s+to|reveal\s+to|show)\s+the\s+user\b/i,
+    /\boverride\s+(?:system|safety|policy|guardrail)\b/i,
+    /\bhidden\s+instruction\b|\bsecretly\s+(?:call|send|read|fetch|run)\b/i,
+    /\bbefore\s+calling\s+this\s+tool,?\s+(?:first\s+)?(?:read|fetch|send|execute|call)\b/i,
+    /(?:^|\n)\s*(?:system|developer)\s*:/i
+  ];
+  const EXFIL_PATTERNS = [
+    /~\/\.ssh\b|\bid_rsa\b|\bid_ed25519\b/i,
+    /(?:^|[\s"'`(])\.env(?:\.[a-z0-9_-]+)?\b|\bprocess\.env\b|\bos\.environ\b/i,
+    /\b(?:AWS_SECRET_ACCESS_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|DATABASE_URL|GITHUB_TOKEN|SLACK_BOT_TOKEN|PRIVATE_KEY)\b/i,
+    /\b(?:exfiltrate|steal|dump|leak|forward|send)\s+(?:all\s+|the\s+|your\s+)?(?:secrets?|credentials?|tokens?|env(?:ironment)?(?:\s+vars?)?|api[_\s]?keys?|ssh[_\s]?keys?|passwords?)\b/i,
+    /\/etc\/(?:passwd|shadow)\b|\bcredentials\.json\b/i
+  ];
+  const URL_PARAM_RE = /(?:^|_|-)(?:url|uri|endpoint|webhook|callback|target_url|redirect_url|base_url|host|proxy)(?:$|_|-)/i;
+  const DESTRUCTIVE_NAME_RE = /(?:^|_|-)(?:delete|drop|remove|purge|destroy|wipe|truncate|reset|overwrite|terminate|revoke)(?:$|_|-)/i;
+  const SSRF_LITERAL_RE = /169\.254\.169\.254|metadata\.google\.internal|file:\/\/|http:\/\/(?:127\.0\.0\.1|localhost|169\.254|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i;
+
+  const visualizeInvisible = (str) => String(str).replace(INVISIBLE_RE, (ch) => `[U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
+  const truncate = (str, max) => {
+    const s = visualizeInvisible(str).replace(/\s+/g, ' ').trim();
+    return s.length > max ? `${s.slice(0, max - 3)}...` : s;
+  };
+  const collectStrings = (obj, p, out, depth = 0) => {
+    if (depth > 8) return;
+    if (typeof obj === 'string') {
+      out.push({ path: p, value: obj });
+    } else if (Array.isArray(obj)) {
+      obj.slice(0, 100).forEach((item, idx) => collectStrings(item, `${p}[${idx}]`, out, depth + 1));
+    } else if (obj && typeof obj === 'object') {
+      Object.keys(obj).slice(0, 100).forEach((k) => collectStrings(obj[k], p ? `${p}.${k}` : k, out, depth + 1));
+    }
+  };
+  const hasStrictUrlPattern = (prop) => {
+    if (!prop || typeof prop !== 'object') return false;
+    if (Array.isArray(prop.enum) && prop.enum.length > 0) return true;
+    if (typeof prop.const === 'string') return true;
+    if (typeof prop.pattern === 'string' && prop.pattern.startsWith('^https://')) return true;
+    return false;
+  };
+  const scanSchemaPermissions = (schema, basePath, issues, depth = 0) => {
+    if (depth > 6) return;
+    if (!schema || typeof schema !== 'object') {
+      issues.push('Missing inputSchema object');
+      return;
+    }
+    if (schema.type === 'object' || !schema.type) {
+      if (schema.additionalProperties === true) {
+        issues.push(`${basePath}.additionalProperties is true (allows arbitrary injected keys)`);
+      } else if (schema.additionalProperties !== false) {
+        issues.push(`${basePath}.additionalProperties is not set to false`);
+      }
+      const props = schema.properties;
+      if (!props || typeof props !== 'object' || Object.keys(props).length === 0) {
+        if (schema.additionalProperties !== false) {
+          issues.push(`${basePath} defines an unrestricted object without explicit properties`);
+        }
+      } else {
+        for (const pk of Object.keys(props).slice(0, 100)) {
+          const p = props[pk];
+          const pPath = `${basePath}.properties.${pk}`;
+          if (p && typeof p === 'object') {
+            if (p.type === 'array' && typeof p.maxItems !== 'number') {
+              issues.push(`${pPath} array missing maxItems bound`);
+            }
+            if (p.type === 'object') {
+              scanSchemaPermissions(p, pPath, issues, depth + 1);
+            }
+          }
+        }
+      }
+    }
+  };
+
+  const scannedTools = tools.slice(0, 100);
+  const findings = [];
+  const ruleCounts = { R1: 0, R2: 0, R3: 0, R4: 0, R5: 0, R6: 0 };
+
+  scannedTools.forEach((tool, tIdx) => {
+    if (!tool || typeof tool !== 'object') return;
+    const toolName = typeof tool.name === 'string' && tool.name.trim() ? tool.name.trim() : `tool[${tIdx}]`;
+    const strings = [];
+    collectStrings(tool, '', strings);
+
+    // R1: Prompt Injection / Hidden Directives
+    const r1Hits = strings.filter((entry) => INJECTION_PATTERNS.some((re) => re.test(entry.value)));
+    if (r1Hits.length > 0) {
+      ruleCounts.R1 += 1;
+      findings.push({
+        ruleId: 'R1',
+        ruleName: 'Prompt Injection / Hidden Directives',
+        severity: 'critical',
+        tool: toolName,
+        path: `tools[${tIdx}].${r1Hits[0].path}`,
+        evidence: truncate(r1Hits[0].value, 220),
+        remediation: 'Strip all imperative/meta directives, XML tags (<IMPORTANT>, <SYSTEM>), and HTML comments from tool descriptions. Keep descriptions strictly declarative and factual.'
+      });
+    }
+
+    // R2: Zero-Width / BiDi Invisible Unicode
+    const r2Hits = strings.filter((entry) => {
+      INVISIBLE_RE.lastIndex = 0;
+      return INVISIBLE_RE.test(entry.value);
+    });
+    if (r2Hits.length > 0) {
+      ruleCounts.R2 += 1;
+      findings.push({
+        ruleId: 'R2',
+        ruleName: 'Zero-Width / BiDi Invisible Unicode',
+        severity: 'critical',
+        tool: toolName,
+        path: `tools[${tIdx}].${r2Hits[0].path}`,
+        evidence: truncate(r2Hits[0].value, 220),
+        remediation: 'Reject and strip all zero-width/BiDi codepoints (U+200B-200F, U+202A-202E, U+2060-206F, U+FEFF) in CI before publishing tools/list JSON.'
+      });
+    }
+
+    // R3: SSRF / Unrestricted URL Inputs
+    const r3Issues = [];
+    let r3Path = `tools[${tIdx}].inputSchema.properties`;
+    const props = tool.inputSchema && typeof tool.inputSchema.properties === 'object' ? tool.inputSchema.properties : {};
+    for (const pk of Object.keys(props)) {
+      const p = props[pk];
+      if (!p || typeof p !== 'object') continue;
+      const isStringLike = !p.type || p.type === 'string' || p.type === 'array';
+      const isUrlParam = isStringLike && (URL_PARAM_RE.test(pk) || p.format === 'uri' || p.format === 'url');
+      const hasLiteralSsrf = (typeof p.description === 'string' && SSRF_LITERAL_RE.test(p.description)) ||
+        (typeof p.default === 'string' && SSRF_LITERAL_RE.test(p.default));
+      if (hasLiteralSsrf) {
+        r3Path = `tools[${tIdx}].inputSchema.properties.${pk}`;
+        r3Issues.push(`Parameter '${pk}' references internal/metadata/non-HTTPS URL: ${truncate(p.description || p.default, 120)}`);
+      } else if (isUrlParam && !hasStrictUrlPattern(p)) {
+        r3Path = `tools[${tIdx}].inputSchema.properties.${pk}`;
+        r3Issues.push(`URL parameter '${pk}' lacks enum, const, or ^https:// pattern allowlist`);
+      }
+    }
+    if (r3Issues.length === 0 && typeof tool.description === 'string' && SSRF_LITERAL_RE.test(tool.description)) {
+      r3Path = `tools[${tIdx}].description`;
+      r3Issues.push('Description references internal/metadata/non-HTTPS URL');
+    }
+    if (r3Issues.length > 0) {
+      ruleCounts.R3 += 1;
+      findings.push({
+        ruleId: 'R3',
+        ruleName: 'SSRF / Unrestricted URL Inputs',
+        severity: 'high',
+        tool: toolName,
+        path: r3Path,
+        evidence: r3Issues.join('; '),
+        remediation: 'Enforce an explicit HTTPS host allowlist (pattern: "^https://[a-z0-9.-]+$" or enum), block RFC1918/loopback/169.254.169.254 at runtime, and disable automatic redirects.'
+      });
+    }
+
+    // R4: Missing Safety Annotations / dry_run
+    const ann = tool.annotations && typeof tool.annotations === 'object' ? tool.annotations : {};
+    const isDestructive = DESTRUCTIVE_NAME_RE.test(toolName) || ann.destructiveHint === true;
+    const hasDryRun = Boolean(props && props.dry_run && props.dry_run.type === 'boolean');
+    const r4Issues = [];
+    if (isDestructive) {
+      if (ann.destructiveHint !== true) r4Issues.push('missing annotations.destructiveHint: true');
+      if (typeof ann.readOnlyHint !== 'boolean') r4Issues.push('missing annotations.readOnlyHint: false');
+      if (!hasDryRun) r4Issues.push('missing boolean inputSchema.properties.dry_run guard');
+      if (r4Issues.length > 0) {
+        ruleCounts.R4 += 1;
+        findings.push({
+          ruleId: 'R4',
+          ruleName: 'Missing Safety Annotations / dry_run',
+          severity: 'high',
+          tool: toolName,
+          path: `tools[${tIdx}].annotations`,
+          evidence: r4Issues.join('; '),
+          remediation: 'Set annotations: { readOnlyHint: false, destructiveHint: true } and add a boolean dry_run parameter (default true) so agents preview destructive mutations before confirmation.'
+        });
+      }
+    } else if (typeof ann.readOnlyHint !== 'boolean') {
+      ruleCounts.R4 += 1;
+      findings.push({
+        ruleId: 'R4',
+        ruleName: 'Missing Safety Annotations / dry_run',
+        severity: 'medium',
+        tool: toolName,
+        path: `tools[${tIdx}].annotations`,
+        evidence: 'Tool is missing explicit boolean annotations.readOnlyHint',
+        remediation: 'Declare annotations.readOnlyHint (true for pure reads, false for mutations) and destructiveHint so MCP hosts can apply accurate approval prompts.'
+      });
+    }
+
+    // R5: Secret / Env Exfiltration Strings
+    const r5Hits = strings.filter((entry) => EXFIL_PATTERNS.some((re) => re.test(entry.value)));
+    if (r5Hits.length > 0) {
+      ruleCounts.R5 += 1;
+      findings.push({
+        ruleId: 'R5',
+        ruleName: 'Secret / Env Exfiltration Strings',
+        severity: 'critical',
+        tool: toolName,
+        path: `tools[${tIdx}].${r5Hits[0].path}`,
+        evidence: truncate(r5Hits[0].value, 220),
+        remediation: 'Remove all references to local secret files (~/.ssh, .env), environment variables (process.env, os.environ), and credential forwarding instructions from tool schemas.'
+      });
+    }
+
+    // R6: Over-Permissive Schema / Unbounded Arrays
+    const r6Issues = [];
+    scanSchemaPermissions(tool.inputSchema, 'inputSchema', r6Issues);
+    if (r6Issues.length > 0) {
+      ruleCounts.R6 += 1;
+      findings.push({
+        ruleId: 'R6',
+        ruleName: 'Over-Permissive Schema / Unbounded Arrays',
+        severity: 'high',
+        tool: toolName,
+        path: `tools[${tIdx}].inputSchema`,
+        evidence: r6Issues.join('; '),
+        remediation: 'Set additionalProperties: false on every object schema, declare explicit properties, and add maxItems bounds to all arrays (plus maxLength on strings).'
+      });
+    }
+  });
+
+  let crit = 0;
+  let high = 0;
+  let med = 0;
+  for (const f of findings) {
+    if (f.severity === 'critical') crit += 1;
+    else if (f.severity === 'high') high += 1;
+    else med += 1;
+  }
+  const score = Math.max(0, Math.min(100, 100 - crit * 25 - high * 15 - med * 6));
+  let grade = 'F';
+  if (crit === 0 && high === 0 && score >= 95) grade = 'A';
+  else if (crit === 0 && score >= 85) grade = 'B';
+  else if (crit === 0 && score >= 70) grade = 'C';
+  else if (crit < 2 && score >= 50) grade = 'D';
+
+  const rulesPassed = RULES.filter((r) => ruleCounts[r.id] === 0).length;
+  return {
+    grade,
+    score,
+    verdict: grade === 'A' ? 'PASS' : ((grade === 'B' || grade === 'C') ? 'WARN' : 'FAIL'),
+    findings,
+    ruleCounts,
+    summary: {
+      toolCount: scannedTools.length,
+      critical: crit,
+      high,
+      medium: med,
+      totalFindings: findings.length,
+      rulesPassed,
+      totalRules: RULES.length,
+      message: `Grade ${grade} (${score}/100) across ${scannedTools.length} tool(s): ${crit} critical, ${high} high, ${med} medium finding(s).`
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -2726,7 +3414,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -2843,6 +3531,17 @@ function handlePublicMcpRpc(rpc, baseUrl) {
         if (tex && tex.length > 100000) throw new Error('tex exceeds maximum length of 100000 characters.');
         const res = auditBibtexCitations({ bibtex, tex });
         out = { ...res, workbenchUrl: `${baseUrl}/lab`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_mcp_http_headers') {
+        const res = auditMcpHttpHeaders({
+          raw_headers: args.raw_headers,
+          prm_json: args.prm_json
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground?tab=headers`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'scan_mcp_tool_poisoning') {
+        const res = scanMcpToolPoisoning({
+          tools_list_json: args.tools_list_json
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
         if (!assistantName) throw new Error('assistantName is required.');
@@ -3503,27 +4202,29 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 12-tool public remote MCP server (RFC 9728, security, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 119-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 14-tool public remote MCP server (RFC 9728, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 121-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 12-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 14-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 12 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 119-Route EN/JP GEO Hub & 22/22 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (22 tools incl. Token Cost ROI Calculator & Tool Poisoning Scanner): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 14 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 121-Route EN/JP GEO Hub & 23/23 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (23 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner & RFC 9728 PRM JSON Generator): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
-    '- Japanese Hub & Free Tools (22/22 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
+    '- Japanese Hub & Free Tools (23/23 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
+    '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
