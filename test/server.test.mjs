@@ -642,8 +642,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(presetCount, 24, 'Expected exactly 24 presets (12 clean + 12 broken)');
 
     assert.ok(
-      html.includes('2026 40-Server Live Benchmark: 3/40 (7.5%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7'),
-      '/playground missing 40-server benchmark proof bar text'
+      html.includes('2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7'),
+      '/playground missing 52-server benchmark proof bar text'
     );
     assert.ok(
       html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'),
@@ -756,19 +756,31 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     }
   });
 
-  it('index.html, playground.html, and README.md share verified 40-server benchmark proof bar and CTAs', () => {
-    const proofText = '2026 40-Server Live Benchmark: 3/40 (7.5%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7';
+  it('index.html, playground.html, showcase.html, and README.md share verified 52-server benchmark proof bar and CTAs', () => {
+    const proofText = '2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7';
     const benchUrl = 'https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/';
     const middlewareUrl = 'https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/';
     const pack06Url = 'https://yibai4.gumroad.com/l/wzhtph';
     for (const rel of ['public/index.html', 'public/playground.html', 'README.md']) {
       const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      assert.ok(content.includes(proofText), `${rel} missing 40-server benchmark proof bar text`);
+      assert.ok(content.includes(proofText), `${rel} missing 52-server benchmark proof bar text`);
       assert.ok(content.includes(benchUrl), `${rel} missing benchmark report URL`);
       assert.ok(content.includes(middlewareUrl), `${rel} missing CORS & 308 middleware generator URL`);
       assert.ok(content.includes('/showcase'), `${rel} missing /showcase CTA`);
       assert.ok(content.includes('/claim'), `${rel} missing /claim CTA`);
       assert.ok(content.includes(pack06Url), `${rel} missing Pack 06 live Gumroad URL`);
+    }
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    assert.ok(readme.includes('228/379 applicable checks PASS'), 'README missing 228/379 applicable checks PASS');
+    assert.ok(readme.includes('44/52 missing `Mcp-Session-Id` expose'), 'README missing 44/52 Mcp-Session-Id stat');
+    assert.ok(readme.includes('30/52 failed trailing-slash safety'), 'README missing 30/52 trailing-slash stat');
+    assert.ok(readme.includes('28/52 failed CORS preflight'), 'README missing 28/52 CORS preflight stat');
+
+    for (const rel of ['public/index.html', 'public/playground.html', 'public/showcase.html', 'README.md']) {
+      const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.equal(content.includes('3/40'), false, `${rel} still contains stale 3/40 stat`);
+      assert.equal(content.includes('182/286'), false, `${rel} still contains stale 182/286 stat`);
+      assert.equal(content.includes('40-Server'), false, `${rel} still contains stale 40-Server label`);
     }
   });
 
@@ -797,6 +809,162 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(html.includes('id="export-feedback"'), 'Missing export feedback toast element');
     assert.ok(html.includes('https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'), 'Missing CORS & 308 generator link');
     assert.ok(html.includes('pg-export-bar'), 'Missing .pg-export-bar layout container');
+  });
+
+  it('public/playground.html includes client-side tools/list Token Optimizer tab, controls, and CTAs', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('id="mode-tab-runner"'), 'Missing #mode-tab-runner tab');
+    assert.ok(html.includes('id="mode-tab-optimizer"'), 'Missing #mode-tab-optimizer tab');
+    assert.ok(html.includes('id="panel-mode-runner"'), 'Missing #panel-mode-runner panel');
+    assert.ok(html.includes('id="panel-mode-optimizer"'), 'Missing #panel-mode-optimizer panel');
+    assert.ok(html.includes('Live 12-Tool /mcp JSON-RPC Runner'), 'Missing Runner tab label');
+    assert.ok(html.includes('Instant tools/list Token Optimizer'), 'Missing Token Optimizer tab label');
+    assert.ok(html.includes('id="btn-opt-sample"'), 'Missing #btn-opt-sample button');
+    assert.ok(html.includes('Load Bloated Enterprise Sample'), 'Missing Load Bloated Enterprise Sample label');
+    assert.ok(html.includes('id="opt-input"'), 'Missing #opt-input textarea');
+    assert.ok(html.includes('id="btn-opt-run"'), 'Missing #btn-opt-run button');
+    assert.ok(html.includes('Optimize &amp; Measure'), 'Missing Optimize & Measure label');
+    assert.ok(html.includes('id="btn-opt-copy"'), 'Missing #btn-opt-copy button');
+    assert.ok(html.includes('Copy Trimmed JSON'), 'Missing Copy Trimmed JSON label');
+    assert.ok(html.includes('id="opt-stat-before"'), 'Missing before token stat element');
+    assert.ok(html.includes('id="opt-stat-after"'), 'Missing after token stat element');
+    assert.ok(html.includes('id="opt-stat-saved"'), 'Missing tokens saved stat element');
+    assert.ok(html.includes('id="opt-stat-pct"'), 'Missing % reduction stat element');
+    assert.ok(html.includes('id="btn-opt-copy-mcp19"'), 'Missing 1-click MCP19 copy button');
+    assert.ok(html.includes('data-copy-code="MCP19"'), 'Missing data-copy-code="MCP19"');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/wzhtph'), 'Missing Pack 06 wzhtph CTA');
+    assert.ok(html.includes('https://yibai4.gumroad.com/l/tzjabr'), 'Missing 48h Sprint tzjabr CTA');
+
+    const optScriptStart = html.indexOf('/* ===== Top-Level Mode Tabs & Client-Side tools/list Token Optimizer ===== */');
+    assert.ok(optScriptStart > 0, 'Missing Token Optimizer script section');
+    const optScript = html.slice(optScriptStart);
+    assert.equal(/\bfetch\s*\(/.test(optScript), false, 'Token Optimizer must stay 100% client-side with zero fetch() calls');
+  });
+
+  it('Token Optimizer logic deterministically trims >180 char descriptions, strips metadata keys, and preserves properties.title', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const sampleMatch = html.match(/var BLOATED_ENTERPRISE_SAMPLE = (\{[\s\S]*?\n      \});/);
+    const engineMatch = html.match(/(var STRIP_SCHEMA_KEYS = [\s\S]*?return \{ optimized: optimized, stats: stats \};\n      \})/);
+    assert.ok(sampleMatch, 'Missing BLOATED_ENTERPRISE_SAMPLE');
+    assert.ok(engineMatch, 'Missing Token Optimizer engine functions');
+
+    const ctx = vm.runInNewContext(
+      `${sampleMatch[0]}\n${engineMatch[1]}\n({ sample: BLOATED_ENTERPRISE_SAMPLE, estimateTokens, trimDescriptionText, optimizeToolsPayload });`
+    );
+
+    const beforeStr = JSON.stringify(ctx.sample, null, 2);
+    const { optimized, stats } = ctx.optimizeToolsPayload(ctx.sample);
+    const afterStr = JSON.stringify(optimized, null, 2);
+    const beforeTok = ctx.estimateTokens(beforeStr);
+    const afterTok = ctx.estimateTokens(afterStr);
+    const pct = ((beforeTok - afterTok) / beforeTok) * 100;
+
+    assert.equal(beforeTok, Math.ceil(beforeStr.length / 4));
+    assert.equal(afterTok, Math.ceil(afterStr.length / 4));
+    assert.equal(stats.tools, 4);
+    assert.ok(stats.trimmedDescriptions >= 4, `Expected >=4 trimmed descriptions, got ${stats.trimmedDescriptions}`);
+    assert.ok(stats.strippedKeys >= 30, `Expected >=30 stripped schema keys, got ${stats.strippedKeys}`);
+    assert.ok(pct >= 35, `Expected >=35% token reduction on bloated sample, got ${pct.toFixed(1)}%`);
+    for (const tool of optimized.result.tools) {
+      assert.ok(tool.description.length <= 180, `Tool ${tool.name} description exceeded 180 chars (${tool.description.length})`);
+      assert.equal('title' in tool.inputSchema, false, `${tool.name} inputSchema still has title`);
+      assert.equal('$comment' in tool.inputSchema, false, `${tool.name} inputSchema still has $comment`);
+    }
+
+    // Verify property literally named "title" is preserved while its schema metadata is stripped
+    const edgeCase = {
+      tools: [{
+        name: 'create_doc',
+        description: 'Creates a document in the shared workspace. Keep titles descriptive and concise for easier discovery across teams and automated review workflows inside large organizations today.',
+        inputSchema: {
+          type: 'object',
+          title: 'DocInput',
+          $comment: 'internal',
+          properties: {
+            title: {
+              type: 'string',
+              title: 'Document Title Label',
+              $comment: 'strip me',
+              examples: ['Q4 Plan'],
+              description: 'Document title.'
+            }
+          }
+        }
+      }]
+    };
+    const edgeRes = ctx.optimizeToolsPayload(edgeCase);
+    const prop = edgeRes.optimized.tools[0].inputSchema.properties.title;
+    assert.ok(prop, 'Literal property named "title" must be preserved');
+    assert.equal(prop.type, 'string');
+    assert.equal('title' in prop, false, 'Schema title keyword inside property schema must be stripped');
+    assert.equal('$comment' in prop, false, 'Schema $comment keyword inside property schema must be stripped');
+    assert.equal('examples' in prop, false, 'Schema examples keyword inside property schema must be stripped');
+  });
+
+  it('Token Optimizer handles bare array and {tools:[...]} inputs, and minify reduces tokens further', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const sampleMatch = html.match(/var BLOATED_ENTERPRISE_SAMPLE = (\{[\s\S]*?\n      \});/);
+    const engineMatch = html.match(/(var STRIP_SCHEMA_KEYS = [\s\S]*?return \{ optimized: optimized, stats: stats \};\n      \})/);
+    const ctx = vm.runInNewContext(
+      `${sampleMatch[0]}\n${engineMatch[1]}\n({ sample: BLOATED_ENTERPRISE_SAMPLE, estimateTokens, optimizeToolsPayload });`
+    );
+
+    const bareRes = ctx.optimizeToolsPayload(ctx.sample.result.tools);
+    assert.ok(Array.isArray(bareRes.optimized), 'Bare array input must return array output');
+    assert.equal(bareRes.stats.tools, 4);
+
+    const objRes = ctx.optimizeToolsPayload({ tools: ctx.sample.result.tools });
+    assert.ok(Array.isArray(objRes.optimized.tools), '{tools:[...]} input must return {tools:[...]} output');
+    assert.equal(objRes.stats.tools, 4);
+
+    const prettyTok = ctx.estimateTokens(JSON.stringify(objRes.optimized, null, 2));
+    const minTok = ctx.estimateTokens(JSON.stringify(objRes.optimized));
+    assert.ok(minTok < prettyTok, `Expected minified tokens (${minTok}) < pretty tokens (${prettyTok})`);
+
+    assert.throws(() => ctx.optimizeToolsPayload({ hello: 'world' }), /Expected a tools\/list/);
+  });
+
+  it('Token Optimizer trimDescriptionText preserves <=180 chars and performs sentence-aware and word-boundary truncation', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const engineMatch = html.match(/(var STRIP_SCHEMA_KEYS = [\s\S]*?return \{ optimized: optimized, stats: stats \};\n      \})/);
+    const ctx = vm.runInNewContext(`${engineMatch[1]}\n({ trimDescriptionText });`);
+
+    const shortDesc = 'Short valid description.';
+    const shortRes = ctx.trimDescriptionText(shortDesc, 180);
+    assert.equal(shortRes.trimmed, false);
+    assert.equal(shortRes.value, shortDesc);
+
+    const multiSent = 'Fetches account billing history for a single tenant. Returns line items, tax breakdowns, credit memos, and settlement timestamps. Pagination defaults to 25 rows per call and caps at 100 rows maximum.';
+    const multiRes = ctx.trimDescriptionText(multiSent, 180);
+    assert.equal(multiRes.trimmed, true);
+    assert.ok(multiRes.value.length <= 180);
+    assert.ok(multiRes.value.endsWith('.'), `Expected sentence-aware ending with ".", got: ${multiRes.value}`);
+
+    const runOn = 'word '.repeat(60).trim();
+    const runOnRes = ctx.trimDescriptionText(runOn, 180);
+    assert.equal(runOnRes.trimmed, true);
+    assert.ok(runOnRes.value.length <= 180);
+    assert.ok(runOnRes.value.endsWith('...'), `Expected fallback "..." ending, got: ${runOnRes.value}`);
+  });
+
+  it('playground.html wires accessible mode tabs, keyboard navigation, and ?tab=optimizer deep link', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('aria-controls="panel-mode-runner"'), 'Runner tab missing aria-controls');
+    assert.ok(html.includes('aria-controls="panel-mode-optimizer"'), 'Optimizer tab missing aria-controls');
+    assert.ok(html.includes('aria-labelledby="mode-tab-runner"'), 'Runner panel missing aria-labelledby');
+    assert.ok(html.includes('aria-labelledby="mode-tab-optimizer"'), 'Optimizer panel missing aria-labelledby');
+    assert.ok(html.includes("ev.key === 'ArrowRight' || ev.key === 'ArrowLeft'"), 'Missing arrow-key tab navigation');
+    assert.ok(html.includes("params.get('tab') === 'optimizer'"), 'Missing ?tab=optimizer query param deep link');
+  });
+
+  it('playground.html JSON report and compliance snippet exporters embed verified 52-server metadata', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('totalServers: 52'), 'Report exporter missing totalServers: 52');
+    assert.ok(html.includes('oauthServers: 40'), 'Report exporter missing oauthServers: 40');
+    assert.ok(html.includes('fullPassPct: 5.8'), 'Report exporter missing fullPassPct: 5.8');
+    assert.ok(html.includes('totalApplicableChecks: 379'), 'Report exporter missing totalApplicableChecks: 379');
+    assert.ok(html.includes('totalPassedChecks: 228'), 'Report exporter missing totalPassedChecks: 228');
+    assert.ok(html.includes('2026 52-Server Benchmark:** **3/52 (5.8%)**'), 'Compliance snippet missing 52-server stats');
   });
 
   it('public/playground.html CSS enforces mobile overflow-hardening rules', () => {
@@ -842,13 +1010,13 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(html.includes('navigator.clipboard.writeText'), 'showcase missing clipboard API copy handler');
   });
 
-  it('GET /showcase includes 40-server benchmark proof badge and live report/generator links', async () => {
+  it('GET /showcase includes 52-server benchmark proof badge and live report/generator links', async () => {
     const res = await fetch(`${BASE_URL}/showcase`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('182/286 PASS'), 'showcase missing 182/286 PASS benchmark proof');
-    assert.ok(html.includes('3/40 Full 7/7'), 'showcase missing 3/40 Full 7/7 benchmark proof');
-    assert.ok(html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'), 'showcase missing 40-server benchmark report URL');
+    assert.ok(html.includes('228/379 PASS'), 'showcase missing 228/379 PASS benchmark proof');
+    assert.ok(html.includes('3/52 Full 7/7'), 'showcase missing 3/52 Full 7/7 benchmark proof');
+    assert.ok(html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'), 'showcase missing 52-server benchmark report URL');
     assert.ok(html.includes('https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'), 'showcase missing CORS/308 middleware generator URL');
   });
 

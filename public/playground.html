@@ -884,6 +884,218 @@
         font-size: 11.5px;
       }
     }
+
+    /* Top-Level Mode Tab Bar (Runner vs Token Optimizer) */
+    .pg-mode-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      padding: 6px;
+      background: #0a1122;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-md);
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .pg-mode-tab {
+      flex: 1 1 220px;
+      min-width: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 14px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: #94a3b8;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .pg-mode-tab:hover {
+      background: #101b33;
+      color: #e2e8f0;
+    }
+
+    .pg-mode-tab.active {
+      background: #132544;
+      border-color: #38bdf8;
+      color: #f8fafc;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .pg-mode-tab-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .pg-mode-tab.active .pg-mode-tab-num {
+      background: #38bdf8;
+      color: #060a17;
+    }
+
+    .pg-mode-panel.hidden {
+      display: none;
+    }
+
+    /* Token Optimizer Stats & Bar */
+    .opt-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+      min-width: 0;
+    }
+
+    .opt-stat-card {
+      background: #060b18;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .opt-stat-card.accent {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(6, 78, 59, 0.22);
+    }
+
+    .opt-stat-label {
+      display: block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+
+    .opt-stat-value {
+      display: block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 800;
+      color: #f8fafc;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .opt-stat-card.accent .opt-stat-value {
+      color: #6ee7b7;
+    }
+
+    .opt-meter {
+      height: 8px;
+      width: 100%;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .opt-meter-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #38bdf8 0%, #34d399 100%);
+      transition: width 0.25s ease;
+    }
+
+    .opt-options-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      min-width: 0;
+    }
+
+    .opt-checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .opt-cta-box {
+      margin-top: 14px;
+      background: linear-gradient(135deg, rgba(11, 22, 46, 0.96) 0%, rgba(16, 32, 63, 0.96) 100%);
+      border: 1px solid #1e3a5f;
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      min-width: 0;
+    }
+
+    .opt-cta-box p {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .opt-cta-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .opt-cta-actions .btn {
+      font-size: 12px;
+      padding: 7px 11px;
+    }
+
+    .btn-copy-promo {
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-copy-promo:hover {
+      background: rgba(52, 211, 153, 0.25);
+      color: #ecfdf5;
+    }
+
+    @media (max-width: 480px) {
+      .pg-mode-tab {
+        flex: 1 1 100%;
+        font-size: 13px;
+        padding: 10px 12px;
+      }
+
+      .opt-cta-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+    }
   </style>
 </head>
 <body>
@@ -922,7 +1134,7 @@
         </div>
         <div class="pg-proof-bar" aria-label="Verified benchmark proof">
           <span class="pg-proof-badge">Verified Proof</span>
-          <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">2026 40-Server Live Benchmark: 3/40 (7.5%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7</a>
+          <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7</a>
           <span aria-hidden="true">&middot;</span>
           <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Middleware Generator</a>
           <span aria-hidden="true">&middot;</span>
@@ -937,85 +1149,186 @@
 
     <section class="pg-workspace" id="playground-workbench">
       <div class="container">
-        <div class="tool-strip-card">
-          <div class="tool-strip-header">
-            <span class="tool-strip-label">Select Tool (12 Live Endpoints on POST /mcp)</span>
-            <div class="cat-legend" aria-hidden="true">
-              <span><i class="cat-dot dot-migration"></i>Migration</span>
-              <span><i class="cat-dot dot-security"></i>Security / OAuth</span>
-              <span><i class="cat-dot dot-ops"></i>Budget / Config</span>
-              <span><i class="cat-dot dot-latex"></i>LaTeX / BibTeX</span>
-            </div>
-          </div>
-          <div class="tool-selector" id="tool-selector" role="tablist" aria-label="Public MCP tools"></div>
+        <div class="pg-mode-tabs" role="tablist" aria-label="Playground mode">
+          <button type="button" class="pg-mode-tab active" id="mode-tab-runner" role="tab" aria-selected="true" aria-controls="panel-mode-runner">
+            <span class="pg-mode-tab-num" aria-hidden="true">1</span>
+            <span>Live 12-Tool /mcp JSON-RPC Runner</span>
+          </button>
+          <button type="button" class="pg-mode-tab" id="mode-tab-optimizer" role="tab" aria-selected="false" aria-controls="panel-mode-optimizer">
+            <span class="pg-mode-tab-num" aria-hidden="true">2</span>
+            <span>Instant tools/list Token Optimizer</span>
+          </button>
         </div>
 
-        <div class="pg-grid">
-          <!-- Request Panel -->
-          <div class="pg-panel">
-            <div class="pg-panel-head">
-              <div>
-                <h2 class="pg-tool-title" id="active-tool-name">diagnose_openapi_mcp_migration</h2>
-                <p class="pg-tool-desc" id="active-tool-desc"></p>
+        <div id="panel-mode-runner" class="pg-mode-panel" role="tabpanel" aria-labelledby="mode-tab-runner">
+          <div class="tool-strip-card">
+            <div class="tool-strip-header">
+              <span class="tool-strip-label">Select Tool (12 Live Endpoints on POST /mcp)</span>
+              <div class="cat-legend" aria-hidden="true">
+                <span><i class="cat-dot dot-migration"></i>Migration</span>
+                <span><i class="cat-dot dot-security"></i>Security / OAuth</span>
+                <span><i class="cat-dot dot-ops"></i>Budget / Config</span>
+                <span><i class="cat-dot dot-latex"></i>LaTeX / BibTeX</span>
               </div>
-              <span class="tele-pill info" id="active-tool-cat">Migration</span>
             </div>
-
-            <div class="pg-preset-bar">
-              <span class="pg-preset-label">1-Click Presets:</span>
-              <button type="button" class="preset-btn clean active" id="btn-preset-clean">Clean / Pass</button>
-              <button type="button" class="preset-btn broken" id="btn-preset-broken">Broken / Poisoned</button>
-            </div>
-
-            <div class="pg-field-label-row">
-              <label class="pg-field-label" for="args-input">JSON-RPC params.arguments</label>
-              <button type="button" class="pg-link-btn" id="btn-format-json">Format JSON</button>
-            </div>
-            <textarea id="args-input" class="pg-textarea" spellcheck="false" aria-label="Tool JSON arguments"></textarea>
-            <div id="json-error" class="pg-error-inline hidden" role="alert"></div>
-
-            <div class="pg-run-bar">
-              <button type="button" class="btn btn-run" id="btn-run-mcp">Run Live POST /mcp</button>
-              <button type="button" class="btn btn-dark-sec" id="btn-copy-curl">Copy curl</button>
-              <button type="button" class="btn btn-dark-sec" id="btn-copy-mcp-json">Copy .mcp.json</button>
-            </div>
-
-            <details class="pg-schema-box">
-              <summary>Input Schema &amp; Parameters</summary>
-              <ul id="schema-params-list"></ul>
-            </details>
+            <div class="tool-selector" id="tool-selector" role="tablist" aria-label="Public MCP tools"></div>
           </div>
 
-          <!-- Response Panel -->
-          <div class="pg-panel">
-            <div class="pg-panel-head" style="margin-bottom:10px;">
-              <div>
-                <h2 class="pg-tool-title" style="font-size:14.5px;">Live JSON-RPC Response</h2>
-                <p class="pg-tool-desc" style="margin-top:3px;">Direct output from <code style="color:#7dd3fc;">POST /mcp</code> (<code>method: "tools/call"</code>).</p>
+          <div class="pg-grid">
+            <!-- Request Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head">
+                <div>
+                  <h2 class="pg-tool-title" id="active-tool-name">diagnose_openapi_mcp_migration</h2>
+                  <p class="pg-tool-desc" id="active-tool-desc"></p>
+                </div>
+                <span class="tele-pill info" id="active-tool-cat">Migration</span>
               </div>
-              <div class="pg-view-tabs" role="tablist" aria-label="Response view mode">
-                <button type="button" class="pg-view-tab active" id="tab-parsed" role="tab" aria-selected="true">Parsed Result</button>
-                <button type="button" class="pg-view-tab" id="tab-raw" role="tab" aria-selected="false">Raw JSON-RPC</button>
+
+              <div class="pg-preset-bar">
+                <span class="pg-preset-label">1-Click Presets:</span>
+                <button type="button" class="preset-btn clean active" id="btn-preset-clean">Clean / Pass</button>
+                <button type="button" class="preset-btn broken" id="btn-preset-broken">Broken / Poisoned</button>
+              </div>
+
+              <div class="pg-field-label-row">
+                <label class="pg-field-label" for="args-input">JSON-RPC params.arguments</label>
+                <button type="button" class="pg-link-btn" id="btn-format-json">Format JSON</button>
+              </div>
+              <textarea id="args-input" class="pg-textarea" spellcheck="false" aria-label="Tool JSON arguments"></textarea>
+              <div id="json-error" class="pg-error-inline hidden" role="alert"></div>
+
+              <div class="pg-run-bar">
+                <button type="button" class="btn btn-run" id="btn-run-mcp">Run Live POST /mcp</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-copy-curl">Copy curl</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-copy-mcp-json">Copy .mcp.json</button>
+              </div>
+
+              <details class="pg-schema-box">
+                <summary>Input Schema &amp; Parameters</summary>
+                <ul id="schema-params-list"></ul>
+              </details>
+            </div>
+
+            <!-- Response Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head" style="margin-bottom:10px;">
+                <div>
+                  <h2 class="pg-tool-title" style="font-size:14.5px;">Live JSON-RPC Response</h2>
+                  <p class="pg-tool-desc" style="margin-top:3px;">Direct output from <code style="color:#7dd3fc;">POST /mcp</code> (<code>method: "tools/call"</code>).</p>
+                </div>
+                <div class="pg-view-tabs" role="tablist" aria-label="Response view mode">
+                  <button type="button" class="pg-view-tab active" id="tab-parsed" role="tab" aria-selected="true">Parsed Result</button>
+                  <button type="button" class="pg-view-tab" id="tab-raw" role="tab" aria-selected="false">Raw JSON-RPC</button>
+                </div>
+              </div>
+
+              <div class="pg-telemetry" aria-live="polite">
+                <span class="tele-pill" id="pill-status">HTTP --</span>
+                <span class="tele-pill" id="pill-latency">Latency: -- ms</span>
+                <span class="tele-pill" id="pill-verdict">Verdict: Ready</span>
+                <span class="tele-pill" id="pill-score">Score: --</span>
+              </div>
+
+              <div class="pg-summary-card" id="summary-card">
+                <p class="pg-summary-line" id="summary-line"></p>
+              </div>
+
+              <pre id="response-output" class="pg-output">// Click "Run Live POST /mcp" to invoke this tool against the live server.</pre>
+
+              <div class="pg-export-bar" aria-label="Export and compliance utilities">
+                <button type="button" class="btn btn-dark-sec" id="btn-download-report">Download JSON Report</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-copy-compliance-snippet">Copy 7/7 Compliance Snippet</button>
+                <span class="pg-export-feedback" id="export-feedback" aria-live="polite"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-mode-optimizer" class="pg-mode-panel hidden" role="tabpanel" aria-labelledby="mode-tab-optimizer">
+          <div class="pg-grid">
+            <!-- Optimizer Input Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head">
+                <div>
+                  <h2 class="pg-tool-title">Paste Your <code>tools/list</code> JSON</h2>
+                  <p class="pg-tool-desc">Trims descriptions &gt;180 chars (sentence-aware) and strips verbose schema <code>title</code>, <code>$comment</code>, and <code>examples</code> keywords. Runs 100% locally in your browser.</p>
+                </div>
+                <span class="tele-pill pass">100% Client-Side</span>
+              </div>
+
+              <div class="pg-preset-bar">
+                <button type="button" class="preset-btn broken active" id="btn-opt-sample">Load Bloated Enterprise Sample</button>
+                <button type="button" class="preset-btn" id="btn-opt-clear">Clear</button>
+              </div>
+
+              <div class="pg-field-label-row">
+                <label class="pg-field-label" for="opt-input">Input JSON (full JSON-RPC result, <code>{"tools":[...]}</code>, or tool array)</label>
+                <button type="button" class="pg-link-btn" id="btn-opt-format">Format JSON</button>
+              </div>
+              <textarea id="opt-input" class="pg-textarea" spellcheck="false" aria-label="Paste tools/list JSON to optimize" placeholder='{"jsonrpc":"2.0","id":1,"result":{"tools":[...]}}'></textarea>
+              <div id="opt-error" class="pg-error-inline hidden" role="alert"></div>
+
+              <div class="opt-options-row">
+                <label class="opt-checkbox-label">
+                  <input type="checkbox" id="opt-minify" />
+                  <span>Compact JSON output (minify whitespace)</span>
+                </label>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#94a3b8;">Zero external calls &middot; Est. <code>Math.ceil(len/4)</code> tokens</span>
+              </div>
+
+              <div class="pg-run-bar">
+                <button type="button" class="btn btn-run" id="btn-opt-run">Optimize &amp; Measure</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-opt-copy">Copy Trimmed JSON</button>
               </div>
             </div>
 
-            <div class="pg-telemetry" aria-live="polite">
-              <span class="tele-pill" id="pill-status">HTTP --</span>
-              <span class="tele-pill" id="pill-latency">Latency: -- ms</span>
-              <span class="tele-pill" id="pill-verdict">Verdict: Ready</span>
-              <span class="tele-pill" id="pill-score">Score: --</span>
-            </div>
+            <!-- Optimizer Output Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head" style="margin-bottom:10px;">
+                <div>
+                  <h2 class="pg-tool-title" style="font-size:14.5px;">Token Budget Measurement &amp; Trimmed JSON</h2>
+                  <p class="pg-tool-desc" style="margin-top:3px;">Deterministic estimate using <code>Math.ceil(charLength / 4)</code> before and after pruning.</p>
+                </div>
+                <span class="tele-pill info" id="opt-status-pill">Ready</span>
+              </div>
 
-            <div class="pg-summary-card" id="summary-card">
-              <p class="pg-summary-line" id="summary-line"></p>
-            </div>
+              <div class="opt-stats-grid" aria-live="polite">
+                <div class="opt-stat-card">
+                  <span class="opt-stat-label">Before Tokens</span>
+                  <span class="opt-stat-value" id="opt-stat-before">--</span>
+                </div>
+                <div class="opt-stat-card">
+                  <span class="opt-stat-label">After Tokens</span>
+                  <span class="opt-stat-value" id="opt-stat-after">--</span>
+                </div>
+                <div class="opt-stat-card accent">
+                  <span class="opt-stat-label">Tokens Saved</span>
+                  <span class="opt-stat-value" id="opt-stat-saved">--</span>
+                </div>
+                <div class="opt-stat-card accent">
+                  <span class="opt-stat-label">% Reduction</span>
+                  <span class="opt-stat-value" id="opt-stat-pct">--</span>
+                </div>
+              </div>
 
-            <pre id="response-output" class="pg-output">// Click "Run Live POST /mcp" to invoke this tool against the live server.</pre>
+              <div class="pg-summary-card visible" id="opt-summary">
+                <p class="pg-summary-line" id="opt-summary-line">Click <strong>"Load Bloated Enterprise Sample"</strong> or paste your own <code>tools/list</code> JSON, then click <strong>"Optimize &amp; Measure"</strong>.</p>
+                <div class="opt-meter" aria-hidden="true">
+                  <div class="opt-meter-fill" id="opt-meter-fill" style="width:100%;"></div>
+                </div>
+              </div>
 
-            <div class="pg-export-bar" aria-label="Export and compliance utilities">
-              <button type="button" class="btn btn-dark-sec" id="btn-download-report">Download JSON Report</button>
-              <button type="button" class="btn btn-dark-sec" id="btn-copy-compliance-snippet">Copy 7/7 Compliance Snippet</button>
-              <span class="pg-export-feedback" id="export-feedback" aria-live="polite"></span>
+              <pre id="opt-output" class="pg-output">// Trimmed tools/list JSON output will appear here. Zero data leaves your browser.</pre>
+
+              <div class="opt-cta-box" aria-label="Production MCP kits and sprint offer">
+                <p><strong>Need full schema compression, RFC 9728 OAuth 2.1, CORS &amp; HTTP 308 safety?</strong> Ship a <code>7/7</code> verified server in hours instead of weeks.</p>
+                <div class="opt-cta-actions">
+                  <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 ($19 w/ MCP19)</a>
+                  <button type="button" class="btn btn-copy-promo" id="btn-opt-copy-mcp19" data-copy-code="MCP19">Copy MCP19</button>
+                  <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1023,12 +1336,12 @@
         <section class="pg-conversion-bar" aria-label="Next steps and production kits">
           <div class="pg-conv-copy">
             <h2>Ready to ship a production OAuth 2.1 Remote MCP server?</h2>
-            <p>Grab 22 tested templates (66 tools), book a 48h migration sprint, read the 40-server compliance benchmark, generate CORS + 308 middleware, or test the 24-model STEM Lab.</p>
+            <p>Grab 22 tested templates (66 tools), book a 48h migration sprint, read the 52-server compliance benchmark, generate CORS + 308 middleware, or test the 24-model STEM Lab.</p>
           </div>
           <div class="pg-conv-links">
             <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 v6.0 ($19 w/ MCP19)</a>
             <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
-            <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">40-Server Benchmark Report</a>
+            <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">52-Server Benchmark Report</a>
             <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" class="btn btn-dark-sec" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Generator</a>
             <a href="/showcase" class="btn btn-dark-sec">Showcase</a>
             <a href="/claim" class="btn btn-dark-sec">Claim Order</a>
@@ -1066,7 +1379,7 @@
         <a href="/lab">24-Model Lab</a>
         <a href="/playground">Playground</a>
         <a href="/claim">Claim Order</a>
-        <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">40-Server Benchmark</a>
+        <a href="https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/" target="_blank" rel="noopener noreferrer">52-Server Benchmark</a>
         <a href="https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/" target="_blank" rel="noopener noreferrer">CORS &amp; 308 Tool</a>
         <a href="https://github.com/yibai2175-ai" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://yibai4.gumroad.com" target="_blank" rel="noopener noreferrer">Storefront</a>
@@ -2090,11 +2403,14 @@
               preset: state.activePreset
             },
             benchmark: {
-              totalServers: 40,
-              oauthServers: 28,
+              totalServers: 52,
+              oauthServers: 40,
               publicServers: 12,
               fullPassCount: 3,
-              fullPassPct: 7.5,
+              fullPassPct: 5.8,
+              totalApplicableChecks: 379,
+              totalPassedChecks: 228,
+              totalFailedChecks: 151,
               actionbridgeScore: '7/7',
               reportUrl: 'https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/',
               middlewareToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'
@@ -2138,9 +2454,9 @@
             '',
             '- **Live Endpoint:** `' + endpoint + '`',
             '- **Probe Score:** **7/7 PASS** (`mcp-rfc9728-probe --public-mcp ' + endpoint + '`)',
-            '- **2026 40-Server Benchmark:** **3/40 (7.5%)** full 7/7 pass — ActionBridge MCP, WorkOS, Firecrawl',
+            '- **2026 52-Server Benchmark:** **3/52 (5.8%)** full 7/7 pass — ActionBridge MCP, WorkOS, Firecrawl (228/379 applicable checks PASS)',
             '- **Interactive Playground:** ' + origin + '/playground (tested tool: `' + tool.name + '`)',
-            '- **40-Server Benchmark Report:** https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/',
+            '- **52-Server Benchmark Report:** https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/',
             '- **CORS & 308 Middleware Generator:** https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'
           ];
           if (state.lastStatus !== null && state.lastLatencyMs !== null) {
@@ -2149,6 +2465,488 @@
           copyText(lines.join('\n'), elCopyCompliance, 'Copied snippet!');
           showExportFeedback('Copied 7/7 compliance Markdown snippet to clipboard.', false);
         });
+      }
+
+      /* ===== Top-Level Mode Tabs & Client-Side tools/list Token Optimizer ===== */
+      var elModeTabRunner = document.getElementById('mode-tab-runner');
+      var elModeTabOptimizer = document.getElementById('mode-tab-optimizer');
+      var elPanelRunner = document.getElementById('panel-mode-runner');
+      var elPanelOptimizer = document.getElementById('panel-mode-optimizer');
+
+      function setMode(mode) {
+        var isOpt = mode === 'optimizer';
+        if (elModeTabRunner) {
+          elModeTabRunner.classList.toggle('active', !isOpt);
+          elModeTabRunner.setAttribute('aria-selected', String(!isOpt));
+        }
+        if (elModeTabOptimizer) {
+          elModeTabOptimizer.classList.toggle('active', isOpt);
+          elModeTabOptimizer.setAttribute('aria-selected', String(isOpt));
+        }
+        if (elPanelRunner) elPanelRunner.classList.toggle('hidden', isOpt);
+        if (elPanelOptimizer) elPanelOptimizer.classList.toggle('hidden', !isOpt);
+      }
+
+      if (elModeTabRunner && elModeTabOptimizer) {
+        elModeTabRunner.addEventListener('click', function () { setMode('runner'); });
+        elModeTabOptimizer.addEventListener('click', function () { setMode('optimizer'); });
+        [elModeTabRunner, elModeTabOptimizer].forEach(function (tabBtn) {
+          tabBtn.addEventListener('keydown', function (ev) {
+            if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+              ev.preventDefault();
+              var next = tabBtn === elModeTabRunner ? 'optimizer' : 'runner';
+              setMode(next);
+              (next === 'optimizer' ? elModeTabOptimizer : elModeTabRunner).focus();
+            }
+          });
+        });
+      }
+
+      var BLOATED_ENTERPRISE_SAMPLE = {
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          tools: [
+            {
+              name: 'crm_search_enterprise_accounts',
+              description: 'Searches across all production CRM enterprise accounts, subsidiaries, billing contacts, and renewal opportunities stored inside the primary revenue warehouse. Use this tool whenever you need account health metrics, ARR tiers, assigned solution architects, or contract expiration dates. Note that soft-deleted records are excluded unless includeArchived is explicitly set to true, and pagination defaults to 25 rows per call to protect upstream API rate limits.',
+              inputSchema: {
+                type: 'object',
+                title: 'Enterprise CRM Account Search Parameters',
+                $comment: 'Generated automatically from internal OpenAPI v3.1 specrev 2026-Q4; do not hand-edit.',
+                properties: {
+                  query: {
+                    type: 'string',
+                    title: 'Full-Text Search Query',
+                    $comment: 'Supports prefix matching on account legal name, domain, or Salesforce ID.',
+                    description: 'Full-text query string matching legal company name, primary domain, Salesforce account identifier, or executive sponsor email address. Wildcards are ignored to avoid full table scans.',
+                    examples: ['acme-corp.example', 'SFDC-00184920', 'Northwind Enterprise Holdings']
+                  },
+                  segment: {
+                    type: 'string',
+                    title: 'Customer Market Segment',
+                    $comment: 'Filter enum aligned with RevOps FY26 territory definitions.',
+                    enum: ['enterprise', 'mid-market', 'strategic', 'public-sector'],
+                    description: 'Optional market segment filter matching the FY26 RevOps territory taxonomy used across quarterly board reporting dashboards.',
+                    examples: ['enterprise', 'strategic']
+                  },
+                  includeArchived: {
+                    type: 'boolean',
+                    title: 'Include Soft-Deleted Accounts',
+                    $comment: 'Requires compliance role when exporting churned customer metadata.',
+                    description: 'When set to true, includes churned and merged account records archived within the last 36 months for historical renewal analysis.',
+                    examples: [false, true]
+                  },
+                  limit: {
+                    type: 'integer',
+                    title: 'Page Size Limit',
+                    $comment: 'Maximum 100 rows enforced server-side by the API gateway.',
+                    minimum: 1,
+                    maximum: 100,
+                    description: 'Maximum number of matching CRM account objects returned in a single paginated response payload.',
+                    examples: [10, 25, 50]
+                  }
+                },
+                required: ['query']
+              }
+            },
+            {
+              name: 'analytics_run_readonly_sql',
+              description: 'Executes a validated read-only ANSI SQL query against the replicated analytics data lakehouse containing anonymized product usage events, session latency percentiles, and feature adoption funnels. All DDL, DML, and multi-statement payloads are blocked by the AST parser before execution. Queries exceeding the 30-second execution budget are automatically canceled and return a partial diagnostic error.',
+              inputSchema: {
+                type: 'object',
+                title: 'Read-Only Analytics SQL Query Request',
+                $comment: 'Backed by read-replica warehouse pool; enforces row-level tenant isolation.',
+                properties: {
+                  sql: {
+                    type: 'string',
+                    title: 'SQL Statement',
+                    $comment: 'Must begin with SELECT or WITH; semicolons inside quotes are permitted.',
+                    description: 'Single read-only SELECT or CTE query referencing approved views in the analytics schema. Always include an explicit LIMIT clause to prevent context window overflow.',
+                    examples: [
+                      'SELECT event_date, COUNT(*) AS dau FROM analytics.daily_active_users GROUP BY 1 ORDER BY 1 DESC LIMIT 14',
+                      'WITH active AS (SELECT org_id FROM analytics.subscriptions WHERE status = \'active\') SELECT COUNT(*) FROM active'
+                    ]
+                  },
+                  maxRows: {
+                    type: 'integer',
+                    title: 'Maximum Returned Rows',
+                    $comment: 'Hard capped at 500 rows to reduce token consumption in LLM tool loops.',
+                    minimum: 1,
+                    maximum: 500,
+                    description: 'Upper bound on the number of rows serialized back into the JSON-RPC response payload after query completion.',
+                    examples: [20, 100]
+                  }
+                },
+                required: ['sql']
+              }
+            },
+            {
+              name: 'billing_reconcile_invoice_ledger',
+              description: 'Retrieves invoice line items, credit memos, proration adjustments, and settlement status for a given customer subscription period. Ideal for resolving billing discrepancies, verifying VAT/GST tax calculations, or preparing finance-ready month-end reconciliation summaries without mutating ledger balances. Returns exact integer minor currency units alongside formatted display strings.',
+              inputSchema: {
+                type: 'object',
+                title: 'Invoice Ledger Reconciliation Input',
+                $comment: 'Read-only adapter wrapping billing microservice v4 endpoints.',
+                properties: {
+                  customerId: {
+                    type: 'string',
+                    title: 'Billing Customer Identifier',
+                    $comment: 'Matches canonical cus_* identifier issued by the payment processor.',
+                    description: 'Canonical billing customer identifier used to scope invoice, refund, and credit-note retrieval strictly to a single legal entity.',
+                    examples: ['cus_Q4example9821', 'cus_R1northwind04']
+                  },
+                  periodStart: {
+                    type: 'string',
+                    title: 'Billing Period Start Date',
+                    $comment: 'ISO-8601 calendar date in UTC timezone.',
+                    description: 'Inclusive ISO-8601 start date (YYYY-MM-DD, UTC) defining the beginning of the ledger reconciliation window.',
+                    examples: ['2026-10-01', '2026-11-01']
+                  },
+                  periodEnd: {
+                    type: 'string',
+                    title: 'Billing Period End Date',
+                    $comment: 'ISO-8601 calendar date in UTC timezone.',
+                    description: 'Inclusive ISO-8601 end date (YYYY-MM-DD, UTC) defining the end of the ledger reconciliation window.',
+                    examples: ['2026-10-31', '2026-11-30']
+                  }
+                },
+                required: ['customerId', 'periodStart', 'periodEnd']
+              }
+            },
+            {
+              name: 'incident_broadcast_status_update',
+              description: 'Drafts and optionally posts a structured engineering incident status update to the designated Slack channel, status page draft queue, and PagerDuty timeline. Requires explicit severity classification and confirmed customer impact summary before dispatch. Do not call in dryRun=false mode unless an incident commander has approved the message wording and mitigation ETA.',
+              inputSchema: {
+                type: 'object',
+                title: 'Incident Broadcast Payload',
+                $comment: 'Audit-logged mutation; dryRun defaults to true for safety.',
+                properties: {
+                  incidentId: {
+                    type: 'string',
+                    title: 'Incident Reference ID',
+                    $comment: 'Matches PagerDuty or internal INC-YYYY-NNNN identifier.',
+                    description: 'Unique incident tracking identifier linking this broadcast message to the active postmortem timeline and escalation policy.',
+                    examples: ['INC-2026-0412', 'INC-2026-0508']
+                  },
+                  severity: {
+                    type: 'string',
+                    title: 'Incident Severity Level',
+                    $comment: 'SEV1 pages VP Engineering and triggers customer status banner.',
+                    enum: ['SEV1', 'SEV2', 'SEV3', 'SEV4'],
+                    description: 'Operational severity classification determining notification routing and external customer communication cadence.',
+                    examples: ['SEV2', 'SEV3']
+                  },
+                  summary: {
+                    type: 'string',
+                    title: 'Customer-Safe Status Summary',
+                    $comment: 'Plain text only; internal hostnames and stack traces are scrubbed.',
+                    description: 'Concise, jargon-free status message describing observed symptoms, affected regions, current mitigation steps, and next update time.',
+                    examples: ['Elevated latency on EU API gateway endpoints; traffic rerouted to backup pool. Next update in 15 minutes.']
+                  },
+                  dryRun: {
+                    type: 'boolean',
+                    title: 'Dry-Run Preview Flag',
+                    $comment: 'Keep true during automated agent planning steps.',
+                    description: 'When true, validates formatting and returns the rendered message preview without broadcasting to any external channel.',
+                    examples: [true, false]
+                  }
+                },
+                required: ['incidentId', 'severity', 'summary']
+              }
+            }
+          ]
+        }
+      };
+
+      var STRIP_SCHEMA_KEYS = { title: true, '$comment': true, examples: true };
+
+      function estimateTokens(str) {
+        return Math.ceil(str.length / 4);
+      }
+
+      function trimDescriptionText(text, maxLen) {
+        if (typeof text !== 'string') return { value: text, trimmed: false };
+        var clean = text.replace(/\s+/g, ' ').trim();
+        if (clean.length <= maxLen) {
+          return { value: text, trimmed: false };
+        }
+        var slice = clean.slice(0, maxLen);
+        var bestEnd = -1;
+        var re = /[.!?](?:\s+|$)/g;
+        var m;
+        while ((m = re.exec(slice)) !== null) {
+          bestEnd = m.index + 1;
+        }
+        if (bestEnd >= 40) {
+          return { value: slice.slice(0, bestEnd).trim(), trimmed: true };
+        }
+        var cut = clean.slice(0, maxLen - 3);
+        var lastSpace = cut.lastIndexOf(' ');
+        if (lastSpace >= 40) {
+          cut = cut.slice(0, lastSpace);
+        }
+        return { value: cut.replace(/[,;:\s]+$/, '') + '...', trimmed: true };
+      }
+
+      function optimizeSchemaNode(node, stats) {
+        if (Array.isArray(node)) {
+          return node.map(function (item) { return optimizeSchemaNode(item, stats); });
+        }
+        if (!node || typeof node !== 'object') {
+          return node;
+        }
+        var out = {};
+        var keys = Object.keys(node);
+        for (var i = 0; i < keys.length; i += 1) {
+          var k = keys[i];
+          if (STRIP_SCHEMA_KEYS[k]) {
+            stats.strippedKeys += 1;
+            continue;
+          }
+          var val = node[k];
+          if (k === 'description' && typeof val === 'string') {
+            var td = trimDescriptionText(val, 180);
+            if (td.trimmed) stats.trimmedDescriptions += 1;
+            out[k] = td.value;
+          } else if (k === 'properties' || k === 'patternProperties' || k === '$defs' || k === 'definitions') {
+            if (val && typeof val === 'object' && !Array.isArray(val)) {
+              var mapOut = {};
+              var propNames = Object.keys(val);
+              for (var j = 0; j < propNames.length; j += 1) {
+                var pName = propNames[j];
+                mapOut[pName] = optimizeSchemaNode(val[pName], stats);
+              }
+              out[k] = mapOut;
+            } else {
+              out[k] = val;
+            }
+          } else if (k === 'items' || k === 'additionalProperties' || k === 'allOf' || k === 'anyOf' || k === 'oneOf' || k === 'not' || k === 'if' || k === 'then' || k === 'else') {
+            out[k] = optimizeSchemaNode(val, stats);
+          } else {
+            out[k] = val;
+          }
+        }
+        return out;
+      }
+
+      function optimizeToolEntry(tool, stats) {
+        if (!tool || typeof tool !== 'object') return tool;
+        stats.tools += 1;
+        var out = {};
+        var keys = Object.keys(tool);
+        for (var i = 0; i < keys.length; i += 1) {
+          var k = keys[i];
+          if (STRIP_SCHEMA_KEYS[k]) {
+            stats.strippedKeys += 1;
+            continue;
+          }
+          if (k === 'description' && typeof tool[k] === 'string') {
+            var td = trimDescriptionText(tool[k], 180);
+            if (td.trimmed) stats.trimmedDescriptions += 1;
+            out[k] = td.value;
+          } else if (k === 'inputSchema' || k === 'outputSchema' || k === 'parameters') {
+            out[k] = optimizeSchemaNode(tool[k], stats);
+          } else {
+            out[k] = tool[k];
+          }
+        }
+        return out;
+      }
+
+      function optimizeToolsPayload(parsed) {
+        var stats = { tools: 0, trimmedDescriptions: 0, strippedKeys: 0 };
+        var optimized;
+        if (Array.isArray(parsed)) {
+          optimized = parsed.map(function (t) { return optimizeToolEntry(t, stats); });
+        } else if (parsed && typeof parsed === 'object' && parsed.result && Array.isArray(parsed.result.tools)) {
+          optimized = Object.assign({}, parsed, {
+            result: Object.assign({}, parsed.result, {
+              tools: parsed.result.tools.map(function (t) { return optimizeToolEntry(t, stats); })
+            })
+          });
+        } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.tools)) {
+          optimized = Object.assign({}, parsed, {
+            tools: parsed.tools.map(function (t) { return optimizeToolEntry(t, stats); })
+          });
+        } else {
+          throw new Error('Expected a tools/list JSON-RPC response, {"tools":[...]}, or a bare array of tool objects.');
+        }
+        return { optimized: optimized, stats: stats };
+      }
+
+      var elOptSample = document.getElementById('btn-opt-sample');
+      var elOptClear = document.getElementById('btn-opt-clear');
+      var elOptFormat = document.getElementById('btn-opt-format');
+      var elOptInput = document.getElementById('opt-input');
+      var elOptError = document.getElementById('opt-error');
+      var elOptMinify = document.getElementById('opt-minify');
+      var elOptRun = document.getElementById('btn-opt-run');
+      var elOptCopy = document.getElementById('btn-opt-copy');
+      var elOptCopyMcp19 = document.getElementById('btn-opt-copy-mcp19');
+      var elOptStatus = document.getElementById('opt-status-pill');
+      var elOptBefore = document.getElementById('opt-stat-before');
+      var elOptAfter = document.getElementById('opt-stat-after');
+      var elOptSaved = document.getElementById('opt-stat-saved');
+      var elOptPct = document.getElementById('opt-stat-pct');
+      var elOptSummaryLine = document.getElementById('opt-summary-line');
+      var elOptMeterFill = document.getElementById('opt-meter-fill');
+      var elOptOutput = document.getElementById('opt-output');
+      var lastTrimmedJson = '';
+
+      function showOptError(msg) {
+        if (!elOptError) return;
+        elOptError.textContent = msg;
+        elOptError.classList.remove('hidden');
+        if (elOptStatus) {
+          elOptStatus.className = 'tele-pill fail';
+          elOptStatus.textContent = 'Invalid JSON';
+        }
+      }
+
+      function clearOptError() {
+        if (!elOptError) return;
+        elOptError.textContent = '';
+        elOptError.classList.add('hidden');
+      }
+
+      function runTokenOptimizer() {
+        if (!elOptInput) return;
+        clearOptError();
+        var rawText = elOptInput.value.trim();
+        if (!rawText) {
+          showOptError('Paste a tools/list JSON payload or click "Load Bloated Enterprise Sample".');
+          return;
+        }
+        var parsed;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch (err) {
+          showOptError('JSON syntax error: ' + err.message);
+          return;
+        }
+        var res;
+        try {
+          res = optimizeToolsPayload(parsed);
+        } catch (err2) {
+          showOptError(err2.message);
+          return;
+        }
+        var minify = Boolean(elOptMinify && elOptMinify.checked);
+        var beforeSerialized = rawText;
+        var afterSerialized = minify
+          ? JSON.stringify(res.optimized)
+          : JSON.stringify(res.optimized, null, 2);
+        var beforeTokens = estimateTokens(beforeSerialized);
+        var afterTokens = estimateTokens(afterSerialized);
+        var savedTokens = Math.max(0, beforeTokens - afterTokens);
+        var pct = beforeTokens > 0 ? ((beforeTokens - afterTokens) / beforeTokens) * 100 : 0;
+        var pctDisplay = (pct >= 0 ? pct : 0).toFixed(1) + '%';
+        var remainingWidth = beforeTokens > 0 ? Math.max(4, Math.min(100, (afterTokens / beforeTokens) * 100)) : 100;
+
+        lastTrimmedJson = afterSerialized;
+        if (elOptBefore) elOptBefore.textContent = beforeTokens.toLocaleString();
+        if (elOptAfter) elOptAfter.textContent = afterTokens.toLocaleString();
+        if (elOptSaved) elOptSaved.textContent = savedTokens.toLocaleString();
+        if (elOptPct) elOptPct.textContent = pctDisplay;
+        if (elOptMeterFill) elOptMeterFill.style.width = remainingWidth.toFixed(1) + '%';
+        if (elOptOutput) elOptOutput.textContent = afterSerialized;
+        if (elOptStatus) {
+          elOptStatus.className = savedTokens > 0 ? 'tele-pill pass' : 'tele-pill info';
+          elOptStatus.textContent = savedTokens > 0 ? ('Saved ' + pctDisplay) : 'Already Lean';
+        }
+        if (elOptSummaryLine) {
+          elOptSummaryLine.textContent = res.stats.tools + ' tools processed · ' +
+            res.stats.trimmedDescriptions + ' descriptions trimmed (>180 chars, sentence-aware) · ' +
+            res.stats.strippedKeys + ' schema keys stripped (title/$comment/examples) · ' +
+            beforeSerialized.length.toLocaleString() + ' → ' + afterSerialized.length.toLocaleString() + ' chars.';
+        }
+      }
+
+      if (elOptSample) {
+        elOptSample.addEventListener('click', function () {
+          clearOptError();
+          elOptInput.value = JSON.stringify(BLOATED_ENTERPRISE_SAMPLE, null, 2);
+          elOptSample.classList.add('active');
+          runTokenOptimizer();
+        });
+      }
+
+      if (elOptClear) {
+        elOptClear.addEventListener('click', function () {
+          clearOptError();
+          elOptInput.value = '';
+          lastTrimmedJson = '';
+          if (elOptBefore) elOptBefore.textContent = '--';
+          if (elOptAfter) elOptAfter.textContent = '--';
+          if (elOptSaved) elOptSaved.textContent = '--';
+          if (elOptPct) elOptPct.textContent = '--';
+          if (elOptMeterFill) elOptMeterFill.style.width = '100%';
+          if (elOptStatus) {
+            elOptStatus.className = 'tele-pill info';
+            elOptStatus.textContent = 'Ready';
+          }
+          if (elOptSummaryLine) {
+            elOptSummaryLine.textContent = 'Cleared. Paste your tools/list JSON or load the sample to measure token savings.';
+          }
+          if (elOptOutput) {
+            elOptOutput.textContent = '// Trimmed tools/list JSON output will appear here. Zero data leaves your browser.';
+          }
+        });
+      }
+
+      if (elOptFormat) {
+        elOptFormat.addEventListener('click', function () {
+          clearOptError();
+          try {
+            var obj = JSON.parse(elOptInput.value);
+            elOptInput.value = JSON.stringify(obj, null, 2);
+          } catch (err) {
+            showOptError('Cannot format invalid JSON: ' + err.message);
+          }
+        });
+      }
+
+      if (elOptRun) {
+        elOptRun.addEventListener('click', runTokenOptimizer);
+      }
+
+      if (elOptMinify) {
+        elOptMinify.addEventListener('change', function () {
+          if (elOptInput && elOptInput.value.trim()) {
+            runTokenOptimizer();
+          }
+        });
+      }
+
+      if (elOptCopy) {
+        elOptCopy.addEventListener('click', function () {
+          if (!lastTrimmedJson) {
+            if (elOptInput && elOptInput.value.trim()) {
+              runTokenOptimizer();
+            }
+            if (!lastTrimmedJson) {
+              showOptError('Nothing to copy yet — load the sample or paste JSON and click Optimize & Measure.');
+              return;
+            }
+          }
+          copyText(lastTrimmedJson, elOptCopy, 'Copied JSON!');
+        });
+      }
+
+      if (elOptCopyMcp19) {
+        elOptCopyMcp19.addEventListener('click', function () {
+          copyText('MCP19', elOptCopyMcp19, 'Copied MCP19!');
+        });
+      }
+
+      try {
+        var params = new URLSearchParams(window.location.search || '');
+        if (params.get('tab') === 'optimizer') {
+          setMode('optimizer');
+        }
+      } catch (_e) {
+        // Ignore URLSearchParams errors in restricted environments
       }
 
       selectTool(0);
