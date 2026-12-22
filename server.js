@@ -56,17 +56,17 @@ const GUMROAD_PRODUCTS = {
     key: 'pack01',
     id: process.env.GUMROAD_PACK01_PRODUCT_ID || 'ElUWO4hyK1BDCh7FZZyFLQ==',
     kind: 'download',
-    file: 'STEM_Visual_Explainer_Kit_v2.0.zip',
+    file: 'STEM_Visual_Explainer_Kit_v3.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/zndgil',
-    label: 'STEM Visual Explainer Kit v2.0 — 8 Dual-Theme Scenes ($29 / $19 w/ EARLY19)'
+    label: 'STEM Visual Explainer Kit v3.0 — 10 Dual-Theme Scenes ($29 / $19 w/ EARLY19)'
   },
   pack02: {
     key: 'pack02',
     id: process.env.GUMROAD_PACK02_PRODUCT_ID || '_j1ku2LxdMDydXkNxFi7bg==',
     kind: 'download',
-    file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v2.0.zip',
+    file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v3.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/lekie',
-    label: 'AI Physics Referee Cross-Audit & SymPy Suite v2.0 ($24)'
+    label: 'AI Physics Referee Cross-Audit & SymPy Suite v3.0 ($24, 8 Suites + arXiv Preflight)'
   },
   pack03: {
     key: 'pack03',
@@ -1312,8 +1312,108 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'audit_si_units_latex',
+    description: 'Deterministically audit and auto-fix SI unit hygiene in physics/engineering LaTeX across 8 checks: italicized bare units in math mode, missing thin-space (\\,), deprecated informal units (sec/deg/amps/cc/micron), SI case errors (Kg/Khz/Mhz/Ghz), raw mu, mixed \\SI/\\qty macros, chained slash units (m/s/s), and missing siunitx package (zero network/LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        latexSource: { type: 'string', description: 'Physics or engineering LaTeX source text to audit (max 40000 chars).' },
+        style: {
+          type: 'string',
+          enum: ['mathrm', 'siunitx'],
+          description: 'Preferred output unit style for fixedLatex preview (default mathrm).'
+        }
+      },
+      required: ['latexSource'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Audit & Fix SI Units in Physics LaTeX',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function auditSiUnitsLatex({ latexSource, style }) {
+  const src = String(latexSource || '');
+  if (!src.trim()) throw new Error('latexSource is required.');
+  const preferredStyle = style === 'siunitx' ? 'siunitx' : 'mathrm';
+  const findings = [];
+  const addFinding = (check, severity, message, fix) => {
+    findings.push({ check, severity, message, fix });
+  };
+  let fixed = src;
+
+  const bareUnitRe = /\$([^$]*?\d+(?:\.\d+)?)\s+(m\/s\^2|m\/s|kg|Hz|kHz|MHz|GHz|Pa|MPa|GPa|rad|eV|meV|nm|mm|cm|km|mol|V|A|W|J|N|K|s|m)\s*\$/g;
+  if (bareUnitRe.test(src)) {
+    addFinding('ITALIC_BARE_UNIT', 'high', 'Found italicized bare unit(s) inside math mode (e.g. $9.8 m/s^2$).', 'Wrap units in \\mathrm{...} with thin space \\, or use siunitx \\qty{val}{unit}.');
+    fixed = fixed.replace(bareUnitRe, (_m, n, u) => preferredStyle === 'siunitx' ? `\\qty{${n}}{${u}}` : `$${n}\\,\\mathrm{${u}}$`);
+  }
+  if (/\d+\s*\\mathrm\{/.test(src)) {
+    addFinding('MISSING_THIN_SPACE', 'medium', 'Found numeric value directly adjacent to \\mathrm{...} without thin space \\,.', 'Insert \\, between the number and unit.');
+    fixed = fixed.replace(/(\d+(?:\.\d+)?)\s*\\mathrm\{/g, '$1\\,\\mathrm{');
+  }
+  const depMap = { secs: 's', sec: 's', deg: '^{\circ}', amps: 'A', volts: 'V', ohms: '\\Omega', cc: 'cm^3', micron: '\\mu m' };
+  const depHits = [];
+  for (const [bad, good] of Object.entries(depMap)) {
+    const re = new RegExp(`\\b${bad}\\b`, 'g');
+    if (re.test(src)) {
+      depHits.push(`${bad}->${good}`);
+      fixed = fixed.replace(re, good);
+    }
+  }
+  if (depHits.length > 0) {
+    addFinding('DEPRECATED_INFORMAL_UNIT', 'medium', `Informal/deprecated unit token(s): ${depHits.join(', ')}.`, 'Replace with standard SI symbols.');
+  }
+  const caseMap = { Kg: 'kg', Khz: 'kHz', Mhz: 'MHz', Ghz: 'GHz' };
+  const caseHits = [];
+  for (const [bad, good] of Object.entries(caseMap)) {
+    const re = new RegExp(`\\b${bad}\\b`, 'g');
+    if (re.test(src)) {
+      caseHits.push(`${bad}->${good}`);
+      fixed = fixed.replace(re, good);
+    }
+  }
+  if (caseHits.length > 0) {
+    addFinding('SI_CASE_ERROR', 'high', `SI prefix/unit capitalization error(s): ${caseHits.join(', ')}.`, 'Use exact SI casing (kg, kHz, MHz, GHz).');
+  }
+  if (/\bmu\s*(?:m|s|A|V|F|H|g)\b/.test(src)) {
+    addFinding('RAW_MU_UNIT', 'medium', 'Found ASCII "mu" prefix instead of \\mu or \\micro.', 'Replace raw "mu" with \\mu (math mode) or \\micro (siunitx).');
+    fixed = fixed.replace(/\bmu\s*(m|s|A|V|F|H|g)\b/g, '\\mu $1');
+  }
+  if (/\\SI\{/.test(src) && /\\qty\{/.test(src)) {
+    addFinding('MIXED_SIUNITX_MACRO', 'low', 'Mixed legacy \\SI{} and modern siunitx v3 \\qty{} macros in the same document.', 'Standardize on \\qty{}{} (siunitx v3).');
+  }
+  if (/m\/s\/s/.test(src)) {
+    addFinding('CHAINED_SLASH_UNIT', 'high', 'Found ambiguous chained division unit "m/s/s".', 'Use m/s^2 or m\\,s^{-2}.');
+    fixed = fixed.replace(/m\/s\/s/g, 'm/s^2');
+  }
+  if ((/\\qty\{/.test(src) || /\\SI\{/.test(src)) && !/\\usepackage(?:\[[^\]]*\])?\{siunitx\}/.test(src)) {
+    addFinding('MISSING_SIUNITX_PACKAGE', 'high', 'Document uses \\qty/\\SI macros without \\usepackage{siunitx}.', 'Add \\usepackage{siunitx} to the preamble.');
+  }
+
+  const high = findings.filter((f) => f.severity === 'high').length;
+  const medium = findings.filter((f) => f.severity === 'medium').length;
+  const low = findings.filter((f) => f.severity === 'low').length;
+  const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
+  const verdict = high === 0 && score >= 80 ? 'PASS' : (high === 0 && score >= 60 ? 'WARN' : 'FAIL');
+
+  return {
+    score,
+    verdict,
+    style: preferredStyle,
+    counts: { high, medium, low, total: findings.length },
+    findings,
+    fixedLatex: fixed,
+    cliRepo: 'https://github.com/yibai2175-ai/latex-si-units-auditor',
+    browserToolUrl: 'https://yibai2175-ai.github.io/tools/si-units-latex-checker/'
+  };
+}
 
 function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
   const raw = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -2007,9 +2107,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '2.0.0'
+            version: '2.1.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, and audit_si_units_latex for 8-check SI unit hygiene.'
         }
       }
     };
@@ -2110,6 +2210,11 @@ function handlePublicMcpRpc(rpc, baseUrl) {
         const mcpConfigJson = String(args.mcpConfigJson || '');
         if (mcpConfigJson.length > 40000) throw new Error('mcpConfigJson exceeds maximum length of 40000 characters.');
         const res = diagnoseMcpClientConfig({ mcpConfigJson, clientType: args.clientType });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'audit_si_units_latex') {
+        const latexSource = String(args.latexSource || '');
+        if (latexSource.length > 40000) throw new Error('latexSource exceeds maximum length of 40000 characters.');
+        const res = auditSiUnitsLatex({ latexSource, style: args.style });
         out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
@@ -2229,7 +2334,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '2.0.0',
+      version: '2.1.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
@@ -2751,20 +2856,20 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.0.0 — 9-check RFC 9728 OpenAPI linter, 10-check security scanner, 8-check token-budget auditor, 9-check client config doctor, SKILL.md converter, 20-model 60fps STEM Lab v5.5, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.1.0 — 10-tool public remote MCP server (RFC 9728, security, token budget, config doctor, SKILL.md, LaTeX & SI-unit auditor), 22-model 60fps STEM Lab v6.0, 16 MIT repos, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
-    '- Interactive Lab v5.5 (20 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
+    '- Interactive Lab v6.0 (22 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
     '- 1080p Showcase: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.0.0, 9 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex',
-    '- 66-Route EN/JP GEO Hub & 15 Free Browser Tools: https://yibai2175-ai.github.io/',
+    '- Streamable HTTP Public MCP (v2.1.0, 10 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex',
+    '- 74-Route EN/JP GEO Hub & 17 Free Browser Tools: https://yibai2175-ai.github.io/',
     '- Japanese Hub & Free Tools: https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '',
-    '## 14 MIT Open-Source Repositories (github.com/yibai2175-ai)',
-    '- actionbridge-mcp (v2.0.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
+    '## 16 MIT Open-Source Repositories (github.com/yibai2175-ai)',
+    '- actionbridge-mcp (v2.1.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-server-benchmark (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), latex-si-units-auditor (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
     '',
     '## Storefront (yibai4.gumroad.com)',
     '- Pack 06 v5.0 (20 MCP OAuth 2.1 Templates / 60 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',

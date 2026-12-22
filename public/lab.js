@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v5.5 (20-Model Milestone 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v6.0 (22-Model Milestone 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -254,6 +254,20 @@ const MODEL_META = {
     desc: 'Norm-preserving 1D Strang Split-Step Fourier solver (|norm − 1| < 10⁻¹³) launching a Gaussian wavepacket against a rectangular potential barrier V₀ of width a (ħ = m = 1). Inspect live interference fringes, evanescent barrier decay, R + B + T = 1.0000 unitarity, exact Ramsauer/tunneling T(E), and WKB analytic comparison.',
     actionLabel: 'Launch Pulse (t = 0)',
     offerKey: 'pack03'
+  },
+  kepler_three_body: {
+    title: '2D Symplectic Three-Body Choreography (Velocity-Verlet)',
+    tag: '21 · SYMPLECTIC THREE-BODY ORBITS',
+    desc: 'Second-order symplectic Velocity-Verlet integrator (G = 1) comparing exact Moore–Chenciner–Montgomery Figure-8 choreography, Sun–Earth–Trojan L4/L5 Lagrange equilibrium, and a perturbed binary slingshot. Adjust mass perturbation δm, speed scale, and trail length while monitoring bounded energy drift |ΔE/E₀|, angular momentum L_z, and live K/U/E energy balance.',
+    actionLabel: 'Cycle Preset: Fig-8 → Trojan → Slingshot',
+    offerKey: 'pack01'
+  },
+  ising_2d_phase_transition: {
+    title: '2D Metropolis Monte Carlo Ising Ferromagnet (48×48)',
+    tag: '22 · 2D ISING PHASE TRANSITION',
+    desc: 'Periodic 48×48 square-lattice Ising model (J = 1) simulated via Metropolis single-spin-flip sweeps across the exact Onsager critical point T_c = 2/ln(1+√2) ≈ 2.269185. Explore critical slowing down, fractal domain walls, external field h biasing, live |M| vs Onsager exact spontaneous magnetization M_exact(T), and magnetic susceptibility χ.',
+    actionLabel: 'Randomize Spins',
+    offerKey: 'pack02'
   }
 };
 
@@ -494,6 +508,44 @@ const state = {
     tExactWp: 0.0,
     tWkbE0: 0.0,
     tExactE0: 0.0
+  },
+  kepler_three_body: {
+    preset: 'figure8',
+    deltaM: 0.0,
+    speedScale: 1.0,
+    trailLen: 280,
+    simTime: 0.0,
+    eps: 0.0,
+    bodies: [],
+    trails: [[], [], []],
+    e0: 0.0,
+    l0: 0.0,
+    maxRelDE: 0.0,
+    maxDL: 0.0,
+    history: [],
+    trailAccum: 0.0,
+    histAccum: 0.0
+  },
+  ising_2d_phase_transition: {
+    gridL: 48,
+    tempRatio: 0.96,
+    extField: 0.0,
+    sweepsPerFrame: 4,
+    phasePreset: 'critical',
+    spins: new Int8Array(48 * 48),
+    boltzPos: new Float64Array(9),
+    boltzNeg: new Float64Array(9),
+    sweeps: 0,
+    mLive: 0.0,
+    ePerSpin: 0.0,
+    chiLive: 0.0,
+    mAbsMean: 0.0,
+    mHistory: [],
+    chiHistory: [],
+    samplesT: [],
+    fieldCanvas: null,
+    fieldCtx: null,
+    fieldImg: null
   }
 };
 
@@ -680,6 +732,7 @@ function drawCardPanel(c, theme, x, y, w, h, title, rightLabel, accentColor) {
   c.fillRect(x + 20, y, w - 40, 3);
 
   const isNarrow = w < 660;
+  c.textAlign = 'left';
   c.textBaseline = 'middle';
   c.font = `700 ${isNarrow ? 21 : 24}px Inter, -apple-system, sans-serif`;
   c.fillStyle = theme.text;
@@ -9887,6 +9940,1042 @@ function renderSchrodingerTunneling(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// Model 21: 2D Symplectic Three-Body Choreography (Velocity-Verlet)
+// ---------------------------------------------------------------------------
+function getThreeBodyPresetData(preset, deltaM = 0) {
+  const G = 1.0;
+  let raw = [];
+  let eps = 0.0;
+  let worldHalfW = 1.72;
+  let label = 'Moore–C–M Figure-8';
+  let refNote = 'Exact period T ≈ 6.3259 · L_z = 0';
+
+  if (preset === 'trojan') {
+    const m1 = 1.0;
+    const m2 = 0.025 * Math.max(0.25, 1.0 + 2.0 * deltaM);
+    const m3 = 0.0005 + Math.abs(deltaM) * 0.03;
+    const R = 1.55;
+    const M = m1 + m2 + m3;
+    const om = Math.sqrt(G * M / (R * R * R));
+    const phiOffset = (deltaM * 0.55); // gentle libration around L4 (+60 deg) when perturbed
+    const ang3 = Math.PI / 3 + phiOffset;
+    raw = [
+      { name: 'Sun',   m: m1, x: 0, y: 0, vx: 0, vy: 0 },
+      { name: 'Earth', m: m2, x: R, y: 0, vx: 0, vy: om * R },
+      { name: 'Trojan', m: m3, x: R * Math.cos(ang3), y: R * Math.sin(ang3), vx: -om * R * Math.sin(ang3), vy: om * R * Math.cos(ang3) }
+    ];
+    eps = 0.0;
+    worldHalfW = 2.45;
+    label = 'Sun–Earth–Trojan (L4/L5)';
+    refNote = 'Equilateral Lagrange triangle · ±60°';
+  } else if (preset === 'slingshot') {
+    const m1 = 1.5;
+    const m2 = 0.9;
+    const m3 = 0.08;
+    const R = 1.2;
+    const vrel = Math.sqrt(G * (m1 + m2) / R);
+    const r1 = (-m2 / (m1 + m2)) * R;
+    const r2 = (m1 / (m1 + m2)) * R;
+    const v1 = (-m2 / (m1 + m2)) * vrel;
+    const v2 = (m1 / (m1 + m2)) * vrel;
+    raw = [
+      { name: 'Star A', m: m1, x: r1, y: 0, vx: 0, vy: v1 },
+      { name: 'Star B', m: m2, x: r2, y: 0, vx: 0, vy: v2 },
+      { name: 'Probe',  m: m3, x: -2.0, y: -0.9 + deltaM * 1.1, vx: 0.6 + deltaM * 0.35, vy: 0.4 - deltaM * 0.2 }
+    ];
+    eps = 0.02;
+    worldHalfW = 2.85;
+    label = 'Perturbed Binary Slingshot';
+    refNote = 'Softened ε = 0.02 · Gravity assist flyby';
+  } else {
+    // Moore (1993) / Chenciner-Montgomery (2000) exact Figure-8 choreography
+    const m1 = Math.max(0.5, 1.0 + deltaM);
+    const m2 = 1.0;
+    const m3 = 1.0;
+    raw = [
+      { name: 'Body 1', m: m1, x: -0.97000436, y:  0.24308753, vx:  0.466203685, vy:  0.43236573 },
+      { name: 'Body 2', m: m2, x:  0.97000436, y: -0.24308753, vx:  0.466203685, vy:  0.43236573 },
+      { name: 'Body 3', m: m3, x:  0.0,        y:  0.0,        vx: -0.93240737,  vy: -0.86473146 }
+    ];
+    eps = Math.abs(deltaM) < 1e-6 ? 0.0 : 0.006;
+    worldHalfW = 1.55;
+    label = 'Moore–C–M Figure-8';
+    refNote = Math.abs(deltaM) < 1e-6 ? 'Exact period T ≈ 6.3259 · L_z = 0' : `Broken symmetry δm = ${deltaM >= 0 ? '+' : ''}${deltaM.toFixed(3)}`;
+  }
+
+  // Transform to exact barycentric rest frame so choreography stays anchored
+  const Mtot = raw.reduce((s, b) => s + b.m, 0);
+  const rcx = raw.reduce((s, b) => s + b.m * b.x, 0) / Mtot;
+  const rcy = raw.reduce((s, b) => s + b.m * b.y, 0) / Mtot;
+  const vcx = raw.reduce((s, b) => s + b.m * b.vx, 0) / Mtot;
+  const vcy = raw.reduce((s, b) => s + b.m * b.vy, 0) / Mtot;
+  const bodies = raw.map((b) => ({
+    name: b.name,
+    m: b.m,
+    x: b.x - rcx,
+    y: b.y - rcy,
+    vx: b.vx - vcx,
+    vy: b.vy - vcy
+  }));
+
+  return { bodies, eps, worldHalfW, label, refNote };
+}
+
+function threeBodyComputeAccel(bodies, eps) {
+  const ax = [0, 0, 0];
+  const ay = [0, 0, 0];
+  const eps2 = eps * eps;
+  for (let i = 0; i < 3; i += 1) {
+    for (let j = i + 1; j < 3; j += 1) {
+      const dx = bodies[j].x - bodies[i].x;
+      const dy = bodies[j].y - bodies[i].y;
+      const r2 = dx * dx + dy * dy + eps2;
+      const invR3 = 1.0 / (r2 * Math.sqrt(r2));
+      ax[i] += bodies[j].m * dx * invR3;
+      ay[i] += bodies[j].m * dy * invR3;
+      ax[j] -= bodies[i].m * dx * invR3;
+      ay[j] -= bodies[i].m * dy * invR3;
+    }
+  }
+  return { ax, ay };
+}
+
+function computeThreeBodyEnergy(bodies, eps) {
+  let K = 0.0;
+  let U = 0.0;
+  const eps2 = eps * eps;
+  for (let i = 0; i < 3; i += 1) {
+    K += 0.5 * bodies[i].m * (bodies[i].vx * bodies[i].vx + bodies[i].vy * bodies[i].vy);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    for (let j = i + 1; j < 3; j += 1) {
+      const dx = bodies[j].x - bodies[i].x;
+      const dy = bodies[j].y - bodies[i].y;
+      U -= (bodies[i].m * bodies[j].m) / Math.sqrt(dx * dx + dy * dy + eps2);
+    }
+  }
+  return { K, U, E: K + U };
+}
+
+function computeThreeBodyAngMom(bodies) {
+  let lz = 0.0;
+  for (let i = 0; i < 3; i += 1) {
+    lz += bodies[i].m * (bodies[i].x * bodies[i].vy - bodies[i].y * bodies[i].vx);
+  }
+  return lz;
+}
+
+function computeThreeBodyMetrics(tb = state.kepler_three_body) {
+  const { K, U, E } = computeThreeBodyEnergy(tb.bodies, tb.eps);
+  const lz = computeThreeBodyAngMom(tb.bodies);
+  const denomE = Math.max(1e-6, Math.abs(tb.e0));
+  const relDE = Math.abs(E - tb.e0) / denomE;
+  const dL = Math.abs(lz - tb.l0);
+  const meta = getThreeBodyPresetData(tb.preset, tb.deltaM);
+  const regime = tb.preset === 'figure8'
+    ? (Math.abs(tb.deltaM) < 1e-6 ? 'Exact Choreography' : 'Perturbed Orbit')
+    : (tb.preset === 'trojan' ? 'Lagrange L4/L5' : 'Gravity Assist');
+  return { K, U, E, lz, relDE, dL, regime, label: meta.label, refNote: meta.refNote, worldHalfW: meta.worldHalfW };
+}
+
+function resetThreeBody(preWarm = true) {
+  const tb = state.kepler_three_body;
+  const init = getThreeBodyPresetData(tb.preset, tb.deltaM);
+  tb.bodies = init.bodies;
+  tb.eps = init.eps;
+  tb.simTime = 0.0;
+  const en0 = computeThreeBodyEnergy(tb.bodies, tb.eps);
+  tb.e0 = en0.E;
+  tb.l0 = computeThreeBodyAngMom(tb.bodies);
+  tb.maxRelDE = 0.0;
+  tb.maxDL = 0.0;
+  tb.trails = [[], [], []];
+  tb.history = [];
+  tb.trailAccum = 0.0;
+  tb.histAccum = 0.0;
+  for (let i = 0; i < 3; i += 1) tb.trails[i].push([tb.bodies[i].x, tb.bodies[i].y]);
+  tb.history.push({ t: 0.0, K: en0.K, U: en0.U, E: en0.E, relDE: 1e-16 });
+  if (preWarm) {
+    // Advance slightly so initial frame immediately displays glowing choreography trails
+    const warmDt = tb.preset === 'slingshot' ? 2.6 : (tb.preset === 'trojan' ? 2.2 : 1.9);
+    const steps = Math.round(warmDt / 0.025);
+    for (let s = 0; s < steps; s += 1) stepThreeBody(0.025, true);
+  }
+}
+
+function stepThreeBody(dtSec, ignoreScale = false) {
+  const tb = state.kepler_three_body;
+  const totalDt = Math.min(0.08, dtSec * (ignoreScale ? 1.0 : tb.speedScale));
+  if (totalDt <= 0) return;
+
+  // Fine symplectic Velocity-Verlet substeps keep |ΔE/E0| tightly bounded
+  let minPairDist = 10.0;
+  for (let i = 0; i < 3; i += 1) {
+    for (let j = i + 1; j < 3; j += 1) {
+      const d = Math.hypot(tb.bodies[j].x - tb.bodies[i].x, tb.bodies[j].y - tb.bodies[i].y);
+      if (d < minPairDist) minPairDist = d;
+    }
+  }
+  const baseSubDt = minPairDist < 0.25 ? 0.0005 : 0.002;
+  const nSub = Math.max(1, Math.min(80, Math.ceil(totalDt / baseSubDt)));
+  const h = totalDt / nSub;
+
+  const b = tb.bodies;
+  let acc = threeBodyComputeAccel(b, tb.eps);
+  for (let s = 0; s < nSub; s += 1) {
+    for (let i = 0; i < 3; i += 1) {
+      b[i].vx += 0.5 * h * acc.ax[i];
+      b[i].vy += 0.5 * h * acc.ay[i];
+      b[i].x += h * b[i].vx;
+      b[i].y += h * b[i].vy;
+    }
+    acc = threeBodyComputeAccel(b, tb.eps);
+    for (let i = 0; i < 3; i += 1) {
+      b[i].vx += 0.5 * h * acc.ax[i];
+      b[i].vy += 0.5 * h * acc.ay[i];
+    }
+  }
+  tb.simTime += totalDt;
+
+  const { K, U, E } = computeThreeBodyEnergy(b, tb.eps);
+  const lz = computeThreeBodyAngMom(b);
+  const relDE = Math.abs(E - tb.e0) / Math.max(1e-6, Math.abs(tb.e0));
+  const dL = Math.abs(lz - tb.l0);
+  if (relDE > tb.maxRelDE) tb.maxRelDE = relDE;
+  if (dL > tb.maxDL) tb.maxDL = dL;
+
+  tb.trailAccum += totalDt;
+  if (tb.trailAccum >= 0.02) {
+    tb.trailAccum = 0.0;
+    for (let i = 0; i < 3; i += 1) {
+      tb.trails[i].push([b[i].x, b[i].y]);
+      while (tb.trails[i].length > tb.trailLen) tb.trails[i].shift();
+    }
+  }
+
+  tb.histAccum += totalDt;
+  if (tb.histAccum >= 0.04) {
+    tb.histAccum = 0.0;
+    tb.history.push({ t: tb.simTime, K, U, E, relDE: Math.max(1e-16, relDE) });
+    if (tb.history.length > 240) tb.history.shift();
+  }
+
+  // Soft loop for departing slingshot or strongly escaped perturbed orbit
+  if (!ignoreScale && (tb.preset === 'slingshot' && tb.simTime > 12.5)) {
+    resetThreeBody(false);
+  } else if (!ignoreScale && tb.simTime > 8.0) {
+    const maxR = Math.max(
+      Math.hypot(b[0].x, b[0].y),
+      Math.hypot(b[1].x, b[1].y),
+      Math.hypot(b[2].x, b[2].y)
+    );
+    if (maxR > 8.5) resetThreeBody(false);
+  }
+}
+
+function renderThreeBody(c, theme) {
+  const tb = state.kepler_three_body;
+  if (!tb.bodies || tb.bodies.length !== 3) resetThreeBody(true);
+  const m = computeThreeBodyMetrics(tb);
+  const isDark = theme.isDark;
+  const bodyColors = [theme.cyan, theme.amberSoft, theme.emerald];
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.kepler_three_body.tag,
+    `|ΔE/E₀| = ${m.relDE.toExponential(1)}  ·  L_z = ${m.lz >= 0 ? '+' : ''}${m.lz.toFixed(4)}  ·  ${m.regime}`,
+    `Velocity-Verlet (G=1, ε=${tb.eps.toFixed(3)}) · Preset: ${m.label} · δm=${tb.deltaM >= 0 ? '+' : ''}${tb.deltaM.toFixed(3)} · E₀=${tb.e0.toFixed(4)}`
+  );
+
+  // LEFT MAIN CARD: 2D Orbit Choreography Stage
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1080,
+    904,
+    `${m.label} — Orbit Stage`,
+    `t = ${tb.simTime.toFixed(2)} · speed ${tb.speedScale.toFixed(2)}×`,
+    theme.cyan
+  );
+
+  const stage = { x: 84, y: 186, w: 1008, h: 742 };
+  // Gently zoom out if a perturbed/slingshot body ventures past nominal frame
+  let curMaxR = 0;
+  for (let i = 0; i < 3; i += 1) {
+    curMaxR = Math.max(curMaxR, Math.hypot(tb.bodies[i].x, tb.bodies[i].y));
+  }
+  const halfW = Math.max(m.worldHalfW, Math.min(6.2, curMaxR * 1.18));
+  const halfH = halfW * (stage.h / stage.w);
+  const toSX = (wx) => stage.x + ((wx + halfW) / (2 * halfW)) * stage.w;
+  const toSY = (wy) => stage.y + stage.h - ((wy + halfH) / (2 * halfH)) * stage.h;
+
+  c.save();
+  drawRoundRectPath(c, stage.x, stage.y, stage.w, stage.h, 12);
+  c.fillStyle = theme.cardWell;
+  c.fill();
+  c.clip();
+
+  // Isotropic coordinate grid
+  c.strokeStyle = isDark ? 'rgba(148,163,184,0.11)' : 'rgba(71,85,105,0.13)';
+  c.lineWidth = 1;
+  const stepG = halfW > 3.2 ? 1.0 : 0.5;
+  for (let gx = Math.floor(-halfW / stepG) * stepG; gx <= halfW; gx += stepG) {
+    const px = toSX(gx);
+    c.beginPath();
+    c.moveTo(px, stage.y);
+    c.lineTo(px, stage.y + stage.h);
+    c.stroke();
+  }
+  for (let gy = Math.floor(-halfH / stepG) * stepG; gy <= halfH; gy += stepG) {
+    const py = toSY(gy);
+    c.beginPath();
+    c.moveTo(stage.x, py);
+    c.lineTo(stage.x + stage.w, py);
+    c.stroke();
+  }
+
+  // Barycentric crosshairs
+  const bx0 = toSX(0);
+  const by0 = toSY(0);
+  c.strokeStyle = isDark ? 'rgba(148,163,184,0.34)' : 'rgba(71,85,105,0.38)';
+  c.lineWidth = 1.4;
+  c.setLineDash([6, 6]);
+  c.beginPath();
+  c.moveTo(bx0, stage.y); c.lineTo(bx0, stage.y + stage.h);
+  c.moveTo(stage.x, by0); c.lineTo(stage.x + stage.w, by0);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Lagrange equilateral triangle visual hint for Trojan L4 preset
+  if (tb.preset === 'trojan') {
+    const b0 = tb.bodies[0];
+    const b1 = tb.bodies[1];
+    const b2 = tb.bodies[2];
+    c.strokeStyle = isDark ? 'rgba(52,211,153,0.30)' : 'rgba(11,99,67,0.32)';
+    c.lineWidth = 1.6;
+    c.setLineDash([7, 6]);
+    c.beginPath();
+    c.moveTo(toSX(b0.x), toSY(b0.y));
+    c.lineTo(toSX(b1.x), toSY(b1.y));
+    c.lineTo(toSX(b2.x), toSY(b2.y));
+    c.closePath();
+    c.stroke();
+    c.setLineDash([]);
+    // Label L4 & L5 points
+    const dx = b1.x - b0.x;
+    const dy = b1.y - b0.y;
+    const l5x = b0.x + 0.5 * dx + (Math.sqrt(3) / 2) * dy;
+    const l5y = b0.y + 0.5 * dy - (Math.sqrt(3) / 2) * dx;
+    c.strokeStyle = isDark ? 'rgba(245,158,11,0.45)' : 'rgba(180,83,9,0.5)';
+    c.beginPath();
+    c.arc(toSX(l5x), toSY(l5y), 6, 0, Math.PI * 2);
+    c.stroke();
+    c.font = '600 13px "JetBrains Mono", monospace';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText('L5', toSX(l5x) + 10, toSY(l5y));
+  }
+
+  // Barycenter marker
+  c.strokeStyle = theme.muted;
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.arc(bx0, by0, 5, 0, Math.PI * 2);
+  c.stroke();
+
+  // Fading orbit trails for each body
+  for (let i = 0; i < 3; i += 1) {
+    const tr = tb.trails[i];
+    if (tr.length < 2) continue;
+    const nSeg = 8;
+    const chunk = Math.max(2, Math.floor(tr.length / nSeg));
+    for (let s = 0; s < tr.length - 1; s += chunk) {
+      const end = Math.min(tr.length, s + chunk + 1);
+      const frac = end / tr.length;
+      const pts = [];
+      for (let k = s; k < end; k += 1) pts.push([toSX(tr[k][0]), toSY(tr[k][1])]);
+      c.save();
+      c.globalAlpha = 0.14 + 0.78 * frac * frac;
+      c.strokeStyle = bodyColors[i];
+      c.lineWidth = 1.4 + 2.1 * frac;
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k += 1) c.lineTo(pts[k][0], pts[k][1]);
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  // Velocity vectors + glowing bodies
+  for (let i = 0; i < 3; i += 1) {
+    const b = tb.bodies[i];
+    const px = toSX(b.x);
+    const py = toSY(b.y);
+    const vLen = Math.min(68, Math.hypot(b.vx, b.vy) * 44);
+    const ang = Math.atan2(-b.vy, b.vx);
+    const ex = px + Math.cos(ang) * vLen;
+    const ey = py + Math.sin(ang) * vLen;
+    if (vLen > 6) {
+      c.strokeStyle = bodyColors[i];
+      c.lineWidth = 2.0;
+      c.beginPath();
+      c.moveTo(px, py);
+      c.lineTo(ex, ey);
+      c.stroke();
+      c.fillStyle = bodyColors[i];
+      c.beginPath();
+      c.moveTo(ex, ey);
+      c.lineTo(ex - 7 * Math.cos(ang - 0.45), ey - 7 * Math.sin(ang - 0.45));
+      c.lineTo(ex - 7 * Math.cos(ang + 0.45), ey - 7 * Math.sin(ang + 0.45));
+      c.closePath();
+      c.fill();
+    }
+    const rPx = Math.max(7, Math.min(18, 8.5 + Math.pow(b.m, 0.35) * 4.5));
+    drawGlowDot(c, px, py, rPx, bodyColors[i], isDark);
+    c.font = '700 13.5px "JetBrains Mono", monospace';
+    c.fillStyle = theme.text;
+    c.textAlign = 'left';
+    c.textBaseline = 'bottom';
+    c.fillText(`m${i + 1}`, px + rPx + 6, py - 4);
+  }
+
+  // Corner reference pill inside stage
+  c.font = '600 13px "JetBrains Mono", monospace';
+  const noteW = c.measureText(m.refNote).width + 24;
+  drawRoundRectPath(c, stage.x + 14, stage.y + 14, noteW, 30, 8);
+  c.fillStyle = isDark ? 'rgba(5, 8, 20, 0.78)' : 'rgba(255, 255, 255, 0.88)';
+  c.fill();
+  c.strokeStyle = theme.border;
+  c.stroke();
+  c.fillStyle = theme.cyanSoft;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(m.refNote, stage.x + 26, stage.y + 29);
+
+  c.restore();
+  c.strokeStyle = theme.border;
+  c.lineWidth = 1.5;
+  drawRoundRectPath(c, stage.x, stage.y, stage.w, stage.h, 12);
+  c.stroke();
+
+  // Bottom body legend strip inside left card
+  const legY = 964;
+  c.save();
+  c.font = '600 13.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'middle';
+  c.textAlign = 'left';
+  for (let i = 0; i < 3; i += 1) {
+    const lx = 88 + i * 242;
+    drawGlowDot(c, lx, legY, 5.2, bodyColors[i], isDark);
+    c.fillStyle = theme.text;
+    c.fillText(`m${i + 1} (${tb.bodies[i].name}) ${tb.bodies[i].m.toFixed(3)}`, lx + 13, legY);
+  }
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.fillText(`Trail ${tb.trailLen} pts · ±${halfW.toFixed(2)}`, 1088, legY);
+  c.restore();
+
+  // RIGHT TOP CARD: Kinetic / Potential / Total Energy Balance Plot
+  drawCardPanel(
+    c,
+    theme,
+    1152,
+    102,
+    720,
+    438,
+    'Energy Balance K(t), U(t) & E(t)',
+    `E = ${m.E.toFixed(3)}`,
+    theme.amberSoft
+  );
+
+  const eRect = { x: 1266, y: 214, w: 576, h: 256 };
+  const hist = tb.history;
+  const tStart = hist.length > 0 ? hist[0].t : 0;
+  const tEnd = Math.max(tStart + 2.0, hist.length > 0 ? hist[hist.length - 1].t : 2.0);
+  let yLo = Infinity;
+  let yHi = -Infinity;
+  for (const pt of hist) {
+    yLo = Math.min(yLo, pt.K, pt.U, pt.E);
+    yHi = Math.max(yHi, pt.K, pt.U, pt.E);
+  }
+  if (!Number.isFinite(yLo) || !Number.isFinite(yHi) || yHi - yLo < 1e-6) {
+    yLo = -0.5; yHi = 0.5;
+  }
+  const yPad = Math.max(0.004, (yHi - yLo) * 0.20);
+  yLo -= yPad;
+  yHi += yPad;
+  const span = yHi - yLo;
+  let yStep = 1.0;
+  if (span > 6) yStep = 2.0;
+  else if (span > 2.8) yStep = 1.0;
+  else if (span > 1.2) yStep = 0.5;
+  else if (span > 0.3) yStep = 0.1;
+  else if (span > 0.08) yStep = 0.02;
+  else yStep = 0.01;
+  const yTicksRaw = [];
+  for (let yv = Math.ceil(yLo / yStep) * yStep; yv <= yHi; yv += yStep) {
+    yTicksRaw.push(Number(yv.toFixed(4)));
+  }
+  // Format ticks cleanly as strings when fine-scaled (e.g. Trojan preset)
+  const yTicks = span < 0.3 ? yTicksRaw.map((v) => v.toFixed(3)) : yTicksRaw;
+  const xStepE = (tEnd - tStart) > 8 ? 2.0 : 1.0;
+  const xTicksE = [];
+  for (let xv = Math.ceil(tStart / xStepE) * xStepE; xv <= tEnd; xv += xStepE) xTicksE.push(Number(xv.toFixed(1)));
+
+  // Legend row cleanly above axes box
+  c.save();
+  c.font = '600 13.5px "JetBrains Mono", monospace';
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.emerald;
+  c.fillText(`━━ K = ${m.K.toFixed(3)}`, eRect.x, eRect.y - 10);
+  c.fillStyle = theme.rose;
+  c.fillText(`━━ U = ${m.U.toFixed(3)}`, eRect.x + 178, eRect.y - 10);
+  c.fillStyle = theme.cyan;
+  c.fillText(`━━ E = K+U = ${m.E.toFixed(3)}`, eRect.x + 356, eRect.y - 10);
+  c.restore();
+
+  drawAxesBox(c, theme, eRect, tStart, tEnd, yLo, yHi, xTicksE, yTicks, 'Simulation Time t', span < 0.3 ? '' : 'Energy');
+  if (span < 0.3) {
+    c.save();
+    c.translate(eRect.x - 78, eRect.y + eRect.h / 2);
+    c.rotate(-Math.PI / 2);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = '600 17px Inter, sans-serif';
+    c.fillStyle = theme.text;
+    c.fillText('Energy', 0, 0);
+    c.restore();
+  }
+
+  if (hist.length > 1) {
+    const toEX = (tv) => eRect.x + ((tv - tStart) / Math.max(1e-6, tEnd - tStart)) * eRect.w;
+    const toEY = (ev) => eRect.y + eRect.h - ((ev - yLo) / Math.max(1e-6, yHi - yLo)) * eRect.h;
+    c.save();
+    c.beginPath();
+    c.rect(eRect.x, eRect.y, eRect.w, eRect.h);
+    c.clip();
+    drawGlowPath(c, hist.map((p) => [toEX(p.t), toEY(p.K)]), theme.emerald, 2.3, isDark, false);
+    drawGlowPath(c, hist.map((p) => [toEX(p.t), toEY(p.U)]), theme.rose, 2.3, isDark, false);
+    drawGlowPath(c, hist.map((p) => [toEX(p.t), toEY(p.E)]), theme.cyan, 2.6, isDark, false);
+    c.restore();
+  }
+
+  // RIGHT BOTTOM CARD: Symplectic Energy Drift & Invariants
+  drawCardPanel(
+    c,
+    theme,
+    1152,
+    564,
+    720,
+    442,
+    'Symplectic Conservation & Drift',
+    'log₁₀|ΔE/E₀|',
+    theme.emerald
+  );
+
+  const dRect = { x: 1244, y: 660, w: 598, h: 170 };
+  const logVals = hist.map((p) => Math.max(-14, Math.min(0, Math.log10(Math.max(1e-14, p.relDE)))));
+  const dMax = Math.max(-2, Math.ceil((Math.max(-12, ...logVals) + 1) / 2) * 2);
+  const dMin = Math.min(-12, Math.floor((Math.min(-6, ...logVals) - 1) / 2) * 2);
+  const dTicks = [];
+  for (let dv = dMin; dv <= dMax; dv += Math.max(2, Math.round((dMax - dMin) / 4))) dTicks.push(dv);
+
+  drawAxesBox(c, theme, dRect, tStart, tEnd, dMin, dMax, xTicksE, dTicks, 'Simulation Time t', 'log₁₀|ΔE/E₀|');
+
+  if (hist.length > 1) {
+    const toDX = (tv) => dRect.x + ((tv - tStart) / Math.max(1e-6, tEnd - tStart)) * dRect.w;
+    const toDY = (lv) => dRect.y + dRect.h - ((lv - dMin) / Math.max(1e-6, dMax - dMin)) * dRect.h;
+    c.save();
+    c.beginPath();
+    c.rect(dRect.x, dRect.y, dRect.w, dRect.h);
+    c.clip();
+    drawGlowPath(c, hist.map((p, idx) => [toDX(p.t), toDY(logVals[idx])]), theme.amberSoft, 2.3, isDark, false);
+    c.restore();
+  }
+
+  // Four crisp telemetry boxes at bottom of right bottom card
+  const tbBoxes = [
+    ['|ΔE/E₀| Max', tb.maxRelDE.toExponential(2), theme.emerald],
+    ['Ang. Mom. L_z', `${m.lz >= 0 ? '+' : ''}${m.lz.toFixed(5)}`, theme.cyanSoft],
+    ['|ΔL_z| Max', tb.maxDL.toExponential(1), theme.amberSoft],
+    ['Total E₀', tb.e0.toFixed(5), theme.rose]
+  ];
+  tbBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1173 + idx * 172;
+    const by = 908;
+    drawRoundRectPath(c, bx, by, 162, 72, 9);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, by + 23);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, by + 50);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Model 22: 2D Metropolis Monte Carlo Ising Ferromagnet (48x48)
+// ---------------------------------------------------------------------------
+const ISING_TC = 2.0 / Math.log(1.0 + Math.SQRT2); // 2.269185314213022
+
+function isingOnsagerM(tempRatio) {
+  const T = Math.max(0.05, tempRatio * ISING_TC);
+  if (T >= ISING_TC) return 0.0;
+  const s = Math.sinh(2.0 / T);
+  const val = 1.0 - 1.0 / (s * s * s * s);
+  return val > 0 ? Math.pow(val, 0.125) : 0.0;
+}
+
+function isingBuildBoltzmannTable(is = state.ising_2d_phase_transition) {
+  const T = Math.max(0.05, is.tempRatio * ISING_TC);
+  const h = is.extField;
+  for (let idx = 0; idx <= 8; idx += 1) {
+    const sumNN = idx - 4; // -4..+4 (only even entries used, safe for all ints)
+    const dEPos = 2.0 * (sumNN + h);   // flip +1 -> -1
+    const dENeg = -2.0 * (sumNN + h);  // flip -1 -> +1
+    is.boltzPos[idx] = dEPos <= 0 ? 1.0 : Math.exp(-dEPos / T);
+    is.boltzNeg[idx] = dENeg <= 0 ? 1.0 : Math.exp(-dENeg / T);
+  }
+}
+
+function isingComputeTotals(is = state.ising_2d_phase_transition) {
+  const L = is.gridL;
+  const sp = is.spins;
+  const h = is.extField;
+  let sumS = 0;
+  let sumBond = 0;
+  for (let r = 0; r < L; r += 1) {
+    const rowOff = r * L;
+    const downOff = ((r + 1) % L) * L;
+    for (let col = 0; col < L; col += 1) {
+      const s = sp[rowOff + col];
+      sumS += s;
+      const right = sp[rowOff + ((col + 1) % L)];
+      const down = sp[downOff + col];
+      sumBond += s * (right + down);
+    }
+  }
+  const N = L * L;
+  const m = sumS / N;
+  const ePerSpin = (-sumBond - h * sumS) / N;
+  return { m, ePerSpin };
+}
+
+function isingSweep(count = 1, recordStats = true) {
+  const is = state.ising_2d_phase_transition;
+  const L = is.gridL;
+  const N = L * L;
+  const sp = is.spins;
+  const bp = is.boltzPos;
+  const bn = is.boltzNeg;
+
+  for (let sw = 0; sw < count; sw += 1) {
+    for (let step = 0; step < N; step += 1) {
+      const idx = (Math.random() * N) | 0;
+      const r = (idx / L) | 0;
+      const col = idx - r * L;
+      const rUp = r === 0 ? L - 1 : r - 1;
+      const rDn = r === L - 1 ? 0 : r + 1;
+      const cLt = col === 0 ? L - 1 : col - 1;
+      const cRt = col === L - 1 ? 0 : col + 1;
+      const sumNN = sp[rUp * L + col] + sp[rDn * L + col] + sp[r * L + cLt] + sp[r * L + cRt];
+      const s = sp[idx];
+      const prob = s === 1 ? bp[sumNN + 4] : bn[sumNN + 4];
+      if (prob >= 1.0 || Math.random() < prob) sp[idx] = -s;
+    }
+    is.sweeps += 1;
+  }
+
+  const tot = isingComputeTotals(is);
+  is.mLive = tot.m;
+  is.ePerSpin = tot.ePerSpin;
+
+  if (recordStats) {
+    is.mHistory.push(Math.abs(tot.m));
+    if (is.mHistory.length > 180) is.mHistory.shift();
+
+    // Rolling finite-size susceptibility χ = (N/T)(⟨|m|²⟩ - ⟨|m|⟩²)
+    const win = Math.min(is.mHistory.length, 60);
+    let s1 = 0;
+    let s2 = 0;
+    for (let k = is.mHistory.length - win; k < is.mHistory.length; k += 1) {
+      const mv = is.mHistory[k];
+      s1 += mv;
+      s2 += mv * mv;
+    }
+    const meanAbs = s1 / Math.max(1, win);
+    const varAbs = Math.max(0, s2 / Math.max(1, win) - meanAbs * meanAbs);
+    const T = Math.max(0.05, is.tempRatio * ISING_TC);
+    const chi = (N / T) * varAbs;
+    is.mAbsMean = meanAbs;
+    is.chiLive = chi;
+    is.chiHistory.push(chi);
+    if (is.chiHistory.length > 180) is.chiHistory.shift();
+
+    // Record temperature curve sample when T slider moved or periodically
+    if (is.samplesT.length === 0 || Math.abs(is.samplesT[is.samplesT.length - 1].tr - is.tempRatio) > 0.015 || is.sweeps % 40 === 0) {
+      is.samplesT.push({ tr: is.tempRatio, mAbs: Math.abs(tot.m) });
+      if (is.samplesT.length > 140) is.samplesT.shift();
+    }
+  }
+}
+
+function randomizeIsing(clearHistory = true) {
+  const is = state.ising_2d_phase_transition;
+  const N = is.gridL * is.gridL;
+  for (let i = 0; i < N; i += 1) is.spins[i] = Math.random() < 0.5 ? 1 : -1;
+  is.sweeps = 0;
+  isingBuildBoltzmannTable(is);
+  const tot = isingComputeTotals(is);
+  is.mLive = tot.m;
+  is.ePerSpin = tot.ePerSpin;
+  is.chiLive = 0.0;
+  is.mAbsMean = Math.abs(tot.m);
+  if (clearHistory) {
+    is.mHistory = [Math.abs(tot.m)];
+    is.chiHistory = [0.0];
+  }
+}
+
+function resetIsing(preWarm = true) {
+  const is = state.ising_2d_phase_transition;
+  isingBuildBoltzmannTable(is);
+  const N = is.gridL * is.gridL;
+  if (is.tempRatio < 0.90) {
+    // Seed coherent domains so sub-critical phase matches Onsager smoothly
+    const bias = Math.abs(is.extField) > 0.02 ? (is.extField > 0 ? 0.90 : 0.10) : 0.86;
+    for (let i = 0; i < N; i += 1) is.spins[i] = Math.random() < bias ? 1 : -1;
+  } else {
+    for (let i = 0; i < N; i += 1) is.spins[i] = Math.random() < 0.5 ? 1 : -1;
+  }
+  is.sweeps = 0;
+  is.mHistory = [];
+  is.chiHistory = [];
+  is.samplesT = [];
+  if (preWarm) {
+    // Pre-warm sweeps so the initial view shows authentic critical domains & live χ
+    const warmBatches = 16;
+    for (let b = 0; b < warmBatches; b += 1) isingSweep(5, true);
+  } else {
+    const tot = isingComputeTotals(is);
+    is.mLive = tot.m;
+    is.ePerSpin = tot.ePerSpin;
+    is.mAbsMean = Math.abs(tot.m);
+    is.chiLive = 0.0;
+    is.mHistory.push(Math.abs(tot.m));
+    is.chiHistory.push(0.0);
+  }
+}
+
+function computeIsingMetrics(is = state.ising_2d_phase_transition) {
+  const T = is.tempRatio * ISING_TC;
+  const mExact = isingOnsagerM(is.tempRatio);
+  const mAbs = Math.abs(is.mLive);
+  let regime = 'Critical Fluctuations';
+  if (Math.abs(is.extField) >= 0.08) regime = is.extField > 0 ? 'Field-Biased (+h)' : 'Field-Biased (−h)';
+  else if (is.tempRatio < 0.92) regime = 'Ordered Ferromagnet';
+  else if (is.tempRatio > 1.08) regime = 'Paramagnetic Disorder';
+  return { T, mExact, mAbs, regime };
+}
+
+function renderIsing(c, theme) {
+  const is = state.ising_2d_phase_transition;
+  const m = computeIsingMetrics(is);
+  const isDark = theme.isDark;
+  const L = is.gridL;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.ising_2d_phase_transition.tag,
+    `T/T_c = ${is.tempRatio.toFixed(2)}  ·  |M| = ${m.mAbs.toFixed(3)}  ·  χ = ${is.chiLive.toFixed(1)}  ·  ${m.regime}`,
+    `2D Ising 48×48 (J=1) · T_c = 2/ln(1+√2) ≈ ${ISING_TC.toFixed(6)} · T = ${m.T.toFixed(3)} · h = ${is.extField >= 0 ? '+' : ''}${is.extField.toFixed(2)} · Sweeps = ${is.sweeps}`
+  );
+
+  // LEFT MAIN CARD: 48x48 Spin-Domain Heatmap
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    920,
+    904,
+    '48×48 Periodic Spin Lattice',
+    `E/N = ${is.ePerSpin.toFixed(3)} · ${is.sweeps} sweeps`,
+    theme.cyan
+  );
+
+  if (!is.fieldCanvas) {
+    is.fieldCanvas = document.createElement('canvas');
+    is.fieldCanvas.width = L;
+    is.fieldCanvas.height = L;
+    is.fieldCtx = is.fieldCanvas.getContext('2d');
+    is.fieldImg = is.fieldCtx.createImageData(L, L);
+  }
+  const img = is.fieldImg.data;
+  const upRGB = isDark ? [56, 189, 248] : [15, 76, 129];      // Vivid cyan (dark) / editorial navy (paper)
+  const dnRGB = isDark ? [15, 23, 42] : [234, 179, 8];        // Deep slate (dark) / warm gold-amber (paper)
+  const dnAlt = isDark ? [245, 158, 11] : [217, 119, 6];
+  // Use crisp two-tone complementary pair for unmistakable domain walls in both themes
+  const posCol = upRGB;
+  const negCol = isDark ? [19, 30, 58] : [245, 224, 176];
+  const sp = is.spins;
+  for (let i = 0; i < L * L; i += 1) {
+    const p = i * 4;
+    const isUp = sp[i] === 1;
+    img[p] = isUp ? posCol[0] : negCol[0];
+    img[p + 1] = isUp ? posCol[1] : negCol[1];
+    img[p + 2] = isUp ? posCol[2] : negCol[2];
+    img[p + 3] = 255;
+  }
+  // Subtle highlight on domain boundary cells (where a spin disagrees with neighbors)
+  void dnRGB; void dnAlt;
+  is.fieldCtx.putImageData(is.fieldImg, 0, 0);
+
+  const lSize = 744;
+  const lx = 136;
+  const ly = 186;
+  c.save();
+  c.imageSmoothingEnabled = false;
+  c.drawImage(is.fieldCanvas, lx, ly, lSize, lSize);
+  c.strokeStyle = theme.border;
+  c.lineWidth = 2;
+  c.strokeRect(lx, ly, lSize, lSize);
+  c.restore();
+
+  // Bottom swatch legend strip inside left card
+  const swY = 964;
+  c.fillStyle = `rgb(${posCol[0]},${posCol[1]},${posCol[2]})`;
+  c.fillRect(136, swY - 9, 18, 18);
+  c.strokeStyle = theme.border;
+  c.strokeRect(136, swY - 9, 18, 18);
+  c.font = '600 14.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.text;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText('s = +1 (↑)', 162, swY);
+
+  c.fillStyle = `rgb(${negCol[0]},${negCol[1]},${negCol[2]})`;
+  c.fillRect(306, swY - 9, 18, 18);
+  c.strokeStyle = theme.border;
+  c.strokeRect(306, swY - 9, 18, 18);
+  c.fillStyle = theme.text;
+  c.fillText('s = −1 (↓)', 332, swY);
+
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.fillText(`Periodic BC · N = ${L * L} spins · M = ${is.mLive >= 0 ? '+' : ''}${is.mLive.toFixed(3)}`, lx + lSize, swY);
+
+  // RIGHT TOP CARD: Onsager Exact M_exact(T) vs Live |M|
+  drawCardPanel(
+    c,
+    theme,
+    992,
+    102,
+    880,
+    438,
+    'Onsager Exact M(T) vs Live |M|',
+    `T_c = ${ISING_TC.toFixed(4)}`,
+    theme.emerald
+  );
+
+  const mRect = { x: 1084, y: 214, w: 756, h: 256 };
+  const tMinP = 0.4;
+  const tMaxP = 2.0;
+  drawAxesBox(
+    c,
+    theme,
+    mRect,
+    tMinP,
+    tMaxP,
+    0.0,
+    1.05,
+    [0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
+    [0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
+    'Reduced Temperature  T / T_c',
+    '|M|'
+  );
+
+  // Legend row above axes
+  c.save();
+  c.font = '600 13.5px "JetBrains Mono", monospace';
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.cyan;
+  c.fillText('━━ Onsager Exact (h=0)', mRect.x, mRect.y - 10);
+  c.fillStyle = theme.emerald;
+  c.fillText(`● Live |M| = ${m.mAbs.toFixed(3)}`, mRect.x + 250, mRect.y - 10);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('┊ Critical T_c = 1.00', mRect.x + 480, mRect.y - 10);
+  c.restore();
+
+  const toMX = (tr) => mRect.x + ((tr - tMinP) / (tMaxP - tMinP)) * mRect.w;
+  const toMY = (mv) => mRect.y + mRect.h - (mv / 1.05) * mRect.h;
+
+  // Vertical dashed T_c line
+  const tcX = toMX(1.0);
+  c.save();
+  c.strokeStyle = theme.amberSoft;
+  c.lineWidth = 1.8;
+  c.setLineDash([7, 6]);
+  c.beginPath();
+  c.moveTo(tcX, mRect.y);
+  c.lineTo(tcX, mRect.y + mRect.h);
+  c.stroke();
+  c.setLineDash([]);
+  c.restore();
+
+  // Exact Onsager spontaneous magnetization curve
+  const onsPts = [];
+  for (let k = 0; k <= 160; k += 1) {
+    const tr = tMinP + (k / 160) * (tMaxP - tMinP);
+    onsPts.push([toMX(tr), toMY(isingOnsagerM(tr))]);
+  }
+  drawGlowPath(c, onsPts, theme.cyan, 2.8, isDark, false);
+
+  // Historical samples collected as temperature changes
+  for (const s of is.samplesT) {
+    const sx = toMX(Math.max(tMinP, Math.min(tMaxP, s.tr)));
+    const sy = toMY(Math.max(0, Math.min(1.04, s.mAbs)));
+    c.fillStyle = isDark ? 'rgba(52, 211, 153, 0.35)' : 'rgba(11, 99, 67, 0.30)';
+    c.beginPath();
+    c.arc(sx, sy, 3.2, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Current (T/T_c, M_exact) dot + (T/T_c, |M|) glowing marker
+  const curX = toMX(Math.max(tMinP, Math.min(tMaxP, is.tempRatio)));
+  c.strokeStyle = isDark ? 'rgba(248,250,252,0.22)' : 'rgba(15,23,42,0.20)';
+  c.lineWidth = 1.2;
+  c.setLineDash([4, 4]);
+  c.beginPath();
+  c.moveTo(curX, mRect.y);
+  c.lineTo(curX, mRect.y + mRect.h);
+  c.stroke();
+  c.setLineDash([]);
+
+  drawGlowDot(c, curX, toMY(m.mExact), 5.5, theme.cyan, isDark);
+  drawGlowDot(c, curX, toMY(Math.min(1.04, m.mAbs)), 8, theme.emerald, isDark);
+
+  // RIGHT BOTTOM CARD: Live |M|(t) & Susceptibility χ(t) Time-Series + Telemetry Boxes
+  drawCardPanel(
+    c,
+    theme,
+    992,
+    564,
+    880,
+    442,
+    'Magnetization |M|(t) & Susceptibility χ(t)',
+    `h = ${is.extField >= 0 ? '+' : ''}${is.extField.toFixed(2)}`,
+    theme.amberSoft
+  );
+
+  const sRect = { x: 1084, y: 672, w: 716, h: 158 };
+  const nHist = Math.max(10, is.mHistory.length);
+  const chiMax = Math.max(4.0, ...is.chiHistory) * 1.15;
+
+  // Compact legend cleanly above bottom-right plot
+  c.save();
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.fillStyle = theme.emerald;
+  c.fillText('━━ |M|(t)', sRect.x, sRect.y - 8);
+  c.fillStyle = theme.cyanSoft;
+  c.fillText('┄┄ ⟨|M|⟩ mean', sRect.x + 124, sRect.y - 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('━━ χ(t) susceptibility', sRect.x + 286, sRect.y - 8);
+  c.restore();
+
+  drawAxesBox(
+    c,
+    theme,
+    sRect,
+    0,
+    Math.max(60, nHist - 1),
+    0.0,
+    1.05,
+    [0, 45, 90, 135, 180].filter((v) => v <= Math.max(60, nHist - 1)),
+    [0.0, 0.5, 1.0],
+    'Recent Measurement Window (samples)',
+    '|M|'
+  );
+
+  // Secondary right axis labels for susceptibility χ
+  c.font = '500 13.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(chiMax.toFixed(1), sRect.x + sRect.w + 8, sRect.y + 4);
+  c.fillText((chiMax * 0.5).toFixed(1), sRect.x + sRect.w + 8, sRect.y + sRect.h * 0.5);
+  c.fillText('0.0', sRect.x + sRect.w + 8, sRect.y + sRect.h - 4);
+  c.save();
+  c.translate(sRect.x + sRect.w + 58, sRect.y + sRect.h * 0.5);
+  c.rotate(Math.PI / 2);
+  c.textAlign = 'center';
+  c.font = '600 15px Inter, sans-serif';
+  c.fillText('χ', 0, 0);
+  c.restore();
+
+  if (is.mHistory.length > 1) {
+    const xDenom = Math.max(60, nHist - 1);
+    const toSXt = (idx) => sRect.x + (idx / xDenom) * sRect.w;
+    const toSM = (mv) => sRect.y + sRect.h - (Math.min(1.05, mv) / 1.05) * sRect.h;
+    const toSC = (cv) => sRect.y + sRect.h - (Math.min(chiMax, cv) / chiMax) * sRect.h;
+    drawGlowPath(c, is.chiHistory.map((v, i) => [toSXt(i), toSC(v)]), theme.amberSoft, 2.2, isDark, false);
+    drawGlowPath(c, is.mHistory.map((v, i) => [toSXt(i), toSM(v)]), theme.emerald, 2.6, isDark, false);
+    // Dashed running mean |M|
+    c.save();
+    c.strokeStyle = theme.cyanSoft;
+    c.lineWidth = 1.5;
+    c.setLineDash([6, 5]);
+    c.beginPath();
+    c.moveTo(sRect.x, toSM(is.mAbsMean));
+    c.lineTo(sRect.x + sRect.w, toSM(is.mAbsMean));
+    c.stroke();
+    c.restore();
+  }
+
+  // Four crisp telemetry boxes at bottom of right bottom card
+  const isBoxes = [
+    ['Live |M| (⟨|M|⟩)', `${m.mAbs.toFixed(3)} (${is.mAbsMean.toFixed(2)})`, theme.emerald],
+    ['Onsager M_exact', `${m.mExact.toFixed(4)}${Math.abs(is.extField) > 0.01 ? '*' : ''}`, theme.cyanSoft],
+    ['Susceptibility χ', is.chiLive.toFixed(2), theme.amberSoft],
+    ['Energy E / N', is.ePerSpin.toFixed(3), theme.rose]
+  ];
+  isBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1019 + idx * 211;
+    const by = 908;
+    drawRoundRectPath(c, bx, by, 201, 72, 9);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 12px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 12, by + 23);
+    c.font = '700 16px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 12, by + 50);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -10346,6 +11435,105 @@ function renderControlsAndTelemetry() {
       state.schrodinger_tunneling.k0 = v;
       resetSchrodinger(true);
     });
+  } else if (state.activeModel === 'kepler_three_body') {
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-tb-preset');
+    lbl.textContent = 'Choreography Preset';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-tb-preset';
+    sel.className = 'slider-select';
+    for (const [val, text] of [
+      ['figure8', 'Figure-8 (Moore–C–M exact)'],
+      ['trojan', 'Sun–Earth–Trojan (L4/L5)'],
+      ['slingshot', 'Perturbed Binary Slingshot']
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.kepler_three_body.preset === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      state.kepler_three_body.preset = sel.value;
+      resetThreeBody(true);
+      renderControlsAndTelemetry();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
+
+    addRange('ctrl-tb-dm', 'Mass Perturbation δm', -0.25, 0.25, 0.005, state.kepler_three_body.deltaM, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(3)}`, (v) => {
+      state.kepler_three_body.deltaM = v;
+      resetThreeBody(true);
+    });
+    addRange('ctrl-tb-speed', 'Speed Scale', 0.25, 3.0, 0.05, state.kepler_three_body.speedScale, (v) => `${v.toFixed(2)}×`, (v) => {
+      state.kepler_three_body.speedScale = v;
+    });
+    addRange('ctrl-tb-trail', 'Trail Length', 60, 420, 20, state.kepler_three_body.trailLen, (v) => `${Math.round(v)} pts`, (v) => {
+      state.kepler_three_body.trailLen = Math.round(v);
+      for (let i = 0; i < 3; i += 1) {
+        while (state.kepler_three_body.trails[i].length > state.kepler_three_body.trailLen) {
+          state.kepler_three_body.trails[i].shift();
+        }
+      }
+    });
+  } else if (state.activeModel === 'ising_2d_phase_transition') {
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-is-preset');
+    lbl.textContent = 'Phase Regime Preset';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-is-preset';
+    sel.className = 'slider-select';
+    for (const [val, text] of [
+      ['critical', 'Critical Point (T = 0.96 T_c)'],
+      ['ordered', 'Ordered Ferromagnet (0.72 T_c)'],
+      ['paramagnet', 'Disordered Paramagnet (1.45 T_c)'],
+      ['field', 'Field-Biased (+h = 0.35)']
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.ising_2d_phase_transition.phasePreset === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      const is = state.ising_2d_phase_transition;
+      is.phasePreset = sel.value;
+      if (sel.value === 'critical') {
+        is.tempRatio = 0.96; is.extField = 0.0;
+      } else if (sel.value === 'ordered') {
+        is.tempRatio = 0.72; is.extField = 0.0;
+      } else if (sel.value === 'paramagnet') {
+        is.tempRatio = 1.45; is.extField = 0.0;
+      } else {
+        is.tempRatio = 1.04; is.extField = 0.35;
+      }
+      resetIsing(true);
+      renderControlsAndTelemetry();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
+
+    addRange('ctrl-is-temp', 'Temperature T / T_c', 0.40, 2.00, 0.02, state.ising_2d_phase_transition.tempRatio, (v) => `${v.toFixed(2)} (${(v * ISING_TC).toFixed(2)})`, (v) => {
+      state.ising_2d_phase_transition.tempRatio = v;
+      isingBuildBoltzmannTable(state.ising_2d_phase_transition);
+    });
+    addRange('ctrl-is-field', 'External Field h', -1.00, 1.00, 0.05, state.ising_2d_phase_transition.extField, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`, (v) => {
+      state.ising_2d_phase_transition.extField = v;
+      isingBuildBoltzmannTable(state.ising_2d_phase_transition);
+    });
+    addRange('ctrl-is-speed', 'Sweep Speed', 1, 12, 1, state.ising_2d_phase_transition.sweepsPerFrame, (v) => `${Math.round(v)} sw/fr`, (v) => {
+      state.ising_2d_phase_transition.sweepsPerFrame = Math.round(v);
+    });
   }
 
   updateTelemetryOnly();
@@ -10527,6 +11715,24 @@ function updateTelemetryOnly() {
       ['Unitarity R + B + T', `${m.norm.toFixed(6)} (Δ=${m.normErr.toExponential(1)})`],
       ['WKB vs Exact (E₀)', `${(st.tWkbE0 * 100).toFixed(2)}% vs ${(st.tExactE0 * 100).toFixed(2)}%`]
     ];
+  } else if (state.activeModel === 'kepler_three_body') {
+    const tb = state.kepler_three_body;
+    const m = computeThreeBodyMetrics(tb);
+    items = [
+      ['Energy Drift |ΔE/E₀|', `${m.relDE.toExponential(2)} (max ${tb.maxRelDE.toExponential(1)})`],
+      ['Angular Mom. L_z', `${m.lz >= 0 ? '+' : ''}${m.lz.toFixed(5)} (|Δ|=${tb.maxDL.toExponential(1)})`],
+      ['Kinetic / Potential', `K=${m.K.toFixed(3)} · U=${m.U.toFixed(3)}`],
+      ['Total E & Regime', `${m.E.toFixed(4)} · ${m.regime}`]
+    ];
+  } else if (state.activeModel === 'ising_2d_phase_transition') {
+    const is = state.ising_2d_phase_transition;
+    const m = computeIsingMetrics(is);
+    items = [
+      ['Live |M| (Onsager)', `${m.mAbs.toFixed(3)} (exact: ${m.mExact.toFixed(3)})`],
+      ['Temp T / T_c', `${is.tempRatio.toFixed(2)} (T=${m.T.toFixed(3)})`],
+      ['Susceptibility χ', `${is.chiLive.toFixed(2)} (h=${is.extField >= 0 ? '+' : ''}${is.extField.toFixed(2)})`],
+      ['Energy E/N & Sweeps', `${is.ePerSpin.toFixed(3)} · ${is.sweeps} sw`]
+    ];
   }
 
   list.innerHTML = '';
@@ -10637,6 +11843,12 @@ function tick(ts) {
     } else if (state.activeModel === 'schrodinger_tunneling') {
       stepSchrodinger(2);
       updateTelemetryOnly();
+    } else if (state.activeModel === 'kepler_three_body') {
+      stepThreeBody(dt * 1.15);
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'ising_2d_phase_transition') {
+      isingSweep(state.ising_2d_phase_transition.sweepsPerFrame, true);
+      updateTelemetryOnly();
     }
   }
 
@@ -10661,6 +11873,8 @@ function tick(ts) {
   else if (state.activeModel === 'quantum_harmonic_oscillator') renderQuantumHarmonicOscillator(ctx, theme);
   else if (state.activeModel === 'navier_stokes_vortex') renderNavierStokesVortex(ctx, theme);
   else if (state.activeModel === 'schrodinger_tunneling') renderSchrodingerTunneling(ctx, theme);
+  else if (state.activeModel === 'kepler_three_body') renderThreeBody(ctx, theme);
+  else if (state.activeModel === 'ising_2d_phase_transition') renderIsing(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -11464,6 +12678,19 @@ function handleModelAction() {
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     updateTelemetryOnly();
+  } else if (state.activeModel === 'kepler_three_body') {
+    const order = ['figure8', 'trojan', 'slingshot'];
+    const curIdx = order.indexOf(state.kepler_three_body.preset);
+    state.kepler_three_body.preset = order[(curIdx + 1) % order.length];
+    resetThreeBody(true);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    renderControlsAndTelemetry();
+  } else if (state.activeModel === 'ising_2d_phase_transition') {
+    randomizeIsing(true);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
   }
 }
 
@@ -11585,6 +12812,18 @@ function resetCurrentModel() {
     state.schrodinger_tunneling.width = 0.9;
     state.schrodinger_tunneling.k0 = 4.3;
     resetSchrodinger(true);
+  } else if (state.activeModel === 'kepler_three_body') {
+    state.kepler_three_body.preset = 'figure8';
+    state.kepler_three_body.deltaM = 0.0;
+    state.kepler_three_body.speedScale = 1.0;
+    state.kepler_three_body.trailLen = 280;
+    resetThreeBody(true);
+  } else if (state.activeModel === 'ising_2d_phase_transition') {
+    state.ising_2d_phase_transition.phasePreset = 'critical';
+    state.ising_2d_phase_transition.tempRatio = 0.96;
+    state.ising_2d_phase_transition.extField = 0.0;
+    state.ising_2d_phase_transition.sweepsPerFrame = 4;
+    resetIsing(true);
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -11598,6 +12837,8 @@ function initLab() {
   resetMaxwellEm(true);
   resetNavierStokes(true);
   resetSchrodinger(true);
+  resetThreeBody(true);
+  resetIsing(true);
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -11660,7 +12901,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator|navier_stokes_vortex|schrodinger_tunneling, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator|navier_stokes_vortex|schrodinger_tunneling|kepler_three_body|ising_2d_phase_transition, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {
