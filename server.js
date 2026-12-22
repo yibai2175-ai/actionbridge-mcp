@@ -1551,6 +1551,64 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'analyze_mcp_sse_migration',
+    description: 'Deterministic MCP legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) migration risk analyzer. Evaluates 9 breaking-change checks across endpoint topology, trailing-slash redirect hazards, deprecated /sse routing, Mcp-Session-Id header adoption, MCP-Protocol-Version negotiation, DELETE session teardown, RFC 9728 OAuth 2.1 PRM discovery, CORS Access-Control-Expose-Headers, and proxy buffering / stream resumability. Returns risk_score (0-100), risk_tier (CRITICAL/HIGH/MEDIUM/LOW), verdict, protocol_diff (2024-11-05 vs 2025-06-18+), checks[], copyable migration_snippet for typescript/fastapi/nginx, and summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          enum: [
+            'express_sse',
+            'python_fastmcp',
+            'cf_do_sse',
+            'nginx_sse',
+            'dual_bridge',
+            'custom'
+          ],
+          description: 'Legacy SSE or dual-mode bridge preset to analyze, or "custom" to inspect explicit paths and boolean flags.'
+        },
+        sse_path: {
+          type: 'string',
+          description: 'Legacy SSE stream path (or unified Streamable HTTP endpoint path), e.g. "/sse" or "/mcp". Must start with "/".'
+        },
+        messages_path: {
+          type: 'string',
+          description: 'Legacy POST messages path (or unified Streamable HTTP endpoint path), e.g. "/messages", "/messages/", or "/mcp". Must start with "/".'
+        },
+        has_session_header: {
+          type: 'boolean',
+          description: 'Whether the server issues and validates the Mcp-Session-Id HTTP header instead of ?sessionId= query parameters.'
+        },
+        has_protocol_version: {
+          type: 'boolean',
+          description: 'Whether the server validates the MCP-Protocol-Version HTTP header (2025-06-18 / 2026-06-18).'
+        },
+        has_delete_session: {
+          type: 'boolean',
+          description: 'Whether DELETE /mcp is implemented for explicit session teardown (200/204 or 405).'
+        },
+        has_oauth_prm: {
+          type: 'boolean',
+          description: 'Whether RFC 9728 /.well-known/oauth-protected-resource metadata and WWW-Authenticate challenges are served.'
+        },
+        stack: {
+          type: 'string',
+          enum: ['typescript', 'fastapi', 'nginx'],
+          description: 'Target stack for the copyable migration_snippet: "typescript", "fastapi", or "nginx".'
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Analyze MCP SSE to Streamable HTTP Migration',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -4977,6 +5035,512 @@ function simulateMcpTransportError({ scenario, http_status, headers, body, stack
   };
 }
 
+function analyzeMcpSseMigration({
+  preset,
+  sse_path,
+  messages_path,
+  has_session_header,
+  has_protocol_version,
+  has_delete_session,
+  has_oauth_prm,
+  stack
+}) {
+  const ALLOWED_PRESETS = [
+    'express_sse',
+    'python_fastmcp',
+    'cf_do_sse',
+    'nginx_sse',
+    'dual_bridge',
+    'custom'
+  ];
+  const ALLOWED_STACKS = ['typescript', 'fastapi', 'nginx'];
+
+  const hasPreset = preset !== undefined && preset !== null && String(preset).trim() !== '';
+  const hasSsePath = sse_path !== undefined && sse_path !== null;
+  const hasMessagesPath = messages_path !== undefined && messages_path !== null;
+  const hasSessionFlag = has_session_header !== undefined && has_session_header !== null;
+  const hasProtocolFlag = has_protocol_version !== undefined && has_protocol_version !== null;
+  const hasDeleteFlag = has_delete_session !== undefined && has_delete_session !== null;
+  const hasOauthFlag = has_oauth_prm !== undefined && has_oauth_prm !== null;
+  const hasAnyCustomField = hasSsePath || hasMessagesPath || hasSessionFlag || hasProtocolFlag || hasDeleteFlag || hasOauthFlag;
+
+  if (!hasPreset && !hasAnyCustomField) {
+    throw new Error('Provide preset, or at least one of sse_path, messages_path, has_session_header, has_protocol_version, has_delete_session, or has_oauth_prm.');
+  }
+
+  const resolvedPreset = hasPreset ? String(preset).trim().toLowerCase() : 'custom';
+  if (!ALLOWED_PRESETS.includes(resolvedPreset)) {
+    throw new Error(`Invalid preset "${preset}". Allowed values: ${ALLOWED_PRESETS.join(', ')}.`);
+  }
+
+  if (resolvedPreset === 'custom' && !hasAnyCustomField) {
+    throw new Error('Preset "custom" requires at least one of sse_path, messages_path, has_session_header, has_protocol_version, has_delete_session, or has_oauth_prm.');
+  }
+
+  const validatePath = (value, fieldName) => {
+    if (typeof value !== 'string') {
+      throw new Error(`${fieldName} must be a string starting with "/".`);
+    }
+    const trimmed = value.trim();
+    if (!trimmed) {
+      throw new Error(`${fieldName} cannot be empty.`);
+    }
+    if (trimmed.length > 240) {
+      throw new Error(`${fieldName} exceeds maximum length of 240 characters.`);
+    }
+    if (!trimmed.startsWith('/')) {
+      throw new Error(`Invalid ${fieldName} "${trimmed}". Path must start with "/".`);
+    }
+    if (/[\s"'`;`<>\\]/.test(trimmed) || trimmed.includes('..') || /[\x00-\x1f\x7f]/.test(trimmed)) {
+      throw new Error(`Invalid ${fieldName} "${trimmed}". Path must not contain whitespace, quotes, backticks, angle brackets, backslashes, or traversal segments.`);
+    }
+    return trimmed;
+  };
+
+  const validateBool = (value, fieldName) => {
+    if (typeof value !== 'boolean') {
+      throw new Error(`${fieldName} must be a boolean.`);
+    }
+    return value;
+  };
+
+  const parsedSsePath = hasSsePath ? validatePath(sse_path, 'sse_path') : null;
+  const parsedMessagesPath = hasMessagesPath ? validatePath(messages_path, 'messages_path') : null;
+  const parsedSessionFlag = hasSessionFlag ? validateBool(has_session_header, 'has_session_header') : null;
+  const parsedProtocolFlag = hasProtocolFlag ? validateBool(has_protocol_version, 'has_protocol_version') : null;
+  const parsedDeleteFlag = hasDeleteFlag ? validateBool(has_delete_session, 'has_delete_session') : null;
+  const parsedOauthFlag = hasOauthFlag ? validateBool(has_oauth_prm, 'has_oauth_prm') : null;
+
+  const PRESETS = {
+    express_sse: {
+      label: 'Express SSEServerTransport (Legacy 2024-11-05)',
+      sse_path: '/sse',
+      messages_path: '/messages',
+      has_session_header: false,
+      has_protocol_version: false,
+      has_delete_session: false,
+      has_oauth_prm: false,
+      cors_expose_session: false,
+      proxy_buffering_off: false,
+      default_stack: 'typescript'
+    },
+    python_fastmcp: {
+      label: 'Python FastMCP SSE Server (Legacy)',
+      sse_path: '/sse',
+      messages_path: '/messages/',
+      has_session_header: false,
+      has_protocol_version: false,
+      has_delete_session: false,
+      has_oauth_prm: false,
+      cors_expose_session: false,
+      proxy_buffering_off: true,
+      default_stack: 'fastapi'
+    },
+    cf_do_sse: {
+      label: 'Cloudflare Workers Durable Object SSE',
+      sse_path: '/sse',
+      messages_path: '/sse/message',
+      has_session_header: true,
+      has_protocol_version: false,
+      has_delete_session: false,
+      has_oauth_prm: false,
+      cors_expose_session: false,
+      proxy_buffering_off: true,
+      default_stack: 'typescript'
+    },
+    nginx_sse: {
+      label: 'Nginx Reverse-Proxied SSE Backend',
+      sse_path: '/sse',
+      messages_path: '/messages',
+      has_session_header: true,
+      has_protocol_version: false,
+      has_delete_session: false,
+      has_oauth_prm: false,
+      cors_expose_session: false,
+      proxy_buffering_off: false,
+      default_stack: 'nginx'
+    },
+    dual_bridge: {
+      label: 'Dual-Mode Bridge (Streamable HTTP /mcp + Legacy Fallback)',
+      sse_path: '/mcp',
+      messages_path: '/mcp',
+      has_session_header: true,
+      has_protocol_version: true,
+      has_delete_session: true,
+      has_oauth_prm: true,
+      cors_expose_session: true,
+      proxy_buffering_off: true,
+      default_stack: 'typescript'
+    },
+    custom: {
+      label: 'Custom SSE / Streamable HTTP Configuration',
+      sse_path: '/sse',
+      messages_path: '/messages',
+      has_session_header: false,
+      has_protocol_version: false,
+      has_delete_session: false,
+      has_oauth_prm: false,
+      cors_expose_session: false,
+      proxy_buffering_off: true,
+      default_stack: 'typescript'
+    }
+  };
+
+  const base = PRESETS[resolvedPreset];
+
+  const hasExplicitStack = stack !== undefined && stack !== null && String(stack).trim() !== '';
+  const resolvedStack = hasExplicitStack ? String(stack).trim().toLowerCase() : base.default_stack;
+  if (!ALLOWED_STACKS.includes(resolvedStack)) {
+    throw new Error(`Invalid stack "${stack}". Allowed values: ${ALLOWED_STACKS.join(', ')}.`);
+  }
+
+  const effectiveSsePath = parsedSsePath !== null ? parsedSsePath : base.sse_path;
+  const effectiveMessagesPath = parsedMessagesPath !== null ? parsedMessagesPath : base.messages_path;
+  const effectiveSessionHeader = parsedSessionFlag !== null ? parsedSessionFlag : base.has_session_header;
+  const effectiveProtocolVersion = parsedProtocolFlag !== null ? parsedProtocolFlag : base.has_protocol_version;
+  const effectiveDeleteSession = parsedDeleteFlag !== null ? parsedDeleteFlag : base.has_delete_session;
+  const effectiveOauthPrm = parsedOauthFlag !== null ? parsedOauthFlag : base.has_oauth_prm;
+
+  const isLegacySseRoute = /(?:^|\/)(?:sse|events|stream)(?:\/|$)/i.test(effectiveSsePath)
+    || /messages/i.test(effectiveMessagesPath);
+  const stripTrailing = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+  const isUnifiedEndpoint = stripTrailing(effectiveSsePath) === stripTrailing(effectiveMessagesPath) && !/\/messages\/?$/i.test(effectiveMessagesPath);
+  const hasTrailingSlashMessages = effectiveMessagesPath.length > 1 && effectiveMessagesPath.endsWith('/');
+  const effectiveCorsExpose = resolvedPreset === 'custom'
+    ? (effectiveSessionHeader && isUnifiedEndpoint)
+    : (base.cors_expose_session && effectiveSessionHeader);
+  const effectiveBufferingOk = resolvedPreset === 'custom'
+    ? (isUnifiedEndpoint && effectiveSessionHeader)
+    : base.proxy_buffering_off;
+
+  // 9 weighted breaking-change checks (total risk weights = 100)
+  const checks = [
+    {
+      id: 'SINGLE_ENDPOINT_TRANSPORT',
+      title: 'Unified single-endpoint transport (POST/GET/DELETE /mcp)',
+      passed: isUnifiedEndpoint,
+      severity: isUnifiedEndpoint ? 'INFO' : 'CRITICAL',
+      risk_weight: 18,
+      detail: isUnifiedEndpoint
+        ? `Unified endpoint configured at "${effectiveSsePath}".`
+        : `Split legacy endpoints detected ("${effectiveSsePath}" + "${effectiveMessagesPath}"). Streamable HTTP (2025-06-18+) requires a single canonical endpoint (e.g. /mcp).`,
+      fix: 'Consolidate GET, POST, and DELETE onto a single canonical /mcp route (no trailing slash).'
+    },
+    {
+      id: 'NO_TRAILING_SLASH_MESSAGES',
+      title: 'No trailing-slash 307/308 hazard on POST endpoint',
+      passed: !hasTrailingSlashMessages,
+      severity: hasTrailingSlashMessages ? 'HIGH' : 'INFO',
+      risk_weight: 8,
+      detail: hasTrailingSlashMessages
+        ? `POST route "${effectiveMessagesPath}" ends with a trailing slash. Frameworks like Starlette/FastMCP and reverse proxies emit 307/308 redirects that can drop POST bodies or Authorization headers.`
+        : `POST route "${effectiveMessagesPath}" avoids trailing-slash redirect drift.`,
+      fix: 'Serve canonical /mcp with redirect_slashes=False (FastAPI/Starlette) or return 308 only from /mcp/ -> /mcp.'
+    },
+    {
+      id: 'LEGACY_SSE_PATH_REMOVED',
+      title: 'Deprecated /sse route retired or bridged behind /mcp',
+      passed: !isLegacySseRoute,
+      severity: isLegacySseRoute ? 'HIGH' : 'INFO',
+      risk_weight: 10,
+      detail: isLegacySseRoute
+        ? `Legacy path naming ("${effectiveSsePath}" / "${effectiveMessagesPath}") indicates 2024-11-05 HTTP+SSE transport, which modern MCP clients deprecate in favor of Streamable HTTP.`
+        : `Route paths ("${effectiveSsePath}") follow Streamable HTTP conventions.`,
+      fix: 'Publish /mcp as the primary Streamable HTTP URL and optionally keep /sse as a temporary 410 Gone or dual-mode bridge.'
+    },
+    {
+      id: 'SESSION_ID_HEADER',
+      title: 'Mcp-Session-Id HTTP header replaces ?sessionId= query param',
+      passed: effectiveSessionHeader,
+      severity: effectiveSessionHeader ? 'INFO' : 'CRITICAL',
+      risk_weight: 16,
+      detail: effectiveSessionHeader
+        ? 'Server issues and validates the Mcp-Session-Id HTTP header on stateful requests.'
+        : 'Legacy ?sessionId= query parameter leaks session tokens into proxy access logs and breaks Streamable HTTP clients expecting the Mcp-Session-Id header.',
+      fix: 'Return a cryptographically random Mcp-Session-Id header on initialize and accept it on subsequent POST/GET/DELETE requests.'
+    },
+    {
+      id: 'PROTOCOL_VERSION_NEGOTIATION',
+      title: 'MCP-Protocol-Version header validated (2025-06-18+)',
+      passed: effectiveProtocolVersion,
+      severity: effectiveProtocolVersion ? 'INFO' : 'HIGH',
+      risk_weight: 12,
+      detail: effectiveProtocolVersion
+        ? 'Server checks MCP-Protocol-Version on HTTP requests for clean 2025-06-18 / 2026-06-18 negotiation.'
+        : 'Missing MCP-Protocol-Version HTTP header handling causes silent incompatibilities between 2024-11-05, 2025-06-18, and 2026-06-18 clients.',
+      fix: 'Inspect the MCP-Protocol-Version header (defaulting to 2025-03-26/2025-06-18 only when absent) and return HTTP 400 on unsupported versions.'
+    },
+    {
+      id: 'DELETE_SESSION_TEARDOWN',
+      title: 'Explicit DELETE /mcp session teardown supported',
+      passed: effectiveDeleteSession,
+      severity: effectiveDeleteSession ? 'INFO' : 'MEDIUM',
+      risk_weight: 10,
+      detail: effectiveDeleteSession
+        ? 'DELETE /mcp endpoint supports explicit session termination (200/204 or 405).'
+        : 'No DELETE handler for session cleanup; clients cannot deterministically terminate server-side sessions when closing a conversation.',
+      fix: 'Implement DELETE /mcp to tear down the session referenced by Mcp-Session-Id (return 204, or 405 if stateless).'
+    },
+    {
+      id: 'OAUTH_RFC9728_PRM',
+      title: 'OAuth 2.1 + RFC 9728 Protected Resource Metadata (PRM)',
+      passed: effectiveOauthPrm,
+      severity: effectiveOauthPrm ? 'INFO' : 'HIGH',
+      risk_weight: 12,
+      detail: effectiveOauthPrm
+        ? 'RFC 9728 /.well-known/oauth-protected-resource metadata and WWW-Authenticate discovery are enabled.'
+        : 'Missing RFC 9728 PRM discovery prevents remote OAuth 2.1 MCP clients (Claude, ChatGPT, Cursor) from completing PKCE S256 authorization.',
+      fix: 'Expose /.well-known/oauth-protected-resource with authorization_servers and resource, and return separate WWW-Authenticate challenge headers on 401.'
+    },
+    {
+      id: 'CORS_EXPOSE_SESSION',
+      title: 'CORS Access-Control-Expose-Headers exposes Mcp-Session-Id',
+      passed: effectiveCorsExpose,
+      severity: effectiveCorsExpose ? 'INFO' : 'MEDIUM',
+      risk_weight: 8,
+      detail: effectiveCorsExpose
+        ? 'Browser-based MCP clients can read Mcp-Session-Id and MCP-Protocol-Version headers.'
+        : 'Missing Access-Control-Expose-Headers prevents browser MCP playgrounds and Inspector UIs from reading Mcp-Session-Id across origins.',
+      fix: 'Set Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version and handle OPTIONS preflight with 204.'
+    },
+    {
+      id: 'STREAM_RESUMABILITY_BUFFERING',
+      title: 'Proxy buffering disabled & Last-Event-ID resumability ready',
+      passed: effectiveBufferingOk,
+      severity: effectiveBufferingOk ? 'INFO' : 'MEDIUM',
+      risk_weight: 6,
+      detail: effectiveBufferingOk
+        ? 'Streaming responses disable proxy buffering and align with Streamable HTTP GET /mcp semantics.'
+        : 'Reverse proxy buffering stalls SSE/chunked responses and drops heartbeats, causing intermittent disconnects during tool calls.',
+      fix: 'Send X-Accel-Buffering: no and Cache-Control: no-cache, no-transform; in Nginx set proxy_buffering off and proxy_http_version 1.1.'
+    }
+  ];
+
+  const riskScore = Math.max(
+    0,
+    Math.min(100, checks.reduce((sum, c) => sum + (c.passed ? 0 : c.risk_weight), 0))
+  );
+
+  let riskTier = 'LOW';
+  if (riskScore >= 80) riskTier = 'CRITICAL';
+  else if (riskScore >= 50) riskTier = 'HIGH';
+  else if (riskScore >= 20) riskTier = 'MEDIUM';
+
+  const verdict = riskTier === 'CRITICAL'
+    ? `CRITICAL breaking-change risk (${riskScore}/100) — legacy 2024-11-05 SSE layout will break modern Streamable HTTP clients.`
+    : riskTier === 'HIGH'
+      ? `HIGH migration risk (${riskScore}/100) — dual-endpoint, header, or OAuth PRM gaps will block remote MCP interoperability.`
+      : riskTier === 'MEDIUM'
+        ? `MEDIUM migration risk (${riskScore}/100) — close remaining header/teardown/discovery gaps before retiring legacy SSE.`
+        : `LOW migration risk (${riskScore}/100) — Streamable HTTP 2025-06-18+ posture is production-ready.`;
+
+  const protocol_diff = [
+    {
+      dimension: 'Transport Endpoints',
+      legacy_2024_11_05: `Dual endpoints: GET ${effectiveSsePath} + POST ${effectiveMessagesPath}?sessionId=...`,
+      streamable_2025_06_18_plus: 'Single canonical endpoint: POST /mcp, GET /mcp, DELETE /mcp',
+      impact: isUnifiedEndpoint ? 'ALIGNED' : 'BREAKING'
+    },
+    {
+      dimension: 'Session Tracking',
+      legacy_2024_11_05: 'URL query parameter (?sessionId=<id>) emitted on endpoint event',
+      streamable_2025_06_18_plus: 'HTTP header: Mcp-Session-Id: <id>',
+      impact: effectiveSessionHeader ? 'ALIGNED' : 'BREAKING'
+    },
+    {
+      dimension: 'Protocol Version Negotiation',
+      legacy_2024_11_05: 'JSON-RPC initialize payload only (no HTTP header)',
+      streamable_2025_06_18_plus: 'HTTP header: MCP-Protocol-Version: 2025-06-18 (or 2026-06-18)',
+      impact: effectiveProtocolVersion ? 'ALIGNED' : 'HIGH'
+    },
+    {
+      dimension: 'Session Teardown',
+      legacy_2024_11_05: 'Implicit TCP/SSE disconnect only',
+      streamable_2025_06_18_plus: 'Explicit HTTP DELETE /mcp returning 200/204 (or 405 if stateless)',
+      impact: effectiveDeleteSession ? 'ALIGNED' : 'MEDIUM'
+    },
+    {
+      dimension: 'OAuth & Discovery',
+      legacy_2024_11_05: 'Ad-hoc static Bearer / API key headers',
+      streamable_2025_06_18_plus: 'OAuth 2.1 + PKCE S256 + RFC 9728 /.well-known/oauth-protected-resource',
+      impact: effectiveOauthPrm ? 'ALIGNED' : 'HIGH'
+    },
+    {
+      dimension: 'Browser CORS Exposure',
+      legacy_2024_11_05: 'Basic Access-Control-Allow-Origin only',
+      streamable_2025_06_18_plus: 'Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version',
+      impact: effectiveCorsExpose ? 'ALIGNED' : 'MEDIUM'
+    },
+    {
+      dimension: 'Streaming & Proxy Hygiene',
+      legacy_2024_11_05: 'Long-lived buffered SSE stream, no Last-Event-ID contract',
+      streamable_2025_06_18_plus: 'On-demand SSE or JSON response with X-Accel-Buffering: no & Last-Event-ID replay',
+      impact: effectiveBufferingOk ? 'ALIGNED' : 'MEDIUM'
+    }
+  ];
+
+  let migration_snippet = '';
+  if (resolvedStack === 'typescript') {
+    migration_snippet = [
+      '// Express + MCP SDK Streamable HTTP (2025-06-18+)',
+      '// Replaces legacy GET ' + effectiveSsePath + ' + POST ' + effectiveMessagesPath,
+      "import express from 'express';",
+      "import crypto from 'node:crypto';",
+      "import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';",
+      '',
+      'const app = express();',
+      'app.use(express.json({ limit: "2mb" }));',
+      'const sessions = new Map<string, StreamableHTTPServerTransport>();',
+      '',
+      "app.get('/.well-known/oauth-protected-resource', (_req, res) => {",
+      '  res.json({',
+      "    resource: 'https://mcp.example.com/mcp',",
+      "    authorization_servers: ['https://auth.example.com'],",
+      "    bearer_methods_supported: ['header']",
+      '  });',
+      '});',
+      '',
+      "app.all('/mcp', async (req, res) => {",
+      "  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');",
+      "  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID');",
+      "  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');",
+      "  res.setHeader('X-Accel-Buffering', 'no');",
+      "  if (req.method === 'OPTIONS') return res.status(204).end();",
+      '',
+      "  const sid = req.header('mcp-session-id');",
+      "  if (req.method === 'DELETE') {",
+      '    if (sid && sessions.has(sid)) { await sessions.get(sid)!.close(); sessions.delete(sid); }',
+      '    return res.status(204).end();',
+      '  }',
+      '',
+      '  const transport = sid && sessions.has(sid)',
+      '    ? sessions.get(sid)!',
+      '    : new StreamableHTTPServerTransport({ sessionIdGenerator: () => crypto.randomUUID() });',
+      '  if (!sid && transport.sessionId) sessions.set(transport.sessionId, transport);',
+      '  await transport.handleRequest(req, res, req.body);',
+      '});',
+      '',
+      `// Retiring legacy routes (${effectiveSsePath}, ${effectiveMessagesPath}):`,
+      `app.all(['${effectiveSsePath}', '${effectiveMessagesPath}'], (_req, res) => {`,
+      "  res.status(410).json({ error: 'Legacy SSE transport deprecated; migrate to POST/GET/DELETE /mcp' });",
+      '});'
+    ].join('\n');
+  } else if (resolvedStack === 'fastapi') {
+    migration_snippet = [
+      '# FastAPI / Starlette Streamable HTTP (2025-06-18+)',
+      `# Replaces legacy GET ${effectiveSsePath} + POST ${effectiveMessagesPath}`,
+      'import uuid',
+      'from fastapi import FastAPI, Request, Response',
+      'from fastapi.middleware.cors import CORSMiddleware',
+      'from fastapi.responses import JSONResponse',
+      '',
+      'app = FastAPI(redirect_slashes=False)  # Avoid 307 redirects on /mcp and /messages/',
+      'app.add_middleware(',
+      '    CORSMiddleware,',
+      '    allow_origins=["*"],',
+      '    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],',
+      '    allow_headers=["Content-Type", "Authorization", "Mcp-Session-Id", "MCP-Protocol-Version", "Last-Event-ID"],',
+      '    expose_headers=["Mcp-Session-Id", "MCP-Protocol-Version"],',
+      ')',
+      '',
+      '@app.get("/.well-known/oauth-protected-resource")',
+      'async def prm_metadata():',
+      '    return {',
+      '        "resource": "https://mcp.example.com/mcp",',
+      '        "authorization_servers": ["https://auth.example.com"],',
+      '        "bearer_methods_supported": ["header"],',
+      '    }',
+      '',
+      '@app.api_route("/mcp", methods=["GET", "POST", "DELETE"])',
+      'async def mcp_streamable_http(request: Request):',
+      '    session_id = request.headers.get("mcp-session-id") or str(uuid.uuid4())',
+      '    proto_ver = request.headers.get("mcp-protocol-version", "2025-06-18")',
+      '    if request.method == "DELETE":',
+      '        return Response(status_code=204)',
+      '    headers = {',
+      '        "Mcp-Session-Id": session_id,',
+      '        "MCP-Protocol-Version": proto_ver,',
+      '        "X-Accel-Buffering": "no",',
+      '        "Cache-Control": "no-cache, no-transform",',
+      '    }',
+      '    return JSONResponse({"jsonrpc": "2.0", "id": 1, "result": {}}, headers=headers)',
+      '',
+      `# Deprecate legacy SSE paths: ${effectiveSsePath} and ${effectiveMessagesPath}`,
+      `@app.api_route("${effectiveSsePath}", methods=["GET"])`,
+      `@app.api_route("${effectiveMessagesPath}", methods=["POST"])`,
+      'async def legacy_sse_gone():',
+      '    return JSONResponse({"error": "Use single canonical /mcp Streamable HTTP endpoint"}, status_code=410)'
+    ].join('\n');
+  } else {
+    migration_snippet = [
+      '# Nginx Streamable HTTP Reverse Proxy (2025-06-18+)',
+      `# Replaces legacy GET ${effectiveSsePath} + POST ${effectiveMessagesPath}`,
+      'location = /mcp/ { return 308 https://$host/mcp; }',
+      '',
+      'location = /.well-known/oauth-protected-resource {',
+      '  proxy_pass http://127.0.0.1:8080;',
+      '  add_header Cache-Control "public, max-age=300" always;',
+      '}',
+      '',
+      'location = /mcp {',
+      '  if ($request_method = OPTIONS) {',
+      '    add_header Access-Control-Allow-Origin "*" always;',
+      '    add_header Access-Control-Allow-Methods "GET, POST, DELETE, OPTIONS" always;',
+      '    add_header Access-Control-Allow-Headers "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID" always;',
+      '    add_header Access-Control-Expose-Headers "Mcp-Session-Id, MCP-Protocol-Version" always;',
+      '    return 204;',
+      '  }',
+      '  proxy_http_version 1.1;',
+      '  proxy_set_header Connection "";',
+      '  proxy_buffering off;',
+      '  proxy_request_buffering off;',
+      '  proxy_read_timeout 300s;',
+      '  add_header X-Accel-Buffering "no" always;',
+      '  add_header Cache-Control "no-cache, no-transform" always;',
+      '  add_header Access-Control-Expose-Headers "Mcp-Session-Id, MCP-Protocol-Version" always;',
+      '  proxy_pass http://127.0.0.1:8080;',
+      '}',
+      '',
+      `# Retire legacy routes (${effectiveSsePath}, ${effectiveMessagesPath})`,
+      `location = ${effectiveSsePath} { return 410; }`,
+      `location = ${effectiveMessagesPath} { return 410; }`
+    ].join('\n');
+  }
+
+  const checksPassed = checks.filter((c) => c.passed).length;
+  const breakingIssues = checks.length - checksPassed;
+
+  return {
+    preset: resolvedPreset,
+    label: base.label,
+    stack: resolvedStack,
+    sse_path: effectiveSsePath,
+    messages_path: effectiveMessagesPath,
+    flags: {
+      has_session_header: effectiveSessionHeader,
+      has_protocol_version: effectiveProtocolVersion,
+      has_delete_session: effectiveDeleteSession,
+      has_oauth_prm: effectiveOauthPrm
+    },
+    risk_score: riskScore,
+    risk_tier: riskTier,
+    verdict,
+    protocol_diff,
+    checks,
+    migration_snippet,
+    summary: {
+      message: `${riskTier} risk (${riskScore}/100) — ${checksPassed}/${checks.length} Streamable HTTP checks passed for "${resolvedPreset}" (stack: ${resolvedStack}, ${breakingIssues} breaking/gap item(s)).`,
+      preset: resolvedPreset,
+      stack: resolvedStack,
+      risk_score: riskScore,
+      risk_tier: riskTier,
+      checks_passed: checksPassed,
+      checks_total: checks.length,
+      breaking_issues: breakingIssues
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -5425,7 +5989,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -5587,6 +6151,18 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           http_status: args.http_status,
           headers: args.headers,
           body: args.body,
+          stack: args.stack
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'analyze_mcp_sse_migration') {
+        const res = analyzeMcpSseMigration({
+          preset: args.preset,
+          sse_path: args.sse_path,
+          messages_path: args.messages_path,
+          has_session_header: args.has_session_header,
+          has_protocol_version: args.has_protocol_version,
+          has_delete_session: args.has_delete_session,
+          has_oauth_prm: args.has_oauth_prm,
           stack: args.stack
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
@@ -6250,22 +6826,22 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 18-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 129-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 19-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 131-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 18-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 19-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 18 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 129-Route EN/JP GEO Hub & 27/27 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (27 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator & MCP SSE-to-Streamable-HTTP Migrator): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 19 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 131-Route EN/JP GEO Hub & 28/28 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (28 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator, MCP SSE-to-Streamable-HTTP Migrator & MCP OAuth 2.1 Scope Matrix Designer): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
@@ -6273,7 +6849,8 @@ app.get('/llms.txt', (_req, res) => {
     '  - Tool #25 (EN) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/',
     '  - Tool #26 (EN) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/',
     '  - Tool #27 (EN) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/',
-    '- Japanese Hub & Free Tools (27/27 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #28 (EN) — MCP OAuth 2.1 Least-Privilege Scope & Step-Up Auth Designer: https://yibai2175-ai.github.io/tools/mcp-oauth-scope-matrix-designer/',
+    '- Japanese Hub & Free Tools (28/28 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
@@ -6281,6 +6858,7 @@ app.get('/llms.txt', (_req, res) => {
     '  - Tool #25 (JP) — MCP stdio-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-stdio-to-streamable-http-migrator/',
     '  - Tool #26 (JP) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/jp/tools/mcp-error-cors-redirect-simulator/',
     '  - Tool #27 (JP) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-sse-to-streamable-http-migrator/',
+    '  - Tool #28 (JP) — MCP OAuth 2.1 Least-Privilege Scope & Step-Up Auth Designer: https://yibai2175-ai.github.io/jp/tools/mcp-oauth-scope-matrix-designer/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
