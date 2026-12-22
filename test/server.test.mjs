@@ -1222,7 +1222,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(labHtml.includes('.lab-promo-bar'), 'lab.html missing .lab-promo-bar');
   });
 
-  it('GET /llms.txt returns 200 with 115-route GEO Hub, 21/21 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
+  it('GET /llms.txt returns 200 with 115-route GEO Hub, 22/22 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
     const res = await fetch(`${BASE_URL}/llms.txt`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /text\/plain/i);
@@ -1230,7 +1230,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
 
     for (const needle of [
       '115',
-      '21/21',
+      '22/22',
       '52',
       '228/379',
       '60.2%',
@@ -1239,6 +1239,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       'Mcp-Session-Id',
       '?tab=optimizer',
       '?tab=config',
+      '?tab=headers',
+      '?tab=sprint',
       '24 models',
       '8-ZIP',
       'MCP19',
@@ -1256,6 +1258,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(llms.includes('82-Route'), false, '/llms.txt still contains stale 82-Route');
     assert.equal(llms.includes('109-route'), false, '/llms.txt still contains stale 109-route');
     assert.equal(llms.includes('20/20'), false, '/llms.txt still contains stale 20/20');
+    assert.equal(llms.includes('21/21'), false, '/llms.txt still contains stale 21/21');
     assert.equal(llms.includes('19 Free'), false, '/llms.txt still contains stale 19 Free');
     assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(llms), false, '/llms.txt contains raw CJK characters');
   });
@@ -1824,8 +1827,9 @@ describe('Tab 4 — Offline curl -i Header & PRM Auditor (?tab=headers)', () => 
     assert.ok(home.includes('href="/playground?tab=headers"'), 'GET / missing /playground?tab=headers quick-launch link');
 
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
-    assert.ok(llms.includes('4 tabs:'), '/llms.txt missing 4 tabs description');
+    assert.ok(llms.includes('5 tabs:'), '/llms.txt missing 5 tabs description');
     assert.ok(llms.includes('/playground?tab=headers'), '/llms.txt missing /playground?tab=headers URL');
+    assert.ok(llms.includes('/playground?tab=sprint'), '/llms.txt missing /playground?tab=sprint URL');
   });
 
   it('OPSEC & mobile safety: playground.html inline JS valid, zero Google Fonts, zero raw CJK, zero banned slugs, zero raw minmax(>=240px)', () => {
@@ -2058,11 +2062,11 @@ describe('Wave 27 — /showcase Bundle Savings & Currency Estimator + /llms.txt 
     assert.equal(callout.classList.contains('neutral'), true);
   });
 
-  it('GET /llms.txt documents 21/21 EN/JP tools (incl. Token Cost ROI Calculator), 4 new bilingual guides & /showcase estimator', async () => {
+  it('GET /llms.txt documents 22/22 EN/JP tools (incl. Token Cost ROI Calculator & Tool Poisoning Scanner), 4 new bilingual guides & /showcase estimator', async () => {
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
       '115-route',
-      '21/21',
+      '22/22',
       'https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
       'https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
       'https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
@@ -2097,3 +2101,240 @@ describe('Wave 27 — /showcase Bundle Savings & Currency Estimator + /llms.txt 
     }
   });
 });
+
+describe('Wave 28 — Tab 5 48h Migration Scope & Deliverables Builder (?tab=sprint)', () => {
+  function loadSprintBuilderCtx() {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/\/\* ===== Tab 5: 48h Migration Scope & Deliverables Builder[\s\S]*?(?=\n      var sprState = )/);
+    assert.ok(match, 'Missing Tab 5 Sprint Builder pure logic block in playground.html');
+    assert.equal(/\bfetch\s*\(/.test(match[0]), false, 'Tab 5 Sprint Builder pure logic must not call fetch()');
+    return vm.runInNewContext(
+      `${match[0]}\n({ SPRINT_JPY_RATE, SPRINT_BASE_USD, SPRINT_DIY_USD, SPRINT_CATALOG, formatSprintMoney, buildSprintManifest, buildSprintTimeline, buildSprintBriefMarkdown });`,
+      {}
+    );
+  }
+
+  it('GET /playground exposes Tab 5 UI markers, ARIA wiring, all selectors, USD/JPY toggle, CTAs & ?tab=sprint deep-link', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    for (const marker of [
+      'id="mode-tab-sprint"',
+      'id="panel-mode-sprint"',
+      'aria-controls="panel-mode-sprint"',
+      'aria-labelledby="mode-tab-sprint"',
+      '48h Migration Scope &amp; Deliverables Builder',
+      'id="btn-spr-curr-usd"',
+      'id="btn-spr-curr-jpy"',
+      '&yen;155/$',
+      'data-spr-source="custom_gpt"',
+      'data-spr-source="gemini_gem"',
+      'data-spr-source="unhardened_mcp"',
+      'data-spr-source="internal_rest"',
+      'data-spr-auth="auth0_okta"',
+      'data-spr-auth="workos"',
+      'data-spr-auth="entra_id"',
+      'data-spr-auth="firebase_jwt"',
+      'data-spr-auth="public_ro"',
+      'data-spr-target="cloudflare"',
+      'data-spr-target="cloud_run"',
+      'data-spr-target="express_docker"',
+      'data-spr-target="fastapi_asgi"',
+      'data-spr-tools="1_8"',
+      'data-spr-tools="9_20"',
+      'data-spr-tools="21_plus"',
+      'id="spr-manifest-list"',
+      'id="spr-timeline"',
+      'id="spr-price-main"',
+      'id="spr-quote-note"',
+      'id="spr-brief-output"',
+      'id="btn-spr-copy-brief"',
+      'id="btn-spr-download-brief"',
+      'Copy Scope Brief (Markdown)',
+      'https://yibai4.gumroad.com/l/tzjabr',
+      'https://yibai4.gumroad.com/l/wzhtph',
+      'yibai2175@gmail.com',
+      "params.get('tab') === 'sprint'"
+    ]) {
+      assert.ok(html.includes(marker), `/playground missing Tab 5 marker: ${marker}`);
+    }
+  });
+
+  it('Sprint builder logic generates exact 20 unique files, 3 timeline phases & tailored brief across all 240 combinations', () => {
+    const ctx = loadSprintBuilderCtx();
+    assert.equal(ctx.SPRINT_JPY_RATE, 155);
+    assert.equal(ctx.formatSprintMoney(149, 'USD'), '$149');
+    assert.equal(ctx.formatSprintMoney(149, 'JPY'), '\u00a523,095 JPY');
+    assert.equal(ctx.formatSprintMoney(19, 'USD'), '$19');
+    assert.equal(ctx.formatSprintMoney(19, 'JPY'), '\u00a52,945 JPY');
+
+    const sources = Object.keys(ctx.SPRINT_CATALOG.sources);
+    const auths = Object.keys(ctx.SPRINT_CATALOG.auths);
+    const targets = Object.keys(ctx.SPRINT_CATALOG.targets);
+    const toolTiers = Object.keys(ctx.SPRINT_CATALOG.tools);
+    assert.equal(sources.length, 4);
+    assert.equal(auths.length, 5);
+    assert.equal(targets.length, 4);
+    assert.equal(toolTiers.length, 3);
+
+    let combos = 0;
+    for (const source of sources) {
+      for (const auth of auths) {
+        for (const target of targets) {
+          for (const tools of toolTiers) {
+            combos += 1;
+            const st = { source, auth, target, tools, projectName: 'Combo Check' };
+            const manifest = ctx.buildSprintManifest(st);
+            assert.equal(manifest.length, 20, `Expected 20 files for ${source}/${auth}/${target}/${tools}`);
+            const paths = new Set(manifest.map((f) => f.path));
+            assert.equal(paths.size, 20, `Expected 20 unique file paths for ${source}/${auth}/${target}/${tools}`);
+
+            const timeline = ctx.buildSprintTimeline(st);
+            assert.equal(timeline.length, 3);
+            assert.equal(timeline[0].window, 'Hour 0-12');
+            assert.equal(timeline[0].title, 'Spec & Auth');
+            assert.equal(timeline[1].window, 'Hour 12-36');
+            assert.equal(timeline[1].title, 'Server & Tests');
+            assert.equal(timeline[2].window, 'Hour 36-48');
+            assert.equal(timeline[2].title, '7/7 Live Probe & Handover');
+          }
+        }
+      }
+    }
+    assert.equal(combos, 240);
+
+    const briefFixed = ctx.buildSprintBriefMarkdown({
+      source: 'custom_gpt',
+      auth: 'entra_id',
+      target: 'fastapi_asgi',
+      tools: '9_20',
+      projectName: 'Contoso Billing GPT'
+    });
+    assert.ok(briefFixed.includes('Contoso Billing GPT'));
+    assert.ok(briefFixed.includes('Microsoft Entra ID'));
+    assert.ok(briefFixed.includes('FastAPI / Pure ASGI'));
+    assert.ok(briefFixed.includes('app/middleware/rfc9728.py'));
+    assert.ok(briefFixed.includes('$149 fixed'));
+    assert.ok(briefFixed.includes('23,095 JPY'));
+    assert.ok(briefFixed.includes('Pack 06 v6.0'));
+    assert.ok(briefFixed.includes('https://yibai4.gumroad.com/l/tzjabr'));
+    assert.ok(briefFixed.includes('https://yibai4.gumroad.com/l/wzhtph'));
+    assert.ok(briefFixed.includes('/claim'));
+    assert.ok(briefFixed.includes('yibai2175@gmail.com'));
+
+    const briefQuote = ctx.buildSprintBriefMarkdown({
+      source: 'internal_rest',
+      auth: 'public_ro',
+      target: 'cloud_run',
+      tools: '21_plus',
+      projectName: 'Large Internal API'
+    });
+    assert.ok(briefQuote.includes('Custom quote required for 21+ tools'));
+    assert.ok(briefQuote.includes('well-known/mcp-public-manifest.json'));
+    assert.ok(briefQuote.includes('cloudbuild.yaml'));
+  });
+
+  it('GET / and GET /showcase deep-link to /playground?tab=sprint and /llms.txt syncs 5-tab /playground + 22/22 tools', async () => {
+    const home = await (await fetch(`${BASE_URL}/`)).text();
+    assert.ok(home.includes('href="/playground?tab=sprint"'), 'GET / missing /playground?tab=sprint link');
+
+    const showcase = await (await fetch(`${BASE_URL}/showcase`)).text();
+    assert.ok(showcase.includes('href="/playground?tab=sprint"'), 'GET /showcase missing /playground?tab=sprint link');
+
+    const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
+    for (const needle of [
+      '5 tabs:',
+      '48h Migration Scope & Deliverables Builder',
+      'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
+      '22/22',
+      'https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
+      'https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/'
+    ]) {
+      assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
+    }
+  });
+
+  it('OPSEC & mobile safety: Tab 5 HTML/JS has zero Google Fonts, zero raw CJK, zero banned slugs & zero backend fetch calls', () => {
+    for (const rel of ['public/playground.html', 'public/index.html', 'public/showcase.html']) {
+      const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.equal(/fonts\.googleapis\.com/i.test(html), false, `${rel} contains fonts.googleapis.com`);
+      assert.equal(/fonts\.gstatic\.com/i.test(html), false, `${rel} contains fonts.gstatic.com`);
+      assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(html), false, `${rel} contains raw CJK characters`);
+      assert.equal(html.includes('pack06-production-mcp-oauth21-kit'), false, `${rel} contains banned 404 slug`);
+    }
+    const pgHtml = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const tab5Block = pgHtml.match(/\/\* ===== Tab 5: 48h Migration Scope & Deliverables Builder[\s\S]*?renderSprintBuilder\(\);/);
+    assert.ok(tab5Block, 'Missing Tab 5 JS block');
+    assert.equal(/\bfetch\s*\(/.test(tab5Block[0]), false, 'Tab 5 JS block must be 100% client-side with zero fetch() calls');
+    assert.ok(pgHtml.includes('overflow-wrap: anywhere;'), 'playground.html missing overflow-wrap: anywhere');
+    assert.ok(pgHtml.includes('min-width: 0;'), 'playground.html missing min-width: 0');
+  });
+
+  it('Manifest dynamically maps all 4 deploy targets to stack-specific entry, deploy, runtime, middleware & test files', () => {
+    const ctx = loadSprintBuilderCtx();
+    const expected = {
+      cloudflare: ['src/index.ts', 'wrangler.toml', 'src/middleware/rfc9728.ts', 'tests/mcp-contract.test.mjs'],
+      cloud_run: ['server.js', 'cloudbuild.yaml', 'lib/middleware/rfc9728.mjs', 'tests/mcp-contract.test.mjs'],
+      express_docker: ['src/app.mjs', 'docker-compose.yml', 'Dockerfile', 'src/middleware/rfc9728.mjs'],
+      fastapi_asgi: ['app/main.py', 'pyproject.toml', 'Dockerfile', 'app/middleware/rfc9728.py', 'tests/test_mcp_contract.py']
+    };
+    for (const [target, reqPaths] of Object.entries(expected)) {
+      const paths = ctx.buildSprintManifest({ source: 'custom_gpt', auth: 'auth0_okta', target, tools: '1_8' }).map((f) => f.path);
+      assert.equal(paths.length, 20);
+      for (const p of reqPaths) {
+        assert.ok(paths.includes(p), `Target ${target} missing expected file ${p}`);
+      }
+    }
+  });
+
+  it('Manifest dynamically maps all 5 auth/IdP choices to matching verifier & PRM/public manifest files', () => {
+    const ctx = loadSprintBuilderCtx();
+    const expected = {
+      auth0_okta: ['auth/oauth21-auth0-okta-jwks.config.json', 'well-known/oauth-protected-resource.json'],
+      workos: ['auth/workos-authkit-dcr.config.json', 'well-known/oauth-protected-resource.json'],
+      entra_id: ['auth/entra-tenant-jwks.config.json', 'well-known/oauth-protected-resource.json'],
+      firebase_jwt: ['auth/firebase-custom-jwt.config.json', 'well-known/oauth-protected-resource.json'],
+      public_ro: ['auth/public-readonly-ratelimit.json', 'well-known/mcp-public-manifest.json']
+    };
+    for (const [auth, reqPaths] of Object.entries(expected)) {
+      const paths = ctx.buildSprintManifest({ source: 'internal_rest', auth, target: 'cloudflare', tools: '9_20' }).map((f) => f.path);
+      for (const p of reqPaths) {
+        assert.ok(paths.includes(p), `Auth ${auth} missing expected file ${p}`);
+      }
+    }
+  });
+
+  it('Manifest maps all 4 source systems to intake files & blank project label defaults to Untitled MCP Migration', () => {
+    const ctx = loadSprintBuilderCtx();
+    const expected = {
+      custom_gpt: 'openapi/flattened.openapi.json',
+      gemini_gem: 'prompts/gem-instructions.parsed.json',
+      unhardened_mcp: 'audit/legacy-mcp-baseline.json',
+      internal_rest: 'openapi/rest-endpoints.inventory.json'
+    };
+    for (const [source, intakeFile] of Object.entries(expected)) {
+      const paths = ctx.buildSprintManifest({ source, auth: 'workos', target: 'express_docker', tools: '1_8' }).map((f) => f.path);
+      assert.equal(paths[0], intakeFile, `Source ${source} should put ${intakeFile} first`);
+    }
+    const brief = ctx.buildSprintBriefMarkdown({ source: 'gemini_gem', auth: 'workos', target: 'cloudflare', tools: '1_8', projectName: '   ' });
+    assert.ok(brief.includes('Untitled MCP Migration'));
+    assert.ok(brief.includes('Google Gemini Gem'));
+    assert.ok(brief.includes('WorkOS AuthKit'));
+  });
+
+  it('GET /playground?tab=sprint returns HTTP 200 with 5-tab MODE_ITEMS wiring and valid inline JS', async () => {
+    const res = await fetch(`${BASE_URL}/playground?tab=sprint`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/html/i);
+    const html = await res.text();
+    assert.ok(html.includes("{ key: 'sprint', tab: elModeTabSprint, panel: elPanelSprint }"));
+    assert.ok(html.includes("mode === 'sprint'"));
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(scripts.length >= 1);
+    for (const src of scripts) {
+      assert.doesNotThrow(() => new vm.Script(src, { filename: 'public/playground.html' }));
+    }
+  });
+});
+

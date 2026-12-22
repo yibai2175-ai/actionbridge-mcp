@@ -904,7 +904,7 @@
     }
 
     .pg-mode-tab {
-      flex: 1 1 220px;
+      flex: 1 1 180px;
       min-width: 0;
       display: inline-flex;
       align-items: center;
@@ -1446,6 +1446,343 @@
       box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
     }
 
+    /* 48h Migration Scope & Deliverables Builder (Tab 5) */
+    .spr-curr-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      margin: 12px 0 14px;
+      padding: 10px 12px;
+      background: #060b18;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      min-width: 0;
+    }
+
+    .spr-curr-toggle {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      background: #0a1122;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      max-width: 100%;
+    }
+
+    .spr-curr-btn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .spr-curr-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+    }
+
+    .spr-curr-note {
+      font-size: 11.5px;
+      color: #94a3b8;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-group {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .spr-option-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .spr-option-grid.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .spr-option-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-width: 0;
+      max-width: 100%;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #1e293b;
+      background: #0f1932;
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .spr-option-btn span {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: #94a3b8;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-option-btn:hover {
+      border-color: #38bdf8;
+      color: #f8fafc;
+    }
+
+    .spr-option-btn.active {
+      background: #0c2b4d;
+      border-color: #38bdf8;
+      color: #f8fafc;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .spr-option-btn.active span {
+      color: #7dd3fc;
+    }
+
+    .spr-price-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, #071326 0%, #0d203d 100%);
+      border: 1px solid #1e3a5f;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .spr-price-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px 12px;
+      min-width: 0;
+    }
+
+    .spr-price-label {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #7dd3fc;
+    }
+
+    .spr-price-main {
+      font-size: 26px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-price-sub {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-quote-note {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(120, 53, 15, 0.32);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      font-size: 12px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-quote-note.hidden {
+      display: none;
+    }
+
+    .spr-diy-box {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.25);
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-diy-box a {
+      color: #7dd3fc;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .spr-timeline {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 10px 0 14px;
+      min-width: 0;
+    }
+
+    .spr-phase-card {
+      background: #060b18;
+      border: 1px solid #1e293b;
+      border-top: 2px solid #38bdf8;
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-phase-badge {
+      display: inline-block;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #7dd3fc;
+      margin-bottom: 4px;
+    }
+
+    .spr-phase-card h3 {
+      margin: 0 0 4px;
+      font-size: 12.5px;
+      color: #f8fafc;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-phase-card p {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #94a3b8;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-manifest-list {
+      list-style: none;
+      margin: 8px 0 14px;
+      padding: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 5px;
+      max-height: 280px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-width: 0;
+      padding-right: 4px;
+    }
+
+    .spr-manifest-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      padding: 6px 9px;
+      background: #060b18;
+      border: 1px solid #1e293b;
+      border-radius: 5px;
+      font-size: 11.5px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .spr-file-left {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      flex: 1 1 180px;
+    }
+
+    .spr-file-path {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: #e2e8f0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-file-desc {
+      font-size: 11px;
+      color: #94a3b8;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .spr-file-tag {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      flex-shrink: 0;
+      max-width: 100%;
+    }
+
+    .spr-brief-pre {
+      margin: 8px 0 0;
+      background: #050a16;
+      border: 1px solid #263552;
+      border-radius: var(--radius-sm);
+      padding: 11px;
+      min-height: 170px;
+      max-height: 260px;
+      overflow: auto;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    @media (max-width: 640px) {
+      .spr-timeline {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .spr-option-grid.cols-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
     @media (max-width: 480px) {
       .pg-mode-tab {
         flex: 1 1 100%;
@@ -1463,6 +1800,11 @@
       }
 
       .hdr-fw-tabs {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .spr-option-grid,
+      .spr-option-grid.cols-3 {
         grid-template-columns: minmax(0, 1fr);
       }
     }
@@ -1543,6 +1885,10 @@
           <button type="button" class="pg-mode-tab" id="mode-tab-headers" role="tab" aria-selected="false" aria-controls="panel-mode-headers">
             <span class="pg-mode-tab-num" aria-hidden="true">4</span>
             <span>Offline curl -i Header &amp; PRM Auditor</span>
+          </button>
+          <button type="button" class="pg-mode-tab" id="mode-tab-sprint" role="tab" aria-selected="false" aria-controls="panel-mode-sprint">
+            <span class="pg-mode-tab-num" aria-hidden="true">5</span>
+            <span>48h Migration Scope &amp; Deliverables Builder</span>
           </button>
         </div>
 
@@ -1911,6 +2257,190 @@
                   <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Pack 06 ($19 w/ MCP19)</a>
                   <button type="button" class="btn btn-copy-promo" data-copy-code="MCP19">Copy MCP19</button>
                   <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">$149 48h Sprint</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-mode-sprint" class="pg-mode-panel hidden" role="tabpanel" aria-labelledby="mode-tab-sprint">
+          <div class="pg-grid">
+            <!-- Sprint Scope Input Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head">
+                <div>
+                  <h2 class="pg-tool-title">48h Migration Scope &amp; Deliverables Builder</h2>
+                  <p class="pg-tool-desc">Configure your source system, auth provider, deploy target, and tool count to generate a tailored <strong>20-file delivery manifest</strong>, 48h timeline, and copy-paste Markdown brief for <a href="/claim" style="color:#7dd3fc;">/claim</a> or <code>yibai2175@gmail.com</code>. <strong>100% client-side</strong>.</p>
+                </div>
+                <span class="tele-pill pass">100% Client-Side</span>
+              </div>
+
+              <div class="spr-curr-row">
+                <div class="spr-curr-toggle" role="group" aria-label="Display currency">
+                  <button type="button" class="spr-curr-btn active" id="btn-spr-curr-usd" aria-pressed="true">USD ($)</button>
+                  <button type="button" class="spr-curr-btn" id="btn-spr-curr-jpy" aria-pressed="false">JPY (&yen;155/$)</button>
+                </div>
+                <span class="spr-curr-note">Ref. rate <code>&yen;155/$</code> &middot; Gumroad checks out in USD.</span>
+              </div>
+
+              <div class="cfg-form-grid">
+                <div class="spr-group">
+                  <span class="pg-field-label">1. Source System</span>
+                  <div class="spr-option-grid" role="group" aria-label="Source system">
+                    <button type="button" class="spr-option-btn active" data-spr-source="custom_gpt" aria-pressed="true">
+                      Custom GPT Actions (OpenAPI)
+                      <span>openapi.json + instructions</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-source="gemini_gem" aria-pressed="false">
+                      Google Gemini Gem
+                      <span>system prompt + tool spec</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-source="unhardened_mcp" aria-pressed="false">
+                      Existing Unhardened MCP
+                      <span>CORS / 308 / RFC 9728 fix</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-source="internal_rest" aria-pressed="false">
+                      Internal REST API
+                      <span>REST wrapper + schema guard</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="spr-group">
+                  <span class="pg-field-label">2. Auth / Identity Provider (IdP)</span>
+                  <div class="spr-option-grid" role="group" aria-label="Auth or identity provider">
+                    <button type="button" class="spr-option-btn active" data-spr-auth="auth0_okta" aria-pressed="true">
+                      Auth0 / Okta
+                      <span>OAuth 2.1 + PKCE S256</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-auth="workos" aria-pressed="false">
+                      WorkOS AuthKit
+                      <span>SSO / DCR + PRM metadata</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-auth="entra_id" aria-pressed="false">
+                      Microsoft Entra ID
+                      <span>tenant JWKS + audience check</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-auth="firebase_jwt" aria-pressed="false">
+                      Firebase Auth / Custom JWT
+                      <span>verifyIdToken + scopes</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-auth="public_ro" aria-pressed="false">
+                      Public Read-Only MCP
+                      <span>no bearer gate + rate limit</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="spr-group">
+                  <span class="pg-field-label">3. Deploy Target</span>
+                  <div class="spr-option-grid" role="group" aria-label="Deploy target">
+                    <button type="button" class="spr-option-btn active" data-spr-target="cloudflare" aria-pressed="true">
+                      Cloudflare Workers TS
+                      <span>wrangler.toml + edge TLS</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-target="cloud_run" aria-pressed="false">
+                      Google Cloud Run (Node 22)
+                      <span>containerless / Docker</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-target="express_docker" aria-pressed="false">
+                      Express / Docker
+                      <span>docker-compose + health</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-target="fastapi_asgi" aria-pressed="false">
+                      FastAPI / Pure ASGI
+                      <span>zero-buffering middleware</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="spr-group">
+                  <span class="pg-field-label">4. Tool Count</span>
+                  <div class="spr-option-grid cols-3" role="group" aria-label="Tool count">
+                    <button type="button" class="spr-option-btn active" data-spr-tools="1_8" aria-pressed="true">
+                      1-8 tools
+                      <span>$149 fixed</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-tools="9_20" aria-pressed="false">
+                      9-20 tools
+                      <span>$149 fixed</span>
+                    </button>
+                    <button type="button" class="spr-option-btn" data-spr-tools="21_plus" aria-pressed="false">
+                      21+ tools
+                      <span>custom quote</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="cfg-field">
+                  <label class="pg-field-label" for="spr-project-name">Optional Project / API Label (included in copied brief)</label>
+                  <input id="spr-project-name" class="cfg-input" type="text" maxlength="80" placeholder="e.g. Acme Billing GPT Migration" spellcheck="false" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="spr-price-box" id="spr-price-card" aria-live="polite">
+                <div class="spr-price-head">
+                  <span class="spr-price-label" id="spr-price-tier-label">48h Done-For-You Sprint &middot; Fixed Scope</span>
+                  <span class="spr-price-main" id="spr-price-main">$149</span>
+                </div>
+                <p class="spr-price-sub" id="spr-price-sub">Fixed $149 (approx. &yen;23,095 JPY at &yen;155/$) for up to 20 tools. Includes 20-file delivery bundle, 7/7 live RFC 9728 probe verification, and client configs.</p>
+                <div class="spr-quote-note hidden" id="spr-quote-note">
+                  <strong>21+ tools selected:</strong> Standard 48h fixed pricing covers up to 20 tools ($149 / approx. &yen;23,095 JPY). For 21+ tools, email your copied Markdown brief to <strong>yibai2175@gmail.com</strong> (or submit at <a href="/claim" style="color:#fde68a;text-decoration:underline;">/claim</a>) for a tailored quote before checkout.
+                </div>
+                <div class="spr-diy-box" id="spr-diy-compare">
+                  <strong>Prefer DIY?</strong> <a href="https://yibai4.gumroad.com/l/wzhtph" target="_blank" rel="noopener noreferrer">Pack 06 v6.0</a> is <span id="spr-diy-price">$19 w/ MCP19 (approx. &yen;2,945 JPY, reg. $29)</span> &mdash; 22 production blueprints / 66 tools if you want to wire it yourself.
+                </div>
+              </div>
+
+              <div class="pg-run-bar">
+                <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" id="spr-buy-sprint-cta" target="_blank" rel="noopener noreferrer">Book 48h Sprint ($149)</a>
+                <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">DIY Pack 06 ($19 w/ MCP19)</a>
+                <button type="button" class="btn btn-copy-promo" data-copy-code="MCP19">Copy MCP19</button>
+              </div>
+            </div>
+
+            <!-- Sprint Deliverables Output Panel -->
+            <div class="pg-panel">
+              <div class="pg-panel-head" style="margin-bottom:8px;">
+                <div>
+                  <h2 class="pg-tool-title" style="font-size:14.5px;">Tailored 20-File Delivery Manifest</h2>
+                  <p class="pg-tool-desc" style="margin-top:3px;" id="spr-stack-summary">Updates dynamically for your selected source, auth IdP, deploy target, and tool count.</p>
+                </div>
+                <span class="tele-pill info" id="spr-manifest-count">20 files</span>
+              </div>
+
+              <ul class="spr-manifest-list" id="spr-manifest-list" aria-label="20-file delivery manifest"></ul>
+
+              <div class="pg-panel-head" style="margin-bottom:4px;margin-top:8px;">
+                <h3 class="pg-tool-title" style="font-size:13.5px;">48h Delivery Timeline</h3>
+                <span class="tele-pill ok" style="border-color:rgba(52,211,153,0.4);color:#6ee7b7;background:rgba(6,78,59,0.28);">7/7 Probe Gate</span>
+              </div>
+              <div class="spr-timeline" id="spr-timeline" aria-label="48 hour delivery timeline"></div>
+
+              <div class="pg-panel-head" style="margin-bottom:2px;margin-top:10px;">
+                <div>
+                  <h3 class="pg-tool-title" style="font-size:13.5px;">Copy-Paste Scope Brief (Markdown)</h3>
+                  <p class="pg-tool-desc" style="margin-top:2px;">Paste directly into <a href="/claim" style="color:#7dd3fc;">/claim</a> after checkout or email <code>yibai2175@gmail.com</code>.</p>
+                </div>
+              </div>
+              <pre id="spr-brief-output" class="spr-brief-pre"></pre>
+
+              <div class="pg-run-bar" style="margin-top:10px;">
+                <button type="button" class="btn btn-run" id="btn-spr-copy-brief">Copy Scope Brief (Markdown)</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-spr-download-brief">Download Brief (.md)</button>
+                <a href="/claim" class="btn btn-dark-sec">Open /claim Intake</a>
+              </div>
+
+              <div class="pg-export-bar" aria-label="Sprint builder feedback">
+                <span class="pg-export-feedback" id="spr-feedback" aria-live="polite"></span>
+              </div>
+
+              <div class="opt-cta-box" aria-label="Sprint checkout and DIY comparison">
+                <p><strong>Zero backend calls &middot; Zero lock-in.</strong> Ready to hand off your migration? Lock in the <strong>48h Sprint</strong> or start fast with <strong>Pack 06 v6.0</strong>.</p>
+                <div class="opt-cta-actions">
+                  <a href="https://yibai4.gumroad.com/l/tzjabr" class="btn btn-accent" target="_blank" rel="noopener noreferrer">Book 48h Sprint (tzjabr)</a>
+                  <a href="https://yibai4.gumroad.com/l/wzhtph" class="btn btn-primary" target="_blank" rel="noopener noreferrer">DIY Pack 06 (wzhtph)</a>
+                  <a href="mailto:yibai2175@gmail.com?subject=48h%20MCP%20Migration%20Sprint%20Scope" class="btn btn-dark-sec">Email yibai2175@gmail.com</a>
                 </div>
               </div>
             </div>
@@ -3056,20 +3586,23 @@
       var elModeTabOptimizer = document.getElementById('mode-tab-optimizer');
       var elModeTabConfig = document.getElementById('mode-tab-config');
       var elModeTabHeaders = document.getElementById('mode-tab-headers');
+      var elModeTabSprint = document.getElementById('mode-tab-sprint');
       var elPanelRunner = document.getElementById('panel-mode-runner');
       var elPanelOptimizer = document.getElementById('panel-mode-optimizer');
       var elPanelConfig = document.getElementById('panel-mode-config');
       var elPanelHeaders = document.getElementById('panel-mode-headers');
+      var elPanelSprint = document.getElementById('panel-mode-sprint');
 
       var MODE_ITEMS = [
         { key: 'runner', tab: elModeTabRunner, panel: elPanelRunner },
         { key: 'optimizer', tab: elModeTabOptimizer, panel: elPanelOptimizer },
         { key: 'config', tab: elModeTabConfig, panel: elPanelConfig },
-        { key: 'headers', tab: elModeTabHeaders, panel: elPanelHeaders }
+        { key: 'headers', tab: elModeTabHeaders, panel: elPanelHeaders },
+        { key: 'sprint', tab: elModeTabSprint, panel: elPanelSprint }
       ];
 
       function setMode(mode) {
-        var validMode = (mode === 'optimizer' || mode === 'config' || mode === 'headers') ? mode : 'runner';
+        var validMode = (mode === 'optimizer' || mode === 'config' || mode === 'headers' || mode === 'sprint') ? mode : 'runner';
         for (var i = 0; i < MODE_ITEMS.length; i += 1) {
           var item = MODE_ITEMS[i];
           var isActive = item.key === validMode;
@@ -4518,6 +5051,487 @@
         });
       }
 
+      /* ===== Tab 5: 48h Migration Scope & Deliverables Builder (100% Client-Side) ===== */
+      var SPRINT_JPY_RATE = 155;
+      var SPRINT_BASE_USD = 149;
+      var SPRINT_DIY_USD = 19;
+
+      var SPRINT_CATALOG = {
+        sources: {
+          custom_gpt: {
+            label: 'Custom GPT Actions (OpenAPI)',
+            file: 'openapi/flattened.openapi.json',
+            desc: 'Flattened OpenAPI 3.x spec with $ref/allOf resolved and operationIds mapped.',
+            hour0: 'Flatten OpenAPI $ref/allOf schemas, audit legacy GPT action auth headers, and map instructions.'
+          },
+          gemini_gem: {
+            label: 'Google Gemini Gem',
+            file: 'prompts/gem-instructions.parsed.json',
+            desc: 'Structured system instructions, guardrails, and tool contract extracted from Gem export.',
+            hour0: 'Extract Gem prompt rules, identify tool boundaries, and normalize structured JSON schemas.'
+          },
+          unhardened_mcp: {
+            label: 'Existing Unhardened MCP',
+            file: 'audit/legacy-mcp-baseline.json',
+            desc: 'Baseline diff capturing pre-migration CORS, HTTP 308, RFC 9728, and poisoning findings.',
+            hour0: 'Audit existing /mcp endpoints, capture baseline CORS/308/RFC 9728 gaps, and freeze tool contracts.'
+          },
+          internal_rest: {
+            label: 'Internal REST API',
+            file: 'openapi/rest-endpoints.inventory.json',
+            desc: 'Curated REST endpoint inventory, pagination limits, and read/write safety annotations.',
+            hour0: 'Inventory REST routes, define readOnlyHint/destructiveHint annotations, and wrap upstream auth.'
+          }
+        },
+        auths: {
+          auth0_okta: {
+            label: 'Auth0 / Okta',
+            file: 'auth/oauth21-auth0-okta-jwks.config.json',
+            desc: 'RS256 JWKS validation, audience/issuer pins, and OAuth 2.1 PKCE S256 contract.',
+            prmFile: 'well-known/oauth-protected-resource.json',
+            prmDesc: 'RFC 9728 Protected Resource Metadata pointing to Auth0 / Okta issuer.',
+            envDesc: 'AUTH0_DOMAIN / OKTA_ISSUER, AUDIENCE, UPSTREAM_API_KEY (placeholder only).',
+            hour0Note: 'Wire Auth0/Okta issuer, audience claim, and RFC 9728 resource_metadata discovery.'
+          },
+          workos: {
+            label: 'WorkOS AuthKit',
+            file: 'auth/workos-authkit-dcr.config.json',
+            desc: 'WorkOS AuthKit SSO / Dynamic Client Registration metadata and bearer verifier.',
+            prmFile: 'well-known/oauth-protected-resource.json',
+            prmDesc: 'RFC 9728 Protected Resource Metadata wired for WorkOS AuthKit authorization server.',
+            envDesc: 'WORKOS_CLIENT_ID, WORKOS_AUTHKIT_DOMAIN, UPSTREAM_API_KEY (placeholder only).',
+            hour0Note: 'Configure WorkOS AuthKit domain, SSO scopes, and RFC 9728 PRM metadata.'
+          },
+          entra_id: {
+            label: 'Microsoft Entra ID',
+            file: 'auth/entra-tenant-jwks.config.json',
+            desc: 'Entra ID tenant JWKS verifier, app URI audience check, and delegated scope map.',
+            prmFile: 'well-known/oauth-protected-resource.json',
+            prmDesc: 'RFC 9728 Protected Resource Metadata pointing to Entra ID v2.0 tenant issuer.',
+            envDesc: 'ENTRA_TENANT_ID, ENTRA_API_AUDIENCE, UPSTREAM_API_KEY (placeholder only).',
+            hour0Note: 'Bind Entra ID tenant issuer, v2.0 audience URI, and delegated MCP scope mapping.'
+          },
+          firebase_jwt: {
+            label: 'Firebase Auth / Custom JWT',
+            file: 'auth/firebase-custom-jwt.config.json',
+            desc: 'Firebase verifyIdToken / custom HS256 or RS256 JWT verifier with scope checks.',
+            prmFile: 'well-known/oauth-protected-resource.json',
+            prmDesc: 'RFC 9728 Protected Resource Metadata referencing Firebase/JWT issuer.',
+            envDesc: 'FIREBASE_PROJECT_ID, JWT_JWKS_URL, UPSTREAM_API_KEY (placeholder only).',
+            hour0Note: 'Set up Firebase Auth / custom JWT verification, clock-skew guard, and PRM JSON.'
+          },
+          public_ro: {
+            label: 'Public Read-Only MCP',
+            file: 'auth/public-readonly-ratelimit.json',
+            desc: 'No-bearer read-only gate with per-IP rate limiting, CORS origin policy, and SSRF guard.',
+            prmFile: 'well-known/mcp-public-manifest.json',
+            prmDesc: 'Public capability manifest declaring read-only hints and zero-auth endpoint policy.',
+            envDesc: 'RATE_LIMIT_RPM, ALLOWED_ORIGINS, PUBLIC_BASE_URL (zero secrets stored).',
+            hour0Note: 'Lock tools to strict read-only hints, define rate limits, and configure public CORS policy.'
+          }
+        },
+        targets: {
+          cloudflare: {
+            label: 'Cloudflare Workers TS',
+            entry: 'src/index.ts',
+            entryDesc: 'TypeScript Worker Streamable HTTP /mcp entrypoint with edge CORS and 308 safety.',
+            deploy: 'wrangler.toml',
+            deployDesc: 'Cloudflare Workers compatibility flags, routes, and secret bindings template.',
+            runtime: 'package.json',
+            runtimeDesc: 'Worker scripts (dev, typecheck, test, deploy) with pinned dependencies.',
+            middleware: 'src/middleware/rfc9728.ts',
+            middlewareDesc: 'Quoted WWW-Authenticate, Mcp-Session-Id CORS expose, OPTIONS 204, POST /mcp/ 308.',
+            toolsFile: 'src/tools/register.ts',
+            toolsDesc: 'Typed MCP tool handlers with Zod input validation and safe error envelopes.',
+            testFile: 'tests/mcp-contract.test.mjs',
+            testDesc: 'Automated JSON-RPC 2.0, CORS preflight, and trailing-slash HTTP 308 tests.',
+            hour12: 'Build TypeScript Cloudflare Worker, typed tool handlers, and edge RFC 9728 middleware.'
+          },
+          cloud_run: {
+            label: 'Google Cloud Run (Node 22)',
+            entry: 'server.js',
+            entryDesc: 'Node 22 Express Streamable HTTP /mcp server with graceful shutdown and health route.',
+            deploy: 'cloudbuild.yaml',
+            deployDesc: 'Cloud Run deploy manifest (asia-east1 / custom region, zero secrets in repo).',
+            runtime: 'package.json',
+            runtimeDesc: 'Node 22 runtime manifest with test runner and pinned production dependencies.',
+            middleware: 'lib/middleware/rfc9728.mjs',
+            middlewareDesc: 'Quoted WWW-Authenticate, Mcp-Session-Id CORS expose, OPTIONS 204, POST /mcp/ 308.',
+            toolsFile: 'lib/tools/register.mjs',
+            toolsDesc: 'Deterministic MCP tool router with schema checks and SSRF-safe upstream client.',
+            testFile: 'tests/mcp-contract.test.mjs',
+            testDesc: 'Node test suite validating initialize, tools/list, tools/call, CORS, and HTTP 308.',
+            hour12: 'Build Node 22 Cloud Run server, modular tool router, and RFC 9728 middleware with tests.'
+          },
+          express_docker: {
+            label: 'Express / Docker',
+            entry: 'src/app.mjs',
+            entryDesc: 'Express Streamable HTTP /mcp server ready for ECS, Fly.io, Render, or self-hosted VPS.',
+            deploy: 'docker-compose.yml',
+            deployDesc: 'Multi-stage local & staging compose stack with healthcheck and env_file wiring.',
+            runtime: 'Dockerfile',
+            runtimeDesc: 'Hardened non-root Node 22-slim image with deterministic npm ci build.',
+            middleware: 'src/middleware/rfc9728.mjs',
+            middlewareDesc: 'Quoted WWW-Authenticate, Mcp-Session-Id CORS expose, OPTIONS 204, POST /mcp/ 308.',
+            toolsFile: 'src/tools/register.mjs',
+            toolsDesc: 'Express MCP tool registry with input schema validation and structured logging.',
+            testFile: 'tests/mcp-contract.test.mjs',
+            testDesc: 'Contract suite checking JSON-RPC responses, auth gates, CORS headers, and 308 redirects.',
+            hour12: 'Build hardened Express/Docker image, compose stack, tool handlers, and RFC 9728 layer.'
+          },
+          fastapi_asgi: {
+            label: 'FastAPI / Pure ASGI',
+            entry: 'app/main.py',
+            entryDesc: 'FastAPI Streamable HTTP /mcp server without BaseHTTPMiddleware buffering.',
+            deploy: 'pyproject.toml',
+            deployDesc: 'Pinned Python 3.12 dependencies, ruff lint config, and pytest runner setup.',
+            runtime: 'Dockerfile',
+            runtimeDesc: 'Slim non-root Python 3.12 container running uvicorn with proxy headers.',
+            middleware: 'app/middleware/rfc9728.py',
+            middlewareDesc: 'Pure ASGI middleware emitting quoted WWW-Authenticate, CORS expose, and 308 safety.',
+            toolsFile: 'app/tools/register.py',
+            toolsDesc: 'Pydantic-validated MCP tool handlers with timeouts and clean error payloads.',
+            testFile: 'tests/test_mcp_contract.py',
+            testDesc: 'pytest suite verifying JSON-RPC 2.0, OPTIONS 204, trailing-slash 308, and auth.',
+            hour12: 'Build FastAPI Pure ASGI server, Pydantic tool handlers, and zero-buffering RFC 9728 middleware.'
+          }
+        },
+        tools: {
+          '1_8': {
+            label: '1-8 tools',
+            fixed: true,
+            usd: SPRINT_BASE_USD,
+            note: 'Single-pass schema flattening, token-budget trimming, and full contract test coverage.'
+          },
+          '9_20': {
+            label: '9-20 tools',
+            fixed: true,
+            usd: SPRINT_BASE_USD,
+            note: 'Includes grouped tool namespaces, aggressive description trimming, and full 20-tool probe.'
+          },
+          '21_plus': {
+            label: '21+ tools',
+            fixed: false,
+            usd: SPRINT_BASE_USD,
+            note: 'Custom quote required above 20 tools (starts from $149 base sprint); email brief before checkout.'
+          }
+        }
+      };
+
+      function formatSprintMoney(usd, currency) {
+        if (currency === 'JPY') {
+          var jpy = Math.round(usd * SPRINT_JPY_RATE);
+          return '\u00a5' + jpy.toLocaleString('en-US') + ' JPY';
+        }
+        return '$' + usd.toLocaleString('en-US');
+      }
+
+      function buildSprintManifest(state) {
+        var src = SPRINT_CATALOG.sources[state.source] || SPRINT_CATALOG.sources.custom_gpt;
+        var auth = SPRINT_CATALOG.auths[state.auth] || SPRINT_CATALOG.auths.auth0_okta;
+        var tgt = SPRINT_CATALOG.targets[state.target] || SPRINT_CATALOG.targets.cloudflare;
+        var toolTier = SPRINT_CATALOG.tools[state.tools] || SPRINT_CATALOG.tools['1_8'];
+
+        return [
+          { path: src.file, tag: 'Intake', desc: src.desc },
+          { path: 'SKILL.md', tag: 'Portable', desc: 'YAML-frontmatter agent skill converted from legacy instructions.' },
+          { path: 'schemas/tools.manifest.json', tag: 'Schema', desc: 'Normalized tool manifest (' + toolTier.label + ') with safety hints.' },
+          { path: tgt.entry, tag: 'Server', desc: tgt.entryDesc },
+          { path: tgt.deploy, tag: 'Deploy', desc: tgt.deployDesc },
+          { path: tgt.runtime, tag: 'Runtime', desc: tgt.runtimeDesc },
+          { path: tgt.middleware, tag: 'RFC 9728', desc: tgt.middlewareDesc },
+          { path: tgt.toolsFile, tag: 'Tools', desc: tgt.toolsDesc },
+          { path: auth.file, tag: 'Auth', desc: auth.desc },
+          { path: auth.prmFile, tag: 'PRM', desc: auth.prmDesc },
+          { path: '.env.example', tag: 'Env', desc: auth.envDesc },
+          { path: tgt.testFile, tag: 'Tests', desc: tgt.testDesc },
+          { path: 'reports/rfc9728-probe-7of7.json', tag: 'Probe', desc: 'Live mcp-rfc9728-probe 7/7 PASS output captured against staging.' },
+          { path: 'reports/tool-security-audit.json', tag: 'Security', desc: 'Tool-poisoning & prompt-injection scan report for ' + toolTier.label + '.' },
+          { path: 'reports/token-budget-report.json', tag: 'Budget', desc: 'Before/after tools/list token budget trim measurements.' },
+          { path: '.mcp.json', tag: 'Client', desc: 'Standard Streamable HTTP client config for Claude Code & compatible hosts.' },
+          { path: '.cursor/mcp.json', tag: 'Client', desc: 'Cursor remote Streamable HTTP MCP config snippet.' },
+          { path: 'claude_desktop_config.json', tag: 'Client', desc: 'Claude Desktop mcp-remote bridge config snippet.' },
+          { path: 'RUNBOOK.md', tag: 'Docs', desc: 'Deploy, secret rotation, rollback & monitoring guide for ' + tgt.label + '.' },
+          { path: 'HANDOVER_CHECKLIST.md', tag: 'Handover', desc: '48h sign-off checklist (' + auth.label + ', ' + toolTier.label + ').' }
+        ];
+      }
+
+      function buildSprintTimeline(state) {
+        var src = SPRINT_CATALOG.sources[state.source] || SPRINT_CATALOG.sources.custom_gpt;
+        var auth = SPRINT_CATALOG.auths[state.auth] || SPRINT_CATALOG.auths.auth0_okta;
+        var tgt = SPRINT_CATALOG.targets[state.target] || SPRINT_CATALOG.targets.cloudflare;
+        var toolTier = SPRINT_CATALOG.tools[state.tools] || SPRINT_CATALOG.tools['1_8'];
+
+        return [
+          {
+            window: 'Hour 0-12',
+            title: 'Spec & Auth',
+            detail: src.hour0 + ' ' + auth.hour0Note
+          },
+          {
+            window: 'Hour 12-36',
+            title: 'Server & Tests',
+            detail: tgt.hour12 + ' Scope: ' + toolTier.label + '. ' + toolTier.note
+          },
+          {
+            window: 'Hour 36-48',
+            title: '7/7 Live Probe & Handover',
+            detail: 'Run live mcp-rfc9728-probe (7/7 PASS), tool-poisoning & token-budget audits, package all 20 files, and deliver client configs + RUNBOOK.md.'
+          }
+        ];
+      }
+
+      function buildSprintBriefMarkdown(state) {
+        var src = SPRINT_CATALOG.sources[state.source] || SPRINT_CATALOG.sources.custom_gpt;
+        var auth = SPRINT_CATALOG.auths[state.auth] || SPRINT_CATALOG.auths.auth0_okta;
+        var tgt = SPRINT_CATALOG.targets[state.target] || SPRINT_CATALOG.targets.cloudflare;
+        var toolTier = SPRINT_CATALOG.tools[state.tools] || SPRINT_CATALOG.tools['1_8'];
+        var projectLabel = (state.projectName || '').trim() || 'Untitled MCP Migration';
+        var manifest = buildSprintManifest(state);
+        var timeline = buildSprintTimeline(state);
+        var priceLine = toolTier.fixed
+          ? '$149 fixed (approx. ' + formatSprintMoney(SPRINT_BASE_USD, 'JPY') + ' at 155 JPY/$; Gumroad checks out in USD)'
+          : 'Custom quote required for 21+ tools (starts from $149 / approx. ' + formatSprintMoney(SPRINT_BASE_USD, 'JPY') + ' base sprint)';
+
+        var lines = [
+          '# 48h MCP Migration Sprint — Scope Brief',
+          '',
+          '- **Project / API:** ' + projectLabel,
+          '- **Source System:** ' + src.label,
+          '- **Auth / IdP:** ' + auth.label,
+          '- **Deploy Target:** ' + tgt.label,
+          '- **Tool Count:** ' + toolTier.label,
+          '- **Pricing Summary:** ' + priceLine,
+          '- **DIY Comparison:** Pack 06 v6.0 — $19 w/ MCP19 (approx. ' + formatSprintMoney(SPRINT_DIY_USD, 'JPY') + ', reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
+          '',
+          '## 48h Delivery Timeline'
+        ];
+        for (var i = 0; i < timeline.length; i += 1) {
+          lines.push('- **' + timeline[i].window + ' — ' + timeline[i].title + ':** ' + timeline[i].detail);
+        }
+        lines.push('');
+        lines.push('## Tailored 20-File Delivery Manifest');
+        for (var j = 0; j < manifest.length; j += 1) {
+          lines.push((j + 1) + '. `' + manifest[j].path + '` [' + manifest[j].tag + '] — ' + manifest[j].desc);
+        }
+        lines.push('');
+        lines.push('## Next Step / Intake');
+        lines.push(toolTier.fixed
+          ? '- Book 48h Sprint ($149): https://yibai4.gumroad.com/l/tzjabr'
+          : '- Email this brief for a 21+ tool quote before checkout: yibai2175@gmail.com (or submit via https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim)');
+        lines.push('- Submit specs & repo/staging details at: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim');
+        lines.push('- Direct email: yibai2175@gmail.com');
+        return lines.join('\n');
+      }
+
+      var sprState = {
+        source: 'custom_gpt',
+        auth: 'auth0_okta',
+        target: 'cloudflare',
+        tools: '1_8',
+        currency: 'USD',
+        projectName: '',
+        lastBrief: ''
+      };
+
+      var elSprCurrUsd = document.getElementById('btn-spr-curr-usd');
+      var elSprCurrJpy = document.getElementById('btn-spr-curr-jpy');
+      var elSprSourceBtns = Array.prototype.slice.call(document.querySelectorAll('[data-spr-source]'));
+      var elSprAuthBtns = Array.prototype.slice.call(document.querySelectorAll('[data-spr-auth]'));
+      var elSprTargetBtns = Array.prototype.slice.call(document.querySelectorAll('[data-spr-target]'));
+      var elSprToolBtns = Array.prototype.slice.call(document.querySelectorAll('[data-spr-tools]'));
+      var elSprProjectName = document.getElementById('spr-project-name');
+      var elSprPriceTierLabel = document.getElementById('spr-price-tier-label');
+      var elSprPriceMain = document.getElementById('spr-price-main');
+      var elSprPriceSub = document.getElementById('spr-price-sub');
+      var elSprQuoteNote = document.getElementById('spr-quote-note');
+      var elSprDiyPrice = document.getElementById('spr-diy-price');
+      var elSprBuyCta = document.getElementById('spr-buy-sprint-cta');
+      var elSprStackSummary = document.getElementById('spr-stack-summary');
+      var elSprManifestCount = document.getElementById('spr-manifest-count');
+      var elSprManifestList = document.getElementById('spr-manifest-list');
+      var elSprTimeline = document.getElementById('spr-timeline');
+      var elSprBriefOutput = document.getElementById('spr-brief-output');
+      var elSprCopyBrief = document.getElementById('btn-spr-copy-brief');
+      var elSprDownloadBrief = document.getElementById('btn-spr-download-brief');
+      var elSprFeedback = document.getElementById('spr-feedback');
+      var sprFeedbackTimer = null;
+
+      function showSprFeedback(msg) {
+        if (!elSprFeedback) return;
+        elSprFeedback.textContent = msg;
+        clearTimeout(sprFeedbackTimer);
+        sprFeedbackTimer = setTimeout(function () {
+          if (elSprFeedback) elSprFeedback.textContent = '';
+        }, 3200);
+      }
+
+      function renderSprintBuilder() {
+        var src = SPRINT_CATALOG.sources[sprState.source] || SPRINT_CATALOG.sources.custom_gpt;
+        var auth = SPRINT_CATALOG.auths[sprState.auth] || SPRINT_CATALOG.auths.auth0_okta;
+        var tgt = SPRINT_CATALOG.targets[sprState.target] || SPRINT_CATALOG.targets.cloudflare;
+        var toolTier = SPRINT_CATALOG.tools[sprState.tools] || SPRINT_CATALOG.tools['1_8'];
+        var isJpy = sprState.currency === 'JPY';
+        var sprintPrimary = formatSprintMoney(SPRINT_BASE_USD, sprState.currency);
+        var sprintAlt = isJpy ? '$149 USD' : 'approx. ' + formatSprintMoney(SPRINT_BASE_USD, 'JPY') + ' at \u00a5155/$';
+        var diyPrimary = formatSprintMoney(SPRINT_DIY_USD, sprState.currency);
+        var diyAlt = isJpy ? '$19 USD' : 'approx. ' + formatSprintMoney(SPRINT_DIY_USD, 'JPY');
+
+        if (elSprCurrUsd) {
+          elSprCurrUsd.classList.toggle('active', !isJpy);
+          elSprCurrUsd.setAttribute('aria-pressed', String(!isJpy));
+        }
+        if (elSprCurrJpy) {
+          elSprCurrJpy.classList.toggle('active', isJpy);
+          elSprCurrJpy.setAttribute('aria-pressed', String(isJpy));
+        }
+
+        if (elSprPriceTierLabel) {
+          elSprPriceTierLabel.textContent = toolTier.fixed
+            ? '48h Done-For-You Sprint \u00b7 Fixed Scope'
+            : '48h Done-For-You Sprint \u00b7 Custom Quote';
+        }
+        if (elSprPriceMain) {
+          elSprPriceMain.textContent = toolTier.fixed ? sprintPrimary : 'From ' + sprintPrimary;
+        }
+        if (elSprPriceSub) {
+          elSprPriceSub.textContent = toolTier.fixed
+            ? 'Fixed ' + sprintPrimary + ' (' + sprintAlt + ') for up to 20 tools. Includes 20-file delivery bundle, 7/7 live RFC 9728 probe verification, and client configs. Gumroad checks out in USD.'
+            : 'Base sprint covers up to 20 tools at ' + sprintPrimary + ' (' + sprintAlt + '). Share your scope brief for a 21+ tool quote. Gumroad checks out in USD.';
+        }
+        if (elSprQuoteNote) {
+          elSprQuoteNote.classList.toggle('hidden', toolTier.fixed);
+        }
+        if (elSprDiyPrice) {
+          elSprDiyPrice.textContent = diyPrimary + ' w/ MCP19 (' + diyAlt + ', reg. $29)';
+        }
+        if (elSprBuyCta) {
+          elSprBuyCta.textContent = toolTier.fixed
+            ? 'Book 48h Sprint (' + sprintPrimary + ')'
+            : 'Request / Book 48h Sprint (from ' + sprintPrimary + ')';
+        }
+
+        if (elSprStackSummary) {
+          elSprStackSummary.textContent = src.label + ' \u2192 ' + auth.label + ' \u2192 ' + tgt.label + ' (' + toolTier.label + ').';
+        }
+
+        var manifest = buildSprintManifest(sprState);
+        if (elSprManifestCount) elSprManifestCount.textContent = manifest.length + ' files';
+        if (elSprManifestList) {
+          while (elSprManifestList.firstChild) elSprManifestList.removeChild(elSprManifestList.firstChild);
+          for (var i = 0; i < manifest.length; i += 1) {
+            var entry = manifest[i];
+            var li = document.createElement('li');
+            li.className = 'spr-manifest-item';
+            var left = document.createElement('div');
+            left.className = 'spr-file-left';
+            var pathEl = document.createElement('span');
+            pathEl.className = 'spr-file-path';
+            pathEl.textContent = (i + 1) + '. ' + entry.path;
+            var descEl = document.createElement('span');
+            descEl.className = 'spr-file-desc';
+            descEl.textContent = entry.desc;
+            left.appendChild(pathEl);
+            left.appendChild(descEl);
+            var tagEl = document.createElement('span');
+            tagEl.className = 'spr-file-tag';
+            tagEl.textContent = entry.tag;
+            li.appendChild(left);
+            li.appendChild(tagEl);
+            elSprManifestList.appendChild(li);
+          }
+        }
+
+        var timeline = buildSprintTimeline(sprState);
+        if (elSprTimeline) {
+          while (elSprTimeline.firstChild) elSprTimeline.removeChild(elSprTimeline.firstChild);
+          for (var t = 0; t < timeline.length; t += 1) {
+            var phase = timeline[t];
+            var card = document.createElement('div');
+            card.className = 'spr-phase-card';
+            var badge = document.createElement('span');
+            badge.className = 'spr-phase-badge';
+            badge.textContent = phase.window;
+            var h3 = document.createElement('h3');
+            h3.textContent = phase.title;
+            var p = document.createElement('p');
+            p.textContent = phase.detail;
+            card.appendChild(badge);
+            card.appendChild(h3);
+            card.appendChild(p);
+            elSprTimeline.appendChild(card);
+          }
+        }
+
+        sprState.lastBrief = buildSprintBriefMarkdown(sprState);
+        if (elSprBriefOutput) elSprBriefOutput.textContent = sprState.lastBrief;
+      }
+
+      function bindSprGroup(buttons, attr, stateKey) {
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var val = btn.getAttribute(attr);
+            if (!val) return;
+            sprState[stateKey] = val;
+            buttons.forEach(function (b) {
+              var active = b === btn;
+              b.classList.toggle('active', active);
+              b.setAttribute('aria-pressed', String(active));
+            });
+            renderSprintBuilder();
+          });
+        });
+      }
+
+      bindSprGroup(elSprSourceBtns, 'data-spr-source', 'source');
+      bindSprGroup(elSprAuthBtns, 'data-spr-auth', 'auth');
+      bindSprGroup(elSprTargetBtns, 'data-spr-target', 'target');
+      bindSprGroup(elSprToolBtns, 'data-spr-tools', 'tools');
+
+      if (elSprCurrUsd) {
+        elSprCurrUsd.addEventListener('click', function () {
+          sprState.currency = 'USD';
+          renderSprintBuilder();
+        });
+      }
+      if (elSprCurrJpy) {
+        elSprCurrJpy.addEventListener('click', function () {
+          sprState.currency = 'JPY';
+          renderSprintBuilder();
+        });
+      }
+      if (elSprProjectName) {
+        elSprProjectName.addEventListener('input', function () {
+          sprState.projectName = elSprProjectName.value || '';
+          renderSprintBuilder();
+        });
+      }
+      if (elSprCopyBrief) {
+        elSprCopyBrief.addEventListener('click', function () {
+          if (!sprState.lastBrief) renderSprintBuilder();
+          copyText(sprState.lastBrief, elSprCopyBrief, 'Copied Brief!');
+          showSprFeedback('Copied Markdown scope brief — paste into /claim or email yibai2175@gmail.com.');
+        });
+      }
+      if (elSprDownloadBrief) {
+        elSprDownloadBrief.addEventListener('click', function () {
+          if (!sprState.lastBrief) renderSprintBuilder();
+          var blob = new Blob([sprState.lastBrief], { type: 'text/markdown' });
+          var dlUrl = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = dlUrl;
+          a.download = 'actionbridge-48h-sprint-scope-brief.md';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(dlUrl); }, 1000);
+          flashButton(elSprDownloadBrief, 'Downloaded!');
+          showSprFeedback('Downloaded actionbridge-48h-sprint-scope-brief.md.');
+        });
+      }
+
+      renderSprintBuilder();
+
       applyHeaderPreset('broken');
 
       renderClientConfig();
@@ -4530,6 +5544,8 @@
           setMode('config');
         } else if (params.get('tab') === 'headers') {
           setMode('headers');
+        } else if (params.get('tab') === 'sprint') {
+          setMode('sprint');
         }
       } catch (_e) {
         // Ignore URLSearchParams errors in restricted environments
