@@ -1609,6 +1609,65 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'design_mcp_oauth_scopes',
+    description: 'Deterministic MCP OAuth 2.1 least-privilege scope matrix & step-up auth designer. Evaluates presets (saas_billing, github_ops, db_rw, healthcare_pii, multitenant_admin) or custom tool arrays against least-privilege lint rules (wildcards *, admin:all, empty scopes, contradictory readOnlyHint/destructiveHint, shared read/write scopes, missing step-up auth on destructive tools, write-named scopes on read-only tools, unnamespaced scopes, sprawl, and non-HTTPS resource URIs). Outputs numeric score (0-100), rating (STRONG/MODERATE/WEAK/CRITICAL), scopes_supported[], prm_scopes_fragment, comma-bug-free step_up_403_header, findings[], copyable enforcement_snippet (express/cloudflare/fastapi), and summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          enum: [
+            'saas_billing',
+            'github_ops',
+            'db_rw',
+            'healthcare_pii',
+            'multitenant_admin',
+            'custom'
+          ],
+          description: 'MCP OAuth scope matrix preset to lint and generate artifacts for, or "custom" with an explicit tools array.'
+        },
+        tools: {
+          type: 'array',
+          description: 'Custom array of tool definitions ({ name, scopes, readOnlyHint?, destructiveHint?, stepUp? }). Overrides preset tools when supplied.',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'Tool name (e.g. "issue_refund").' },
+              scopes: {
+                description: 'Required OAuth scopes as an array of strings or space/comma-separated string.'
+              },
+              readOnlyHint: { type: 'boolean', description: 'Whether the tool is read-only (alias: readOnly).' },
+              readOnly: { type: 'boolean', description: 'Alias for readOnlyHint.' },
+              destructiveHint: { type: 'boolean', description: 'Whether the tool is destructive (alias: destructive).' },
+              destructive: { type: 'boolean', description: 'Alias for destructiveHint.' },
+              stepUp: { type: 'boolean', description: 'Whether step-up auth (acr_values/max_age) is enforced (alias: step_up).' },
+              step_up: { type: 'boolean', description: 'Alias for stepUp.' }
+            },
+            required: ['name'],
+            additionalProperties: true
+          }
+        },
+        resource_url: {
+          type: 'string',
+          description: 'Canonical MCP resource URL (e.g. "https://billing-mcp.example.com/mcp"). Must be a valid http(s) URL.'
+        },
+        stack: {
+          type: 'string',
+          enum: ['express', 'cloudflare', 'fastapi'],
+          description: 'Target stack for the copyable enforcement_snippet: "express", "cloudflare", or "fastapi".'
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Design MCP OAuth 2.1 Scopes & Step-Up Auth',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -5541,6 +5600,568 @@ function analyzeMcpSseMigration({
   };
 }
 
+function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
+  const ALLOWED_PRESETS = [
+    'saas_billing',
+    'github_ops',
+    'db_rw',
+    'healthcare_pii',
+    'multitenant_admin',
+    'custom'
+  ];
+  const ALLOWED_STACKS = ['express', 'cloudflare', 'fastapi'];
+
+  const PRESETS = {
+    saas_billing: {
+      label: 'SaaS Billing MCP',
+      resource_url: 'https://billing-mcp.example.com/mcp',
+      issuer: 'https://auth.example.com',
+      acr: 'phr',
+      maxAge: 300,
+      challengeTool: 'issue_refund',
+      tools: [
+        { name: 'list_invoices', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['invoices:read'] },
+        { name: 'get_subscription', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['billing:read'] },
+        { name: 'update_billing_email', readOnlyHint: false, destructiveHint: false, stepUp: false, scopes: ['billing:write'] },
+        { name: 'issue_refund', readOnlyHint: false, destructiveHint: true, stepUp: true, scopes: ['refunds:execute'] },
+        { name: 'cancel_subscription', readOnlyHint: false, destructiveHint: true, stepUp: true, scopes: ['subscriptions:cancel'] }
+      ]
+    },
+    github_ops: {
+      label: 'GitHub / Repo Ops MCP',
+      resource_url: 'https://repo-mcp.example.com/mcp',
+      issuer: 'https://github.example.com/login/oauth',
+      acr: 'urn:mfa:webauthn',
+      maxAge: 600,
+      challengeTool: 'delete_branch',
+      tools: [
+        { name: 'search_repositories', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['repo:read'] },
+        { name: 'create_issue_comment', readOnlyHint: false, destructiveHint: false, stepUp: false, scopes: ['issues:write'] },
+        { name: 'merge_pull_request', readOnlyHint: false, destructiveHint: false, stepUp: false, scopes: ['pull_requests:write'] },
+        { name: 'trigger_deploy_workflow', readOnlyHint: false, destructiveHint: true, stepUp: false, scopes: ['repo:admin'] },
+        { name: 'delete_branch', readOnlyHint: false, destructiveHint: true, stepUp: false, scopes: ['repo:admin'] }
+      ]
+    },
+    db_rw: {
+      label: 'Database Read/Write MCP',
+      resource_url: 'https://sql-mcp.example.com/mcp',
+      issuer: 'https://idp.example.com/oauth2/default',
+      acr: 'phr',
+      maxAge: 180,
+      challengeTool: 'drop_staging_table',
+      tools: [
+        { name: 'describe_schema', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['db:rw'] },
+        { name: 'run_select_query', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['db:rw'] },
+        { name: 'insert_audit_note', readOnlyHint: false, destructiveHint: false, stepUp: false, scopes: ['db:rows:write'] },
+        { name: 'apply_ddl_migration', readOnlyHint: false, destructiveHint: true, stepUp: false, scopes: ['db:rw'] },
+        { name: 'drop_staging_table', readOnlyHint: false, destructiveHint: true, stepUp: true, scopes: ['db:ddl:delete'] }
+      ]
+    },
+    healthcare_pii: {
+      label: 'Healthcare / PII Audit MCP',
+      resource_url: 'https://health-mcp.example.com/mcp',
+      issuer: 'https://sso.health.example.com',
+      acr: 'ial2_aal2',
+      maxAge: 120,
+      challengeTool: 'export_decrypted_pii',
+      tools: [
+        { name: 'get_deidentified_summary', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['records:summary:read'] },
+        { name: 'list_consent_events', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['consent:read'] },
+        { name: 'export_decrypted_pii', readOnlyHint: true, destructiveHint: false, stepUp: true, scopes: ['pii:decrypt', 'audit:export'] },
+        { name: 'revoke_patient_consent', readOnlyHint: false, destructiveHint: true, stepUp: false, scopes: ['consent:revoke'] },
+        { name: 'purge_archived_record', readOnlyHint: false, destructiveHint: true, stepUp: true, scopes: ['records:purge'] }
+      ]
+    },
+    multitenant_admin: {
+      label: 'Multi-Tenant Admin MCP',
+      resource_url: 'https://admin-mcp.example.com/mcp',
+      issuer: 'https://auth.enterprise.example.com',
+      acr: 'phrh',
+      maxAge: 120,
+      challengeTool: 'delete_tenant',
+      tools: [
+        { name: 'list_tenants', readOnlyHint: true, destructiveHint: false, stepUp: false, scopes: ['tenants:read'] },
+        { name: 'invite_workspace_user', readOnlyHint: false, destructiveHint: false, stepUp: false, scopes: ['users:invite'] },
+        { name: 'assign_org_role', readOnlyHint: false, destructiveHint: false, stepUp: false, scopes: ['admin:all'] },
+        { name: 'impersonate_tenant_user', readOnlyHint: false, destructiveHint: true, stepUp: false, scopes: ['*'] },
+        { name: 'delete_tenant', readOnlyHint: false, destructiveHint: true, stepUp: false, scopes: ['admin:all'] }
+      ]
+    },
+    custom: {
+      label: 'Custom MCP Scope Matrix',
+      resource_url: 'https://mcp.example.com/mcp',
+      issuer: 'https://auth.example.com',
+      acr: 'phr',
+      maxAge: 300,
+      challengeTool: null,
+      tools: []
+    }
+  };
+
+  const hasPreset = preset !== undefined && preset !== null && String(preset).trim() !== '';
+  const hasTools = tools !== undefined && tools !== null;
+  if (!hasPreset && !hasTools) {
+    throw new Error('Provide preset or a custom tools array.');
+  }
+
+  const resolvedPreset = hasPreset ? String(preset).trim().toLowerCase() : 'custom';
+  if (!ALLOWED_PRESETS.includes(resolvedPreset)) {
+    throw new Error(`Invalid preset "${preset}". Allowed values: ${ALLOWED_PRESETS.join(', ')}.`);
+  }
+
+  const resolvedStack = (stack !== undefined && stack !== null && String(stack).trim() !== '')
+    ? String(stack).trim().toLowerCase()
+    : 'express';
+  if (!ALLOWED_STACKS.includes(resolvedStack)) {
+    throw new Error(`Invalid stack "${stack}". Allowed values: ${ALLOWED_STACKS.join(', ')}.`);
+  }
+
+  if (resolvedPreset === 'custom' && !hasTools) {
+    throw new Error('Preset "custom" requires a non-empty tools array.');
+  }
+
+  const parseScopeTokens = (raw) => {
+    const tokens = [];
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (typeof item !== 'string') {
+          throw new Error('Each entry in tool.scopes must be a string.');
+        }
+        for (const tok of item.split(/[\s,]+/)) {
+          const clean = tok.trim();
+          if (clean) tokens.push(clean);
+        }
+      }
+    } else if (typeof raw === 'string') {
+      for (const tok of raw.split(/[\s,]+/)) {
+        const clean = tok.trim();
+        if (clean) tokens.push(clean);
+      }
+    } else if (raw !== undefined && raw !== null) {
+      throw new Error('tool.scopes must be an array of strings or a space-separated string.');
+    }
+    return [...new Set(tokens)];
+  };
+
+  const readBoolAlias = (obj, primary, alias, toolName) => {
+    const raw = obj[primary] !== undefined ? obj[primary] : obj[alias];
+    if (raw === undefined || raw === null) return false;
+    if (typeof raw !== 'boolean') {
+      throw new Error(`Tool "${toolName}" field "${primary}" must be a boolean.`);
+    }
+    return raw;
+  };
+
+  const base = PRESETS[resolvedPreset];
+
+  let normalizedTools;
+  if (hasTools) {
+    if (!Array.isArray(tools) || tools.length === 0) {
+      throw new Error('tools must be a non-empty array of tool objects.');
+    }
+    if (tools.length > 100) {
+      throw new Error('tools exceeds maximum length of 100 items.');
+    }
+    normalizedTools = tools.map((entry, idx) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new Error(`tools[${idx}] must be an object.`);
+      }
+      const rawName = typeof entry.name === 'string' ? entry.name.trim() : '';
+      if (!rawName) {
+        throw new Error(`tools[${idx}].name is required and must be a non-empty string.`);
+      }
+      if (rawName.length > 120) {
+        throw new Error(`tools[${idx}].name exceeds maximum length of 120 characters.`);
+      }
+      return {
+        name: rawName,
+        scopes: parseScopeTokens(entry.scopes),
+        readOnlyHint: readBoolAlias(entry, 'readOnlyHint', 'readOnly', rawName),
+        destructiveHint: readBoolAlias(entry, 'destructiveHint', 'destructive', rawName),
+        stepUp: readBoolAlias(entry, 'stepUp', 'step_up', rawName)
+      };
+    });
+  } else {
+    normalizedTools = base.tools.map((t) => ({
+      name: t.name,
+      scopes: [...t.scopes],
+      readOnlyHint: t.readOnlyHint,
+      destructiveHint: t.destructiveHint,
+      stepUp: t.stepUp
+    }));
+  }
+
+  let effectiveResourceRaw = base.resource_url;
+  if (resource_url !== undefined && resource_url !== null && String(resource_url).trim() !== '') {
+    if (typeof resource_url !== 'string') {
+      throw new Error('resource_url must be a valid http(s) URL string.');
+    }
+    effectiveResourceRaw = resource_url.trim();
+    if (effectiveResourceRaw.length > 300 || /[\s"'`<>\\\x00-\x1f\x7f]/.test(effectiveResourceRaw)) {
+      throw new Error(`Invalid resource_url "${effectiveResourceRaw}".`);
+    }
+  }
+  let resUrlObj;
+  try {
+    resUrlObj = new URL(effectiveResourceRaw);
+  } catch {
+    throw new Error(`Invalid resource_url "${effectiveResourceRaw}". Must be a valid http(s) URL.`);
+  }
+  if (resUrlObj.protocol !== 'https:' && resUrlObj.protocol !== 'http:') {
+    throw new Error(`Invalid resource_url protocol "${resUrlObj.protocol}". Use https:// (or http:// to trigger non-HTTPS lint warning).`);
+  }
+  const epPath = resUrlObj.pathname.replace(/\/+$/, '') || '/mcp';
+  const canonicalResource = `${resUrlObj.origin}${epPath}`;
+  const prmUrl = `${resUrlObj.origin}/.well-known/oauth-protected-resource${epPath}`;
+
+  const isWildcard = (s) => s === '*' || s === 'all' || s === 'full' || s.includes('*');
+  const isAdminAll = (s) => /^(admin|root|superuser|superadmin|admin:all|all:admin|.*:admin|.*:superuser)$/i.test(s);
+  const isWriteNamedScope = (s) => /(:rw|:readwrite|:write|:delete|:cancel|:execute|:admin|:purge|:revoke)$/i.test(s);
+
+  const findings = [];
+  let score = 100;
+  const uniqueScopeSet = new Set();
+  const readScopeMap = new Map();
+  const writeScopeMap = new Map();
+  const wildcardFound = [];
+  const adminFound = [];
+  const missingStepUp = [];
+  const emptyScopeTools = [];
+  const contradictionTools = [];
+  const writeNameOnRead = [];
+  const nonNamespaced = [];
+  const oversizedTools = [];
+
+  for (const t of normalizedTools) {
+    if (t.scopes.length === 0) emptyScopeTools.push(t.name);
+    if (t.readOnlyHint && t.destructiveHint) contradictionTools.push(t.name);
+    if (t.destructiveHint && !t.stepUp) missingStepUp.push(t.name);
+    if (t.scopes.length > 3) oversizedTools.push(`${t.name} (${t.scopes.length})`);
+
+    for (const s of t.scopes) {
+      uniqueScopeSet.add(s);
+      if (isWildcard(s)) wildcardFound.push(`${t.name} -> ${s}`);
+      else if (isAdminAll(s)) adminFound.push(`${t.name} -> ${s}`);
+      if (!isWildcard(s) && !s.includes(':') && !s.includes('.') && !s.includes('/')) {
+        nonNamespaced.push(s);
+      }
+      if (t.readOnlyHint && !t.destructiveHint) {
+        if (!readScopeMap.has(s)) readScopeMap.set(s, []);
+        readScopeMap.get(s).push(t.name);
+        if (isWriteNamedScope(s) || isAdminAll(s)) {
+          writeNameOnRead.push(`${t.name} -> ${s}`);
+        }
+      } else {
+        if (!writeScopeMap.has(s)) writeScopeMap.set(s, []);
+        writeScopeMap.get(s).push(t.name);
+      }
+    }
+  }
+
+  const uniqueScopes = [...uniqueScopeSet].sort();
+  const sharedScopes = [];
+  for (const s of uniqueScopes) {
+    if (readScopeMap.has(s) && writeScopeMap.has(s)) {
+      sharedScopes.push(`${s} (read: ${readScopeMap.get(s).join(', ')} | write: ${writeScopeMap.get(s).join(', ')})`);
+    }
+  }
+
+  if (wildcardFound.length > 0) {
+    score -= 35;
+    findings.push({
+      level: 'fail',
+      code: 'WILDCARD_SCOPE',
+      title: 'Wildcard scope detected (*)',
+      detail: `Remove wildcard grants immediately (${wildcardFound.join('; ')}). Wildcard scopes bypass RFC 9728 least privilege and grant full blast radius on prompt injection.`
+    });
+  }
+  if (adminFound.length > 0) {
+    score -= 22;
+    findings.push({
+      level: 'fail',
+      code: 'OVERBROAD_ADMIN_SCOPE',
+      title: 'Overbroad admin scope detected',
+      detail: `Replace coarse admin grants (${adminFound.join('; ')}) with narrow resource:action scopes (e.g., roles:assign, deploy:trigger).`
+    });
+  }
+  if (emptyScopeTools.length > 0) {
+    score -= 18;
+    findings.push({
+      level: 'fail',
+      code: 'EMPTY_SCOPE',
+      title: 'Tool missing required OAuth scope',
+      detail: `Assign at least one explicit scope to: ${emptyScopeTools.join(', ')}.`
+    });
+  }
+  if (contradictionTools.length > 0) {
+    score -= 15;
+    findings.push({
+      level: 'fail',
+      code: 'CONTRADICTORY_HINTS',
+      title: 'Contradictory tool hints (readOnlyHint + destructiveHint)',
+      detail: `A tool cannot be both read-only and destructive: ${contradictionTools.join(', ')}.`
+    });
+  }
+  if (sharedScopes.length > 0) {
+    const ded = Math.min(24, sharedScopes.length * 14);
+    score -= ded;
+    findings.push({
+      level: 'fail',
+      code: 'SHARED_READ_WRITE_SCOPE',
+      title: 'Shared scope across read-only and write/destructive tools',
+      detail: `Split read vs write scopes so read tokens cannot mutate state: ${sharedScopes.join('; ')}.`
+    });
+  }
+  if (missingStepUp.length > 0) {
+    const suDed = Math.min(20, missingStepUp.length * 10);
+    score -= suDed;
+    findings.push({
+      level: 'warn',
+      code: 'MISSING_STEP_UP_AUTH',
+      title: 'Destructive tool missing step-up authentication',
+      detail: `Enable step-up auth (acr_values / max_age) on destructiveHint tools: ${missingStepUp.join(', ')}.`
+    });
+  }
+  if (writeNameOnRead.length > 0) {
+    score -= 10;
+    findings.push({
+      level: 'warn',
+      code: 'WRITE_SCOPE_ON_READ_TOOL',
+      title: 'Write/rw-named scope on readOnlyHint tool',
+      detail: `Avoid misleading scope grants on read-only tools: ${writeNameOnRead.join('; ')}.`
+    });
+  }
+  if (nonNamespaced.length > 0) {
+    score -= 5;
+    findings.push({
+      level: 'warn',
+      code: 'UNNAMESPACED_SCOPE',
+      title: 'Unnamespaced scope token',
+      detail: `Prefer domain:action naming (e.g., billing:read) for: ${[...new Set(nonNamespaced)].join(', ')}.`
+    });
+  }
+  if (uniqueScopes.length > 12 || oversizedTools.length > 0) {
+    score -= 6;
+    findings.push({
+      level: 'warn',
+      code: 'SCOPE_SPRAWL',
+      title: 'Scope sprawl warning',
+      detail: `${uniqueScopes.length} unique scopes mapped${oversizedTools.length > 0 ? `; tools requiring >3 scopes: ${oversizedTools.join(', ')}` : ''}. Keep scopes concise for consent UX.`
+    });
+  }
+  if (resUrlObj.protocol !== 'https:') {
+    score -= 10;
+    findings.push({
+      level: 'warn',
+      code: 'NON_HTTPS_RESOURCE',
+      title: 'Non-HTTPS resource URI',
+      detail: `Production RFC 9728 / OAuth 2.1 MCP endpoints must use https:// (found ${resUrlObj.protocol}).`
+    });
+  }
+
+  if (findings.length === 0) {
+    findings.push({
+      level: 'pass',
+      code: 'LEAST_PRIVILEGE_PASS',
+      title: 'Strict least-privilege matrix passed',
+      detail: `All ${normalizedTools.length} tools have isolated, namespaced scopes with zero wildcards, zero shared read/write scopes, and step-up auth on every destructive tool.`
+    });
+  } else if (!findings.some((f) => f.level === 'fail')) {
+    findings.push({
+      level: 'pass',
+      code: 'NO_CRITICAL_DEFECTS',
+      title: 'Zero critical wildcard or shared-scope violations',
+      detail: 'No *, admin:all, empty-scope, or read/write overlap defects found. Resolve the remaining warnings for a 100/100 score.'
+    });
+  }
+
+  score = Math.max(0, Math.min(100, score));
+  const rating = score >= 90 ? 'STRONG' : (score >= 70 ? 'MODERATE' : (score >= 45 ? 'WEAK' : 'CRITICAL'));
+  const fails = findings.filter((f) => f.level === 'fail').length;
+  const warns = findings.filter((f) => f.level === 'warn').length;
+  const scopes_supported = uniqueScopes.filter((s) => !isWildcard(s));
+
+  const targetTool =
+    (base.challengeTool && normalizedTools.find((t) => t.name === base.challengeTool))
+    || normalizedTools.find((t) => t.destructiveHint && t.stepUp)
+    || normalizedTools.find((t) => t.destructiveHint)
+    || normalizedTools[0];
+  const challengeScopes = targetTool.scopes.length > 0 ? targetTool.scopes : ['resource:write'];
+
+  // Single RFC 6750 / RFC 9728 Bearer challenge (never comma-join multiple challenges).
+  const wwwParts = [
+    'error="insufficient_scope"',
+    `scope="${challengeScopes.join(' ')}"`,
+    `resource_metadata="${prmUrl}"`
+  ];
+  if (targetTool.stepUp && base.acr) wwwParts.push(`acr_values="${base.acr}"`);
+  if (targetTool.stepUp && base.maxAge > 0) wwwParts.push(`max_age=${base.maxAge}`);
+  const step_up_403_header = `WWW-Authenticate: Bearer ${wwwParts.join(', ')}`;
+
+  const prm_scopes_fragment = {
+    resource: canonicalResource,
+    authorization_servers: [base.issuer],
+    bearer_methods_supported: ['header'],
+    scopes_supported,
+    resource_documentation: `${canonicalResource.replace(/\/mcp$/, '')}/docs/mcp-scopes`
+  };
+  if (wildcardFound.length > 0) {
+    prm_scopes_fragment._lint_warning = 'Wildcard scope omitted from PRM scopes_supported; fix matrix before publishing.';
+  }
+
+  const toolPolicyMap = {};
+  for (const t of normalizedTools) {
+    toolPolicyMap[t.name] = {
+      scopes: t.scopes,
+      stepUp: t.stepUp
+    };
+  }
+  const policyJsonJs = JSON.stringify(toolPolicyMap, null, 2);
+
+  let enforcement_snippet = '';
+  if (resolvedStack === 'express') {
+    enforcement_snippet = [
+      '// Express / Node 22 — RFC 9728 Least-Privilege Scope & Step-Up Auth Guard',
+      `const PRM_URL = ${JSON.stringify(prmUrl)};`,
+      `const REQUIRED_ACR = ${JSON.stringify(base.acr)};`,
+      `const STEP_UP_MAX_AGE = ${base.maxAge};`,
+      `const TOOL_SCOPES = ${policyJsonJs};`,
+      '',
+      'export function requireToolScope(toolName, claims, res) {',
+      '  const policy = TOOL_SCOPES[toolName];',
+      '  if (!policy) return res.status(403).json({ error: "unknown_tool" });',
+      '  const held = new Set(String(claims?.scope || "").split(/\\s+/).filter(Boolean));',
+      '  const missing = policy.scopes.filter((s) => !held.has(s));',
+      '  const authAge = claims?.auth_time ? Math.floor(Date.now() / 1000) - Number(claims.auth_time) : Infinity;',
+      '  const stepUpMissing = policy.stepUp && (claims?.acr !== REQUIRED_ACR || authAge > STEP_UP_MAX_AGE);',
+      '  if (missing.length > 0 || stepUpMissing) {',
+      '    // Single clean RFC 9728 Bearer challenge (no comma-joined duplicate challenges)',
+      '    const params = [',
+      '      \'error="insufficient_scope"\',',
+      '      `scope="${policy.scopes.join(" ")}"`,',
+      '      `resource_metadata="${PRM_URL}"`,',
+      '      ...(policy.stepUp ? [`acr_values="${REQUIRED_ACR}"`, `max_age=${STEP_UP_MAX_AGE}`] : [])',
+      '    ];',
+      '    res.setHeader("WWW-Authenticate", `Bearer ${params.join(", ")}`);',
+      '    res.setHeader("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version");',
+      '    return res.status(403).json({ error: "insufficient_scope", tool: toolName, missing_scopes: missing, step_up_required: policy.stepUp });',
+      '  }',
+      '  return null;',
+      '}'
+    ].join('\n');
+  } else if (resolvedStack === 'cloudflare') {
+    enforcement_snippet = [
+      '// Cloudflare Worker (TS) — RFC 9728 Least-Privilege Scope & Step-Up Auth Guard',
+      `const PRM_URL = ${JSON.stringify(prmUrl)};`,
+      `const REQUIRED_ACR = ${JSON.stringify(base.acr)};`,
+      `const STEP_UP_MAX_AGE = ${base.maxAge};`,
+      `const TOOL_SCOPES: Record<string, { scopes: string[]; stepUp: boolean }> = ${policyJsonJs};`,
+      '',
+      'export function enforceToolScope(toolName: string, claims: { scope?: string; acr?: string; auth_time?: number }): Response | null {',
+      '  const policy = TOOL_SCOPES[toolName];',
+      '  if (!policy) return Response.json({ error: "unknown_tool" }, { status: 403 });',
+      '  const held = new Set((claims.scope ?? "").split(/\\s+/).filter(Boolean));',
+      '  const missing = policy.scopes.filter((s) => !held.has(s));',
+      '  const authAge = claims.auth_time ? Math.floor(Date.now() / 1000) - claims.auth_time : Infinity;',
+      '  const stepUpMissing = policy.stepUp && (claims.acr !== REQUIRED_ACR || authAge > STEP_UP_MAX_AGE);',
+      '  if (missing.length > 0 || stepUpMissing) {',
+      '    const params = [',
+      '      \'error="insufficient_scope"\',',
+      '      `scope="${policy.scopes.join(" ")}"`,',
+      '      `resource_metadata="${PRM_URL}"`,',
+      '      ...(policy.stepUp ? [`acr_values="${REQUIRED_ACR}"`, `max_age=${STEP_UP_MAX_AGE}`] : [])',
+      '    ];',
+      '    return Response.json(',
+      '      { error: "insufficient_scope", tool: toolName, missing_scopes: missing, step_up_required: policy.stepUp },',
+      '      {',
+      '        status: 403,',
+      '        headers: {',
+      '          "WWW-Authenticate": `Bearer ${params.join(", ")}`,',
+      '          "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version",',
+      '          "Cache-Control": "no-store"',
+      '        }',
+      '      }',
+      '    );',
+      '  }',
+      '  return null;',
+      '}'
+    ].join('\n');
+  } else {
+    const pyPolicyLines = normalizedTools.map(
+      (t) => `    ${JSON.stringify(t.name)}: {"scopes": ${JSON.stringify(t.scopes)}, "step_up": ${t.stepUp ? 'True' : 'False'}},`
+    );
+    enforcement_snippet = [
+      '# FastAPI / Python — RFC 9728 Least-Privilege Scope & Step-Up Auth Guard',
+      'import time',
+      'from fastapi.responses import JSONResponse',
+      '',
+      `PRM_URL = ${JSON.stringify(prmUrl)}`,
+      `REQUIRED_ACR = ${JSON.stringify(base.acr)}`,
+      `STEP_UP_MAX_AGE = ${base.maxAge}`,
+      'TOOL_SCOPES = {',
+      ...pyPolicyLines,
+      '}',
+      '',
+      'def enforce_tool_scope(tool_name: str, claims: dict) -> JSONResponse | None:',
+      '    policy = TOOL_SCOPES.get(tool_name)',
+      '    if not policy:',
+      '        return JSONResponse({"error": "unknown_tool"}, status_code=403)',
+      '    held = set(str(claims.get("scope", "")).split())',
+      '    missing = [s for s in policy["scopes"] if s not in held]',
+      '    auth_age = time.time() - float(claims.get("auth_time", 0)) if claims.get("auth_time") else float("inf")',
+      '    step_up_missing = policy["step_up"] and (claims.get("acr") != REQUIRED_ACR or auth_age > STEP_UP_MAX_AGE)',
+      '    if missing or step_up_missing:',
+      '        scope_str = " ".join(policy["scopes"])',
+      '        parts = [',
+      '            \'error="insufficient_scope"\',',
+      '            f\'scope="{scope_str}"\',',
+      '            f\'resource_metadata="{PRM_URL}"\',',
+      '        ]',
+      '        if policy["step_up"]:',
+      '            parts.extend([f\'acr_values="{REQUIRED_ACR}"\', f"max_age={STEP_UP_MAX_AGE}"])',
+      '        headers = {',
+      '            "WWW-Authenticate": "Bearer " + ", ".join(parts),',
+      '            "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version",',
+      '            "Cache-Control": "no-store",',
+      '        }',
+      '        return JSONResponse(',
+      '            {"error": "insufficient_scope", "tool": tool_name, "missing_scopes": missing, "step_up_required": policy["step_up"]},',
+      '            status_code=403,',
+      '            headers=headers,',
+      '        )',
+      '    return None'
+    ].join('\n');
+  }
+
+  return {
+    preset: resolvedPreset,
+    label: base.label,
+    stack: resolvedStack,
+    resource_url: canonicalResource,
+    prm_url: prmUrl,
+    score,
+    rating,
+    challenge_tool: targetTool.name,
+    scopes_supported,
+    prm_scopes_fragment,
+    step_up_403_header,
+    findings,
+    enforcement_snippet,
+    tools_analyzed: normalizedTools,
+    summary: {
+      message: `${rating} (${score}/100) — ${normalizedTools.length} tools, ${scopes_supported.length} supported scope(s), ${fails} fail(s), ${warns} warning(s) for "${resolvedPreset}" (stack: ${resolvedStack}).`,
+      preset: resolvedPreset,
+      stack: resolvedStack,
+      score,
+      rating,
+      tools_count: normalizedTools.length,
+      scopes_count: scopes_supported.length,
+      fails,
+      warns
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -5989,7 +6610,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, design_mcp_oauth_scopes to lint MCP OAuth 2.1 scope matrices (wildcards, admin:all, shared read/write, contradictory hints, empty scopes, missing step-up auth) with 0-100 scoring, PRM scopes_supported fragment, comma-bug-free 403 WWW-Authenticate header, and express/cloudflare/fastapi enforcement snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -6163,6 +6784,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           has_protocol_version: args.has_protocol_version,
           has_delete_session: args.has_delete_session,
           has_oauth_prm: args.has_oauth_prm,
+          stack: args.stack
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'design_mcp_oauth_scopes') {
+        const res = designMcpOauthScopes({
+          preset: args.preset,
+          tools: args.tools,
+          resource_url: args.resource_url,
           stack: args.stack
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
@@ -6826,22 +7455,22 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 19-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 131-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 20-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, OAuth 2.1 least-privilege scope & step-up auth designer, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 133-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 19-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 20-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 19 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 131-Route EN/JP GEO Hub & 28/28 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (28 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator, MCP SSE-to-Streamable-HTTP Migrator & MCP OAuth 2.1 Scope Matrix Designer): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 20 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, design_mcp_oauth_scopes, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 133-Route EN/JP GEO Hub & 29/29 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (29 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator, MCP SSE-to-Streamable-HTTP Migrator, MCP OAuth 2.1 Scope Matrix Designer & MCP DCR vs CIMD Client Registration Advisor): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
@@ -6850,7 +7479,8 @@ app.get('/llms.txt', (_req, res) => {
     '  - Tool #26 (EN) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/',
     '  - Tool #27 (EN) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/',
     '  - Tool #28 (EN) — MCP OAuth 2.1 Least-Privilege Scope & Step-Up Auth Designer: https://yibai2175-ai.github.io/tools/mcp-oauth-scope-matrix-designer/',
-    '- Japanese Hub & Free Tools (28/28 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #29 (EN) — MCP OAuth 2.1 DCR (RFC 7591) vs CIMD Client Registration Advisor: https://yibai2175-ai.github.io/tools/mcp-dcr-cimd-registration-advisor/',
+    '- Japanese Hub & Free Tools (29/29 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
@@ -6859,6 +7489,7 @@ app.get('/llms.txt', (_req, res) => {
     '  - Tool #26 (JP) — MCP Error / CORS / 308 Redirect Simulator: https://yibai2175-ai.github.io/jp/tools/mcp-error-cors-redirect-simulator/',
     '  - Tool #27 (JP) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-sse-to-streamable-http-migrator/',
     '  - Tool #28 (JP) — MCP OAuth 2.1 Least-Privilege Scope & Step-Up Auth Designer: https://yibai2175-ai.github.io/jp/tools/mcp-oauth-scope-matrix-designer/',
+    '  - Tool #29 (JP) — MCP OAuth 2.1 DCR (RFC 7591) vs CIMD Client Registration Advisor: https://yibai2175-ai.github.io/jp/tools/mcp-dcr-cimd-registration-advisor/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
