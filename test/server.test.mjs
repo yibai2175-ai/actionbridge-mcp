@@ -4838,3 +4838,191 @@ describe('Wave 38 — Tool #22 score_mcp_readiness, /health mcp_tools: 22, Playg
     assert.equal(parsed.version, '2.2.0');
   });
 });
+
+describe('Wave 40 — Glama Tool Disambiguation & Playground Markdown Audit Report', () => {
+  it('all 22 live /mcp tools include crisp Use when: and Not for: boundaries without double-escaped LaTeX', async () => {
+    const resp = await callMcp('tools/list', {}, 4001);
+    const tools = resp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    for (const tool of tools) {
+      assert.ok(tool.description.includes('Use when:'), `${tool.name} missing "Use when:"`);
+      assert.ok(tool.description.includes('Not for:'), `${tool.name} missing "Not for:"`);
+      assert.equal(tool.description.includes('\\\\'), false, `${tool.name} has double-escaped backslash`);
+      assert.equal(tool.annotations?.readOnlyHint, true, `${tool.name} readOnlyHint changed`);
+      assert.equal(tool.annotations?.destructiveHint, false, `${tool.name} destructiveHint changed`);
+      assert.equal(tool.annotations?.idempotentHint, true, `${tool.name} idempotentHint changed`);
+    }
+  });
+
+  it('overlapping tool clusters explicitly cross-disambiguate each other', async () => {
+    const resp = await callMcp('tools/list', {}, 4002);
+    const byName = new Map((resp.result?.tools || []).map((t) => [t.name, t.description]));
+
+    // Security vs poisoning
+    assert.ok(byName.get('audit_mcp_tool_security').includes('scan_mcp_tool_poisoning'));
+    assert.ok(byName.get('scan_mcp_tool_poisoning').includes('audit_mcp_tool_security'));
+
+    // RFC 9728 / PRM / JWT / HTTP headers
+    assert.ok(byName.get('audit_rfc9728_config').includes('generate_rfc9728_prm_bundle'));
+    assert.ok(byName.get('audit_rfc9728_config').includes('inspect_mcp_jwt_pkce'));
+    assert.ok(byName.get('audit_rfc9728_config').includes('audit_mcp_http_headers'));
+    assert.ok(byName.get('generate_rfc9728_prm_bundle').includes('audit_rfc9728_config'));
+    assert.ok(byName.get('generate_rfc9728_prm_bundle').includes('inspect_mcp_jwt_pkce'));
+    assert.ok(byName.get('inspect_mcp_jwt_pkce').includes('audit_rfc9728_config'));
+    assert.ok(byName.get('audit_mcp_http_headers').includes('simulate_mcp_transport_error'));
+
+    // Transport / client config / SSE
+    assert.ok(byName.get('convert_mcp_stdio_to_http').includes('diagnose_mcp_client_config'));
+    assert.ok(byName.get('convert_mcp_stdio_to_http').includes('analyze_mcp_sse_migration'));
+    assert.ok(byName.get('diagnose_mcp_client_config').includes('convert_mcp_stdio_to_http'));
+    assert.ok(byName.get('analyze_mcp_sse_migration').includes('convert_mcp_stdio_to_http'));
+    assert.ok(byName.get('analyze_mcp_sse_migration').includes('simulate_mcp_transport_error'));
+    assert.ok(byName.get('simulate_mcp_transport_error').includes('audit_mcp_http_headers'));
+    assert.ok(byName.get('simulate_mcp_transport_error').includes('analyze_mcp_sse_migration'));
+
+    // Scopes / registration / readiness
+    assert.ok(byName.get('design_mcp_oauth_scopes').includes('advise_mcp_client_registration'));
+    assert.ok(byName.get('design_mcp_oauth_scopes').includes('score_mcp_readiness'));
+    assert.ok(byName.get('advise_mcp_client_registration').includes('design_mcp_oauth_scopes'));
+    assert.ok(byName.get('advise_mcp_client_registration').includes('score_mcp_readiness'));
+    assert.ok(byName.get('score_mcp_readiness').includes('diagnose_openapi_mcp_migration'));
+    assert.ok(byName.get('score_mcp_readiness').includes('scan_mcp_tool_poisoning'));
+  });
+
+  it('all 4 SymReferee tools clearly frame the companion academic manuscript domain', async () => {
+    const resp = await callMcp('tools/list', {}, 4003);
+    const byName = new Map((resp.result?.tools || []).map((t) => [t.name, t.description]));
+    const symTools = ['audit_physics_latex', 'autofix_physics_latex', 'audit_si_units_latex', 'audit_bibtex_citations'];
+    for (const name of symTools) {
+      const desc = byName.get(name);
+      assert.ok(desc, `${name} missing`);
+      assert.ok(desc.includes('[SymReferee academic manuscript domain]'), `${name} missing SymReferee domain framing`);
+      assert.ok(desc.includes('MCP/OAuth tasks'), `${name} should exclude MCP/OAuth tasks`);
+    }
+    assert.ok(byName.get('audit_physics_latex').includes('autofix_physics_latex'));
+    assert.ok(byName.get('autofix_physics_latex').includes('audit_physics_latex'));
+    assert.ok(byName.get('audit_si_units_latex').includes('audit_physics_latex'));
+    assert.ok(byName.get('audit_bibtex_citations').includes('audit_si_units_latex'));
+  });
+
+  it('initialize.result.instructions cleanly separates Domain 1 (18 MCP tools) and Domain 2 (4 SymReferee tools)', async () => {
+    const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'glama-check', version: '1.0' } }, 4004);
+    const instr = String(init.result?.instructions || '');
+    assert.ok(instr.includes('22 deterministic read-only tools'));
+    assert.ok(instr.includes('Domain 1'));
+    assert.ok(instr.includes('18 tools'));
+    assert.ok(instr.includes('Domain 2'));
+    assert.ok(instr.includes('4 companion tools'));
+    assert.ok(instr.includes('SymReferee'));
+    assert.ok(instr.includes('Use when:'));
+    assert.ok(instr.includes('Not for:'));
+  });
+
+  it('public/playground.html includes Copy Markdown Audit Report button, toast text, and mobile wrap CSS', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('id="btn-copy-markdown-report"'));
+    assert.ok(html.includes('Copy Markdown Audit Report (GitHub Issue / PR)'));
+    assert.ok(html.includes('Copied Markdown report'));
+    assert.ok(html.includes('white-space: normal;'));
+    assert.ok(html.includes('.pg-export-bar .btn {\n        flex: 1 1 100%;'));
+    assert.ok(html.includes('function buildMarkdownAuditReport('));
+  });
+
+  it('playground TOOL_BROWSER_URLS covers all 22 live /mcp tools with valid yibai2175-ai.github.io URLs', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const m = html.match(/var TOOL_BROWSER_URLS = (\{[\s\S]*?\n      \});/);
+    assert.ok(m, 'TOOL_BROWSER_URLS not found');
+    const urlMap = vm.runInNewContext('(' + m[1] + ')');
+    const resp = await callMcp('tools/list', {}, 4005);
+    const toolNames = (resp.result?.tools || []).map((t) => t.name);
+    assert.equal(toolNames.length, 22);
+    for (const name of toolNames) {
+      assert.ok(urlMap[name], `Missing browser URL for ${name}`);
+      assert.match(urlMap[name], /^https:\/\/yibai2175-ai\.github\.io\/tools\/[a-z0-9-]+\/$/);
+    }
+  });
+
+  it('buildMarkdownAuditReport formats live score_mcp_readiness, scan_mcp_tool_poisoning, and draft reports cleanly', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const mapMatch = html.match(/var TOOL_BROWSER_URLS = (\{[\s\S]*?\n      \});/);
+    const fnMatch = html.match(/(function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(mapMatch && fnMatch, 'Could not extract Markdown formatter from playground.html');
+    const ctx = vm.createContext({});
+    vm.runInContext('var TOOL_BROWSER_URLS = ' + mapMatch[1] + ';\n' + fnMatch[1], ctx);
+
+    const mdReadiness = ctx.buildMarkdownAuditReport(
+      { name: 'score_mcp_readiness', category: 'ops' },
+      {
+        score: 61,
+        band: 'NEEDS WORK',
+        summary: '3 failing controls detected.',
+        remediation_roadmap: [
+          { severity: 'CRITICAL', title: 'RFC 9728 PRM discovery', fix: 'Expose /.well-known/oauth-protected-resource.', toolUrl: 'https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/' }
+        ]
+      },
+      { origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', endpoint: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp', timestamp: '2026-12-22T16:00:00.000Z', httpStatus: 200, latencyMs: 18 }
+    );
+    assert.ok(mdReadiness.includes('### ActionBridge MCP Audit Report — `score_mcp_readiness`'));
+    assert.ok(mdReadiness.includes('2026-12-22T16:00:00.000Z'));
+    assert.ok(mdReadiness.includes('61/100'));
+    assert.ok(mdReadiness.includes('NEEDS WORK'));
+    assert.ok(mdReadiness.includes('RFC 9728 PRM discovery'));
+    assert.ok(mdReadiness.includes('https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/'));
+    assert.ok(mdReadiness.includes('https://yibai4.gumroad.com/l/wzhtph'));
+    assert.ok(mdReadiness.includes('https://yibai4.gumroad.com/l/tzjabr'));
+    assert.ok(mdReadiness.includes('Glama MCP Connector'));
+
+    const mdPoison = ctx.buildMarkdownAuditReport(
+      { name: 'scan_mcp_tool_poisoning', category: 'security' },
+      {
+        grade: 'F',
+        score: 20,
+        verdict: 'FAIL',
+        findings: [{ severity: 'CRITICAL', message: 'Prompt injection detected in description', fix: 'Strip instruction overrides.' }]
+      },
+      { origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', endpoint: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp', timestamp: '2026-12-22T16:01:00.000Z', httpStatus: 200, latencyMs: 9 }
+    );
+    assert.ok(mdPoison.includes('20/100 (Grade F)'));
+    assert.ok(mdPoison.includes('Prompt injection detected'));
+    assert.ok(mdPoison.includes('https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/'));
+
+    const mdDraft = ctx.buildMarkdownAuditReport(
+      { name: 'audit_physics_latex', category: 'latex' },
+      null,
+      { origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', endpoint: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp', timestamp: '2026-12-22T16:02:00.000Z', httpStatus: null, latencyMs: null }
+    );
+    assert.ok(mdDraft.includes('DRAFT (not yet executed)'));
+    assert.ok(mdDraft.includes('https://yibai2175-ai.github.io/tools/physics-latex-checker/'));
+  });
+
+  it('tool descriptions, instructions, playground, and public docs contain zero hype words, zero banned slugs, and zero hardcoded Glama Grade A', async () => {
+    const resp = await callMcp('tools/list', {}, 4006);
+    const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'hygiene', version: '1.0' } }, 4007);
+    const surfaces = [
+      { label: 'initialize.instructions', text: String(init.result?.instructions || '') },
+      ...(resp.result?.tools || []).map((t) => ({ label: `tool:${t.name}`, text: t.description })),
+      ...['README.md', 'public/index.html', 'public/playground.html', 'public/showcase.html', 'public/claim.html', 'public/lab.html'].map((rel) => ({
+        label: rel,
+        text: fs.readFileSync(path.join(ROOT, rel), 'utf8')
+      }))
+    ];
+    const hypeRe = /\b(revolutionary|game-changing|groundbreaking|unbeatable|bulletproof|10x|100x|world-class|best-in-class|cutting-edge|state-of-the-art|mind-blowing|zero-effort|supercharge|turbocharge|skyrocket|miracle|flawless|invincible|unbreakable|instantaneously)\b/i;
+    const bannedSlug = /pack06-production-mcp-oauth21-kit/i;
+    const glamaGradeA = /glama\s+grade\s+a/i;
+    for (const s of surfaces) {
+      assert.equal(hypeRe.test(s.text), false, `${s.label} contains hype wording`);
+      assert.equal(bannedSlug.test(s.text), false, `${s.label} contains banned 404 slug`);
+      assert.equal(glamaGradeA.test(s.text), false, `${s.label} contains hardcoded Glama Grade A`);
+    }
+  });
+
+  it('server.json remains untouched at expected SHA-256 and v2.2.0', () => {
+    const raw = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const parsed = JSON.parse(raw.toString('utf8'));
+    assert.equal(parsed.version, '2.2.0');
+    assert.equal(parsed.name, 'io.github.yibai2175-ai/actionbridge-mcp');
+    const actualSha = crypto.createHash('sha256').update(raw).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+

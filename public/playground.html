@@ -509,6 +509,10 @@
     .pg-export-bar .btn {
       min-width: 0;
       max-width: 100%;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
     }
 
     .pg-export-feedback {
@@ -1795,6 +1799,11 @@
         justify-content: center;
       }
 
+      .pg-export-bar .btn {
+        flex: 1 1 100%;
+        justify-content: center;
+      }
+
       .cfg-client-selector {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -1969,6 +1978,7 @@
               <pre id="response-output" class="pg-output">// Click "Run Live POST /mcp" to invoke this tool against the live server.</pre>
 
               <div class="pg-export-bar" aria-label="Export and compliance utilities">
+                <button type="button" class="btn btn-run" id="btn-copy-markdown-report">Copy Markdown Audit Report (GitHub Issue / PR)</button>
                 <button type="button" class="btn btn-dark-sec" id="btn-download-report">Download JSON Report</button>
                 <button type="button" class="btn btn-dark-sec" id="btn-copy-compliance-snippet">Copy 7/7 Compliance Snippet</button>
                 <span class="pg-export-feedback" id="export-feedback" aria-live="polite"></span>
@@ -3536,6 +3546,7 @@
       var elRun = document.getElementById('btn-run-mcp');
       var elCopyCurl = document.getElementById('btn-copy-curl');
       var elCopyMcp = document.getElementById('btn-copy-mcp-json');
+      var elCopyMarkdownReport = document.getElementById('btn-copy-markdown-report');
       var elDownloadReport = document.getElementById('btn-download-report');
       var elCopyCompliance = document.getElementById('btn-copy-compliance-snippet');
       var elExportFeedback = document.getElementById('export-feedback');
@@ -3967,6 +3978,200 @@
           elExportFeedback.textContent = '';
           elExportFeedback.classList.remove('warn');
         }, 2800);
+      }
+
+      var TOOL_BROWSER_URLS = {
+        diagnose_openapi_mcp_migration: 'https://yibai2175-ai.github.io/tools/openapi-to-mcp-preview/',
+        audit_physics_latex: 'https://yibai2175-ai.github.io/tools/physics-latex-checker/',
+        autofix_physics_latex: 'https://yibai2175-ai.github.io/tools/physics-latex-checker/',
+        generate_mcp_migration_plan: 'https://yibai2175-ai.github.io/tools/migration-roi-calculator/',
+        convert_gpt_prompt_to_skill_md: 'https://yibai2175-ai.github.io/tools/skill-md-converter/',
+        audit_rfc9728_config: 'https://yibai2175-ai.github.io/tools/rfc9728-generator/',
+        audit_mcp_tool_security: 'https://yibai2175-ai.github.io/tools/mcp-security-scanner/',
+        audit_mcp_token_budget: 'https://yibai2175-ai.github.io/tools/mcp-token-budget-calculator/',
+        diagnose_mcp_client_config: 'https://yibai2175-ai.github.io/tools/mcp-config-doctor/',
+        audit_si_units_latex: 'https://yibai2175-ai.github.io/tools/si-units-latex-checker/',
+        diff_mcp_tool_schemas: 'https://yibai2175-ai.github.io/tools/mcp-schema-diff/',
+        audit_bibtex_citations: 'https://yibai2175-ai.github.io/tools/bibtex-citation-auditor/',
+        audit_mcp_http_headers: 'https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/',
+        scan_mcp_tool_poisoning: 'https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
+        generate_rfc9728_prm_bundle: 'https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
+        inspect_mcp_jwt_pkce: 'https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/',
+        convert_mcp_stdio_to_http: 'https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/',
+        simulate_mcp_transport_error: 'https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/',
+        analyze_mcp_sse_migration: 'https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/',
+        design_mcp_oauth_scopes: 'https://yibai2175-ai.github.io/tools/mcp-oauth-scope-matrix-designer/',
+        advise_mcp_client_registration: 'https://yibai2175-ai.github.io/tools/mcp-dcr-cimd-registration-advisor/',
+        score_mcp_readiness: 'https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/'
+      };
+
+      function buildMarkdownAuditReport(tool, parsed, meta) {
+        var safeToolName = (tool && tool.name) ? tool.name : 'unknown_tool';
+        var safeCategory = (tool && tool.category) ? tool.category : 'mcp';
+        var origin = (meta && meta.origin) ? meta.origin : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+        var endpoint = (meta && meta.endpoint) ? meta.endpoint : (origin + '/mcp');
+        var timestamp = (meta && meta.timestamp) ? meta.timestamp : new Date().toISOString();
+        var isLive = Boolean(meta && meta.httpStatus !== null && meta.httpStatus !== undefined);
+        var browserUrl = TOOL_BROWSER_URLS[safeToolName] || 'https://yibai2175-ai.github.io/';
+
+        var verdict = '';
+        var band = '';
+        var scoreText = 'N/A';
+        var summaryNote = '';
+        var items = [];
+
+        if (parsed && typeof parsed === 'object') {
+          verdict = parsed.verdict || parsed.afterVerdict || parsed.rating || parsed.risk_tier || parsed.severity || parsed.semver_bump || '';
+          band = parsed.band || '';
+          var rawScore = typeof parsed.score === 'number'
+            ? parsed.score
+            : (typeof parsed.afterScore === 'number'
+              ? parsed.afterScore
+              : (typeof parsed.risk_score === 'number'
+                ? parsed.risk_score
+                : (parsed.summary && typeof parsed.summary.portabilityScore === 'number' ? parsed.summary.portabilityScore : null)));
+          if (rawScore !== null && isFinite(rawScore)) {
+            var denom = (typeof parsed.total === 'number' && parsed.total > 0 && parsed.total <= 20) ? parsed.total : 100;
+            scoreText = rawScore + '/' + denom + (parsed.grade ? (' (Grade ' + parsed.grade + ')') : '');
+          } else if (typeof parsed.estimatedDiyHours === 'number') {
+            scoreText = 'DIY est. ~' + parsed.estimatedDiyHours + 'h';
+          }
+
+          if (parsed.summary && typeof parsed.summary === 'string') {
+            summaryNote = parsed.summary;
+          } else if (parsed.summary && typeof parsed.summary.message === 'string') {
+            summaryNote = parsed.summary.message;
+          } else if (typeof parsed.fixCount === 'number' && typeof parsed.beforeScore === 'number') {
+            summaryNote = 'Auto-fixed ' + parsed.fixCount + ' issue(s): ' + parsed.beforeScore + '/100 -> ' + parsed.afterScore + '/100.';
+          } else if (typeof parsed.estimatedTokens === 'number') {
+            summaryNote = 'Estimated ' + parsed.estimatedTokens + ' tokens (' + parsed.contextPercent + '% of ' + parsed.contextWindow + ' window).';
+          } else if (parsed.counts && typeof parsed.counts.total === 'number') {
+            summaryNote = parsed.counts.total + ' item(s) evaluated.';
+          }
+
+          var pushItem = function (label) {
+            var clean = String(label || '').replace(/\s+/g, ' ').trim();
+            if (clean) items.push('- ' + clean);
+          };
+
+          if (Array.isArray(parsed.remediation_roadmap) && parsed.remediation_roadmap.length > 0) {
+            parsed.remediation_roadmap.forEach(function (r) {
+              var sev = r.severity || r.status || r.priority || 'FIX';
+              var title = r.title || r.label || r.dimension || r.id || 'Remediation item';
+              var fix = r.fix || r.recommendation || r.action || '';
+              var toolLink = r.toolUrl ? (' — ' + r.toolUrl) : '';
+              pushItem('**[' + sev + ']** ' + title + (fix ? (': ' + fix) : '') + toolLink);
+            });
+          } else if (Array.isArray(parsed.findings) && parsed.findings.length > 0) {
+            parsed.findings.forEach(function (f) {
+              var sev = f.severity || f.level || f.rule || f.code || 'INFO';
+              var msg = f.message || f.title || f.description || f.detail || JSON.stringify(f);
+              var fix = f.fix || f.remediation || '';
+              pushItem('**[' + sev + ']** ' + msg + (fix ? (' — *Fix:* ' + fix) : ''));
+            });
+          } else if (Array.isArray(parsed.recommended_fixes) && parsed.recommended_fixes.length > 0) {
+            parsed.recommended_fixes.forEach(function (rf) {
+              if (typeof rf === 'string') {
+                pushItem(rf);
+              } else {
+                pushItem('**[' + (rf.id || rf.header || 'FIX') + ']** ' + (rf.fix || rf.recommendation || rf.message || JSON.stringify(rf)));
+              }
+            });
+          } else if (Array.isArray(parsed.issues) && parsed.issues.length > 0) {
+            parsed.issues.forEach(function (iss) {
+              pushItem('**[' + (iss.severity || iss.code || 'ISSUE') + ']** ' + (iss.message || iss.title || JSON.stringify(iss)));
+            });
+          } else if (Array.isArray(parsed.spec_violations) && parsed.spec_violations.length > 0) {
+            parsed.spec_violations.forEach(function (sv) {
+              pushItem(typeof sv === 'string' ? sv : (sv.message || sv.detail || JSON.stringify(sv)));
+            });
+          } else if (Array.isArray(parsed.checks) && parsed.checks.length > 0) {
+            var nonPass = parsed.checks.filter(function (c) {
+              var st = String(c.status || (c.pass === true ? 'pass' : (c.pass === false ? 'fail' : ''))).toLowerCase();
+              return st && st !== 'pass' && st !== 'ok' && st !== 'na';
+            });
+            if (nonPass.length > 0) {
+              nonPass.forEach(function (c) {
+                var st = String(c.status || 'fail').toUpperCase();
+                pushItem('**[' + st + ']** ' + (c.name || c.title || c.id || 'Check') + ((c.detail || c.message) ? (': ' + (c.detail || c.message)) : ''));
+              });
+            } else {
+              pushItem('All ' + parsed.checks.length + ' deterministic checks reported pass/ok.');
+            }
+          } else if (Array.isArray(parsed.warnings) && parsed.warnings.length > 0) {
+            parsed.warnings.forEach(function (w) {
+              pushItem('**[WARN]** ' + (typeof w === 'string' ? w : (w.message || JSON.stringify(w))));
+            });
+          } else if (typeof parsed.error === 'string') {
+            pushItem('**[ERROR]** ' + parsed.error);
+          }
+        }
+
+        var maxItems = 12;
+        var extraCount = 0;
+        if (items.length > maxItems) {
+          extraCount = items.length - maxItems;
+          items = items.slice(0, maxItems);
+        }
+
+        var outcomeParts = [];
+        if (verdict) outcomeParts.push(verdict);
+        if (band && band !== verdict) outcomeParts.push(band);
+        var outcomeLabel = outcomeParts.length ? outcomeParts.join(' · ') : (isLive ? 'OK' : 'DRAFT (not yet executed)');
+
+        var md = [
+          '### ActionBridge MCP Audit Report — `' + safeToolName + '`',
+          '',
+          '- **Tool:** `' + safeToolName + '` (`' + safeCategory + '`)',
+          '- **Timestamp (UTC):** `' + timestamp + '`',
+          '- **Endpoint:** `' + endpoint + '`',
+          '- **Execution Status:** ' + (isLive ? ('HTTP `' + meta.httpStatus + '` · `' + meta.latencyMs + ' ms`') : 'Draft (click "Run Live POST /mcp" first for live findings)'),
+          '- **Pass / Score / Band:** **' + outcomeLabel + '** · Score: **' + scoreText + '**'
+        ];
+        if (summaryNote) {
+          md.push('- **Summary:** ' + summaryNote.replace(/\s+/g, ' ').trim());
+        }
+        md.push('', '#### Findings & Remediation');
+        if (items.length > 0) {
+          items.forEach(function (line) { md.push(line); });
+          if (extraCount > 0) {
+            md.push('- ...and ' + extraCount + ' more item(s) in the JSON report.');
+          }
+        } else {
+          md.push(isLive ? '- No blocking findings reported by `' + safeToolName + '`.' : '- Run `' + safeToolName + '` against `POST /mcp` to populate findings and remediation steps.');
+        }
+        md.push(
+          '',
+          '#### References',
+          '- **Free Browser Tool:** ' + browserUrl,
+          '- **Live 22-Tool Playground:** ' + origin + '/playground',
+          '- **Pack 06 v6.0 (Production MCP OAuth 2.1 Server Kit, $19):** https://yibai4.gumroad.com/l/wzhtph',
+          '- **48h Remote MCP Sprint ($149):** https://yibai4.gumroad.com/l/tzjabr',
+          '- **Glama MCP Connector:** https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp'
+        );
+        return md.join('\n');
+      }
+
+      if (elCopyMarkdownReport) {
+        elCopyMarkdownReport.addEventListener('click', function () {
+          var tool = TOOLS[state.activeIndex];
+          var origin = (window.location && /^https?:/.test(window.location.origin))
+            ? window.location.origin
+            : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+          var endpoint = state.lastEndpoint || (origin + '/mcp');
+          var md = buildMarkdownAuditReport(tool, state.lastParsed, {
+            origin: origin,
+            endpoint: endpoint,
+            timestamp: state.lastTimestamp || new Date().toISOString(),
+            httpStatus: state.lastStatus,
+            latencyMs: state.lastLatencyMs
+          });
+          copyText(md, elCopyMarkdownReport, 'Copied Markdown report');
+          showExportFeedback(
+            state.lastParsed ? 'Copied Markdown report to clipboard.' : 'Copied Markdown report template (run tool first for live findings).',
+            !state.lastParsed
+          );
+        });
       }
 
       if (elDownloadReport) {

@@ -1093,7 +1093,7 @@ const PUBLIC_MCP_SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025
 const PUBLIC_MCP_TOOLS = [
   {
     name: 'diagnose_openapi_mcp_migration',
-    description: 'Audit a retired OpenAI Custom GPT, Gemini Gem, or OpenAPI 3.x spec against 2026 Streamable HTTP MCP & OAuth 2.1 requirements (recursive $ref/allOf/oneOf/anyOf resolution, zero LLM calls).',
+    description: 'Audit a retired OpenAI Custom GPT, Gemini Gem, or OpenAPI 3.x spec (JSON/YAML) against 2026 Streamable HTTP MCP & OAuth 2.1 requirements (recursive $ref/allOf/oneOf/anyOf resolution; zero LLM calls). Use when: starting from an OpenAPI 3.x spec to score migration readiness and extract operation issues. Not for: phased roadmaps (generate_mcp_migration_plan), prompt-to-SKILL.md export (convert_gpt_prompt_to_skill_md), or live HTTP headers (audit_mcp_http_headers).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1120,7 +1120,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_physics_latex',
-    description: 'Deterministically lint a physics/math LaTeX manuscript across 8 checks: delimiters, symbol drift, vector notation mixing, italic differentials, brackets/commutators, missing equation labels, column overflow, and physical units.',
+    description: '[SymReferee academic manuscript domain] Read-only linter for physics/math LaTeX across 8 checks: delimiters, symbol drift, vector notation mixing, italic differentials, brackets/commutators, missing equation labels, column overflow, and physical units (no edits returned). Use when: inspecting a .tex manuscript for findings and score only without modifying text. Not for: auto-repaired LaTeX (autofix_physics_latex), SI-unit macro checks (audit_si_units_latex), BibTeX citations (audit_bibtex_citations), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1140,7 +1140,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'autofix_physics_latex',
-    description: 'Deterministically auto-repair common physics LaTeX issues (vector notation, Greek variants, upright differentials, equation labels, wide fractions, and missing \\end{document}) and return the repaired text plus before/after audit scores.',
+    description: '[SymReferee academic manuscript domain] Deterministic auto-repairer for physics LaTeX issues (vector notation, Greek variants, upright differentials, equation labels, wide fractions, missing \\end{document}), returning repaired LaTeX plus before/after audit scores. Use when: you want repaired .tex output directly instead of lint findings only. Not for: read-only audits without edits (audit_physics_latex), SI-unit hygiene (audit_si_units_latex), BibTeX citations (audit_bibtex_citations), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1160,7 +1160,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'generate_mcp_migration_plan',
-    description: 'Generate a deterministic step-by-step migration roadmap from a retired Custom GPT Action or Gemini Gem to an OAuth 2.1 (PKCE S256 + RFC 9728) Remote MCP Server, including DIY vs. template kit vs. done-for-you options.',
+    description: 'Generate a phased migration roadmap (DIY vs. template kit vs. 48h sprint) from a retired Custom GPT Action or Gemini Gem to an OAuth 2.1 (PKCE S256 + RFC 9728) Remote MCP Server. Use when: planning schedule, runtime choice, effort hours, and phased rollout from assistant name, auth mode, and tool count. Not for: parsing OpenAPI specs (diagnose_openapi_mcp_migration), exporting SKILL.md (convert_gpt_prompt_to_skill_md), or scoring 10 compliance controls (score_mcp_readiness).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1195,7 +1195,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'convert_gpt_prompt_to_skill_md',
-    description: 'Deterministically convert a Custom GPT prompt/JSON export or Gemini Gem instruction dump into a portable YAML-frontmatter SKILL.md, canonical Streamable HTTP .mcp.json config, and vendor-lock/secret audit report (zero LLM calls).',
+    description: 'Deterministically convert a Custom GPT prompt/JSON export or Gemini Gem instruction dump into a portable YAML-frontmatter SKILL.md, Streamable HTTP .mcp.json config, and vendor-lock/secret audit (zero LLM calls). Use when: exporting assistant instructions into portable SKILL.md + .mcp.json files. Not for: auditing OpenAPI specs (diagnose_openapi_mcp_migration), converting an existing stdio .mcp.json (convert_mcp_stdio_to_http), or debugging client config errors (diagnose_mcp_client_config).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1226,7 +1226,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_rfc9728_config',
-    description: 'Deterministically audit a remote Streamable HTTP MCP server RFC 9728 metadata document, 401 WWW-Authenticate header, and PKCE S256 setting, returning PASS/FAIL, score, findings, and exact canonical fix snippets (zero network/LLM calls).',
+    description: 'Deterministically audit an existing remote Streamable HTTP MCP server RFC 9728 metadata JSON, HTTP 401 WWW-Authenticate header, and PKCE method (S256/plain/none), returning PASS/FAIL, score, findings, and canonical fixes (zero network/LLM calls). Use when: validating an already-written PRM JSON, 401 header, and PKCE setting together as a config check. Not for: generating new PRM JSON + middleware from a URL/IdP preset (generate_rfc9728_prm_bundle), auditing full curl -i CORS/308 traces (audit_mcp_http_headers), or decoding a JWT/PKCE verifier (inspect_mcp_jwt_pkce).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1252,7 +1252,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_mcp_tool_security',
-    description: 'Deterministically audit MCP tools/list JSON and/or .mcp.json configs against 10 security checks: tool-poisoning prompt injections, hidden HTML/base64, missing annotations, missing dry_run guards, static secrets, non-HTTPS/SSRF private hosts, PKCE plain, wildcard scopes, and unpinned npx stdio (zero network/LLM calls).',
+    description: 'Broad 10-check MCP security posture audit accepting tools/list JSON and/or .mcp.json client config together: injections, hidden HTML/base64, annotations, dry_run guards, static secrets, non-HTTPS/SSRF hosts, PKCE plain, wildcard scopes, and unpinned npx stdio (zero network/LLM calls). Use when: running a combined server+client posture check across .mcp.json AND/OR tools/list JSON. Not for: strict tools/list-only A-F poisoning scans with ruleCounts (scan_mcp_tool_poisoning), client JSON syntax/path troubleshooting (diagnose_mcp_client_config), or before/after schema diffs (diff_mcp_tool_schemas).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1271,7 +1271,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_mcp_token_budget',
-    description: 'Deterministically audit MCP tools/list JSON and/or .mcp.json configs across 8 token-budget checks: total context-window footprint, verbose descriptions, deep/wide schemas, missing pagination, unbounded strings/arrays, duplicate verbs, redundant enum/example bloat, and multi-server tool overload (zero network/LLM calls).',
+    description: 'Deterministically audit MCP tools/list JSON and/or .mcp.json configs across 8 context-window token-budget checks: total footprint, verbose descriptions, deep/wide schemas, missing pagination, unbounded strings/arrays, duplicate verbs, enum/example bloat, and multi-server overload (zero network/LLM calls). Use when: measuring and trimming tools/list context-window token overhead against a target model budget. Not for: security/poisoning scanning (scan_mcp_tool_poisoning, audit_mcp_tool_security) or breaking-change schema diffs (diff_mcp_tool_schemas).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1291,7 +1291,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'diagnose_mcp_client_config',
-    description: 'Deterministically audit Claude Desktop, Claude Code (.mcp.json), Cursor, or Windsurf MCP client configs across 9 checks: JSON/trailing-comma syntax, missing mcpServers root, legacy SSE transport, non-HTTPS remote URLs, hardcoded secrets, unpinned npx stdio, missing command/url, Windows backslash/WSL path traps, and server overload (zero network/LLM calls).',
+    description: 'Deterministically lint an existing Claude Desktop, Claude Code (.mcp.json), Cursor, or Windsurf config across 9 client-side checks: JSON/trailing-comma syntax, missing mcpServers root, legacy SSE transport, non-HTTPS URLs, hardcoded secrets, unpinned npx stdio, missing command/url, Windows/WSL path traps, and server overload (zero network/LLM calls). Use when: debugging why an existing .mcp.json or claude_desktop_config.json fails to load or has syntax/path/URL errors. Not for: converting a working local stdio config to remote Streamable HTTP (convert_mcp_stdio_to_http) or auditing server tools/list schemas (audit_mcp_tool_security).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1315,7 +1315,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_si_units_latex',
-    description: 'Deterministically audit and auto-fix SI unit hygiene in physics/engineering LaTeX across 8 checks: italicized bare units in math mode, missing thin-space (\\,), deprecated informal units (sec/deg/amps/cc/micron), SI case errors (Kg/Khz/Mhz/Ghz), raw mu, mixed \\SI/\\qty macros, chained slash units (m/s/s), and missing siunitx package (zero network/LLM calls).',
+    description: '[SymReferee academic manuscript domain] Specialized SI unit hygiene auditor and fixer for physics/engineering LaTeX across 8 checks: italicized bare units in math mode, missing thin-space (\\,), informal units (sec/deg/amps/cc/micron), SI case errors (Kg/Khz/Mhz/Ghz), raw mu, mixed \\SI/\\qty macros, chained slash units (m/s/s), and missing siunitx (zero network/LLM calls). Use when: checking or standardizing SI unit formatting (mathrm or siunitx) in physics/engineering LaTeX. Not for: general equation/vector/delimiter linting (audit_physics_latex, autofix_physics_latex), BibTeX citations (audit_bibtex_citations), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1339,7 +1339,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'diff_mcp_tool_schemas',
-    description: 'Deterministically diff two MCP tool lists (before_tools vs after_tools; JSON arrays, JSON strings, or {tools:[...]}). Detects removed tools, removed params, newly required params, narrowed types/enums, description drift, and prompt-injection patterns (ignore previous, <system>, exfiltrate, IMPORTANT:, zero-width/bidi unicode). Zero network/LLM calls.',
+    description: 'Deterministically diff two MCP tool lists (before_tools vs after_tools; JSON arrays, strings, or {tools:[...]}) to detect removed tools/params, newly required params, narrowed types/enums, description drift, SemVer bump, and injected prompt/zero-width/BiDi patterns (zero network/LLM calls). Use when: reviewing a PR or version upgrade between a baseline and updated tools/list snapshot. Not for: single-snapshot poisoning scans (scan_mcp_tool_poisoning) or token-budget checks (audit_mcp_token_budget).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1373,7 +1373,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_bibtex_citations',
-    description: 'Deterministically parse and audit BibTeX (.bib) files and optional LaTeX (.tex) cross-references. Checks duplicate keys, missing required fields (author/title/year/doi or eprint), suspicious LLM-hallucinated DOIs (bad prefix, 10.1234/, 10.0000/, 10.9999/, future year > 2026), unescaped &/%/_ in titles, invalid author separators, unbalanced braces, and optional \\cite{} cross-refs. Returns score (0-100), verdict, findings, and autofixed_bibtex.',
+    description: '[SymReferee academic manuscript domain] Deterministic BibTeX (.bib) auditor and auto-fixer with optional .tex \\cite{} cross-checks: duplicate keys, missing required fields (author/title/year/doi or eprint), suspicious LLM-hallucinated DOIs (10.1234/, 10.0000/, 10.9999/, future year > 2026), unescaped &/%/_ in titles, invalid author separators, and unbalanced braces. Returns score (0-100), verdict, findings, and autofixed_bibtex. Use when: validating or auto-fixing .bib reference files and \\cite{} cross-references. Not for: auditing equations/symbols/SI units in .tex body text (audit_physics_latex, autofix_physics_latex, audit_si_units_latex), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1393,7 +1393,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_mcp_http_headers',
-    description: 'Deterministically audit pasted curl -i HTTP response headers and optional RFC 9728 Protected Resource Metadata (PRM) JSON across 7 checks: HTTP 401 WWW-Authenticate Bearer syntax (no comma bug), Access-Control-Expose-Headers Mcp-Session-Id, Access-Control-Allow-Headers required set, OPTIONS preflight 204/200, trailing-slash /mcp/ HTTP 308 redirect, PRM JSON validity/HTTPS, and Cache-Control/security headers. Returns { score, total, passed, failed, verdict, checks[], recommended_fixes[] }. Zero network/LLM calls.',
+    description: 'Deterministically audit pasted curl -i HTTP response headers (and optional RFC 9728 PRM JSON) across 7 wire-level checks: HTTP 401 WWW-Authenticate Bearer syntax (no comma bug), Access-Control-Expose-Headers Mcp-Session-Id, Allow-Headers, OPTIONS 204/200, /mcp/ HTTP 308 redirect, PRM validity/HTTPS, and Cache-Control/security headers. Returns { score, total, passed, failed, verdict, checks[], recommended_fixes[] }. Zero network/LLM calls. Use when: checking actual curl -i wire headers captured from a staging/production MCP endpoint. Not for: generating new PRM JSON/middleware (generate_rfc9728_prm_bundle), standalone PKCE/RFC 9728 config validation (audit_rfc9728_config), or diagnosing JSON-RPC error codes/SSE buffering/failure presets (simulate_mcp_transport_error).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1413,7 +1413,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'scan_mcp_tool_poisoning',
-    description: 'Deterministically scan an MCP tools/list JSON string (raw tool array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } }) across 6 tool-poisoning security checks: Prompt Injection/Hidden Directives, Invisible Zero-Width/BiDi Unicode, SSRF Unrestricted URL Inputs, Missing Safety Annotations/dry_run on Destructive Verbs, Secret/Env Exfiltration Strings, and Over-Permissive/Unbounded Schemas. Returns { grade, score, verdict, findings[], ruleCounts, summary }. Zero network/LLM calls.',
+    description: 'Focused 6-check tools/list-only poisoning scanner (accepts raw array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } }) covering Prompt Injection/Hidden Directives, Invisible Zero-Width/BiDi Unicode, SSRF Unrestricted URL Inputs, Missing Safety Annotations/dry_run on Destructive Verbs, Secret/Env Exfiltration Strings, and Over-Permissive/Unbounded Schemas. Returns { grade, score, verdict, findings[], ruleCounts, summary }. Zero network/LLM calls. Use when: gating a serialized tools/list payload in CI for prompt-injection/Unicode poisoning with an A-F grade and ruleCounts. Not for: auditing .mcp.json client files, env secrets, or PKCE (audit_mcp_tool_security), measuring token footprint (audit_mcp_token_budget), or diffing two snapshots (diff_mcp_tool_schemas).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1432,7 +1432,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'generate_rfc9728_prm_bundle',
-    description: 'Deterministically lint an MCP resource URL, authorization server issuer URL (or IdP preset), and scopes across 7 canonical RFC 9728 checks, then generate a compliant /.well-known/oauth-protected-resource JSON document, comma-bug-free WWW-Authenticate header, and runnable middleware snippet (Express/Node 22, Cloudflare Worker TS, or FastAPI). Returns { score, total, verdict, canonical_resource, prm_url, prm_json, www_authenticate_header, checks[], warnings[], snippet, summary }. Zero network/LLM calls.',
+    description: 'Authoring generator that lints an MCP resource URL, authorization server issuer URL (or IdP preset), and scopes across 7 RFC 9728 checks, then outputs a compliant /.well-known/oauth-protected-resource JSON document, comma-bug-free WWW-Authenticate header, and runnable middleware snippet (Express/Node 22, Cloudflare Worker TS, or FastAPI). Returns { score, total, verdict, canonical_resource, prm_url, prm_json, www_authenticate_header, checks[], warnings[], snippet, summary }. Zero network/LLM calls. Use when: generating new RFC 9728 PRM artifacts and server middleware from a canonical resource_url, issuer/IdP preset, and scopes. Not for: validating existing pasted PRM JSON + PKCE (audit_rfc9728_config), auditing pasted curl -i HTTP headers (audit_mcp_http_headers), or decoding a JWT/PKCE verifier (inspect_mcp_jwt_pkce).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1461,7 +1461,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'inspect_mcp_jwt_pkce',
-    description: 'Offline Base64URL decode and 6-point RFC 8707 audit for MCP OAuth 2.1 JWTs (valid 3-segment & alg != none, exact aud vs canonical expected_resource incl. trailing-slash/token-passthrough detection, iss match, exp vs now_epoch, nbf, required_scope in scope/scp/permissions) plus Node 22 SHA-256 PKCE S256 derivation/verification. Explicitly sets signature_verified: false (zero network/JWKS calls). Accepts JWT-only, PKCE-only, or combined inputs.',
+    description: 'Offline Base64URL decode and 6-point RFC 8707 audit for MCP OAuth 2.1 JWTs (valid 3-segment & alg != none, exact aud vs canonical expected_resource incl. trailing-slash/token-passthrough detection, iss match, exp vs now_epoch, nbf, required_scope in scope/scp/permissions) plus Node 22 SHA-256 PKCE S256 derivation/verification. Explicitly sets signature_verified: false (zero network/JWKS calls). Accepts JWT-only, PKCE-only, or combined inputs. Use when: inspecting a raw Bearer JWT claims payload or verifying a PKCE code_verifier -> code_challenge S256 hash. Not for: auditing server PRM metadata (audit_rfc9728_config), generating PRM bundles (generate_rfc9728_prm_bundle), or designing OAuth scopes (design_mcp_oauth_scopes).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1485,7 +1485,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'convert_mcp_stdio_to_http',
-    description: 'Offline converter and security auditor for migrating local stdio .mcp.json / claude_desktop_config.json (mcpServers) into remote Streamable HTTP MCP configurations. Detects static secrets in env keys (STRIPE_API_KEY, GITHUB_TOKEN, DATABASE_URL, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY, *_SECRET, *_TOKEN, *_KEY, *_PASSWORD, *_DSN) and inline CLI credential flags, canonicalizes target_url (flags trailing slash / and http://), emits Claude Code / Cursor / Claude Desktop mcp-remote / VS Code Copilot configs, an IdP+stack server snippet, and a migration checklist.',
+    description: 'Offline converter and secret auditor transforming local stdio .mcp.json / claude_desktop_config.json (mcpServers) into remote Streamable HTTP configs (Claude Code, Cursor, Claude Desktop mcp-remote, VS Code Copilot), an IdP+stack server snippet, and a migration checklist. Detects static env secrets (*_SECRET, *_TOKEN, *_KEY, *_PASSWORD, *_DSN, STRIPE_API_KEY, GITHUB_TOKEN, DATABASE_URL, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY) and inline CLI credential flags; canonicalizes target_url. Use when: migrating a working local stdio .mcp.json to a hosted remote Streamable HTTP MCP endpoint. Not for: debugging broken JSON syntax/WSL paths in an existing client config (diagnose_mcp_client_config) or analyzing legacy /sse (2024-11-05) server routes (analyze_mcp_sse_migration).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1507,7 +1507,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'simulate_mcp_transport_error',
-    description: 'Deterministic MCP Streamable HTTP transport error simulator and root-cause diagnostician. Evaluates redirect downgrades (301/302/307), missing Access-Control-Expose-Headers: Mcp-Session-Id, blocked CORS OPTIONS preflights, comma-joined RFC 9728 WWW-Authenticate header bugs, JSON-RPC 2.0 error codes (-32700, -32600, -32601, -32602, -32603, -32001), HTTP 406/415/5xx failures, and SSE proxy buffering. Returns numeric health score (0-100), severity (CRITICAL/HIGH/WARN/PASS), verdict, affected_clients, spec_violations, checks, copyable fix_snippet for express/cloudflare/fastapi/nginx, and summary.',
+    description: 'Deterministic MCP Streamable HTTP transport error simulator and root-cause diagnostician for redirect downgrades (301/302/307), missing Access-Control-Expose-Headers: Mcp-Session-Id, blocked CORS OPTIONS preflights, comma-joined RFC 9728 WWW-Authenticate bugs, JSON-RPC 2.0 error codes (-32700 to -32001), HTTP 406/415/5xx failures, and SSE proxy buffering. Returns score (0-100), severity, verdict, affected_clients, spec_violations, checks, copyable fix_snippet (express/cloudflare/fastapi/nginx), and summary. Use when: reproducing a named failure preset or triaging an HTTP status + error body/JSON-RPC code to get a stack-specific fix. Not for: scoring a full 7-check curl -i header capture (audit_mcp_http_headers) or assessing legacy /sse route migration risk (analyze_mcp_sse_migration).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1554,7 +1554,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'analyze_mcp_sse_migration',
-    description: 'Deterministic MCP legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) migration risk analyzer. Evaluates 9 breaking-change checks across endpoint topology, trailing-slash redirect hazards, deprecated /sse routing, Mcp-Session-Id header adoption, MCP-Protocol-Version negotiation, DELETE session teardown, RFC 9728 OAuth 2.1 PRM discovery, CORS Access-Control-Expose-Headers, and proxy buffering / stream resumability. Returns risk_score (0-100), risk_tier (CRITICAL/HIGH/MEDIUM/LOW), verdict, protocol_diff (2024-11-05 vs 2025-06-18+), checks[], copyable migration_snippet for typescript/fastapi/nginx, and summary.',
+    description: 'Deterministic legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) migration risk analyzer covering 9 breaking-change checks: endpoint topology, trailing-slash hazards, deprecated /sse routing, Mcp-Session-Id header, MCP-Protocol-Version negotiation, DELETE session teardown, RFC 9728 OAuth 2.1 PRM flag, CORS Access-Control-Expose-Headers, and proxy buffering/resumability. Returns risk_score (0-100), risk_tier, verdict, protocol_diff, checks[], copyable migration_snippet (typescript/fastapi/nginx), and summary. Use when: migrating an older dual-endpoint /sse + /messages MCP server to unified /mcp Streamable HTTP. Not for: converting a local stdio .mcp.json (convert_mcp_stdio_to_http) or triaging runtime HTTP/JSON-RPC errors (simulate_mcp_transport_error).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1612,7 +1612,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'design_mcp_oauth_scopes',
-    description: 'Deterministic MCP OAuth 2.1 least-privilege scope matrix & step-up auth designer. Evaluates presets (saas_billing, github_ops, db_rw, healthcare_pii, multitenant_admin) or custom tool arrays against least-privilege lint rules (wildcards *, admin:all, empty scopes, contradictory readOnlyHint/destructiveHint, shared read/write scopes, missing step-up auth on destructive tools, write-named scopes on read-only tools, unnamespaced scopes, sprawl, and non-HTTPS resource URIs). Outputs numeric score (0-100), rating (STRONG/MODERATE/WEAK/CRITICAL), scopes_supported[], prm_scopes_fragment, comma-bug-free step_up_403_header, findings[], copyable enforcement_snippet (express/cloudflare/fastapi), and summary.',
+    description: 'Deterministic MCP OAuth 2.1 least-privilege scope matrix & step-up auth designer for presets (saas_billing, github_ops, db_rw, healthcare_pii, multitenant_admin) or custom tool arrays (flags *, admin:all, empty scopes, contradictory readOnlyHint/destructiveHint, shared read/write, missing step-up auth, unnamespaced scopes, sprawl, non-HTTPS URIs). Outputs score (0-100), rating, scopes_supported[], prm_scopes_fragment, comma-bug-free step_up_403_header, findings[], enforcement_snippet (express/cloudflare/fastapi), and summary. Use when: mapping individual MCP tools to OAuth scopes and step-up policies before coding auth checks. Not for: choosing DCR vs CIMD client registration (advise_mcp_client_registration), generating full PRM bundles (generate_rfc9728_prm_bundle), or scoring all 10 readiness pillars (score_mcp_readiness).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1671,7 +1671,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'advise_mcp_client_registration',
-    description: 'Deterministic MCP OAuth 2.1 client registration advisor comparing CIMD (Client ID Metadata Documents), RFC 7591 DCR (Dynamic Client Registration), hybrid, and static pre-registration. Lints non-loopback http:// and wildcard redirect URIs, open DCR without rate limits or IAT, unsafe token_endpoint_auth_method, missing PKCE S256, IPv4-mapped IPv6 SSRF ([::ffff:a9fe:a9fe]) on CIMD client_id URLs, overbroad scopes, and non-HTTPS AS issuers. Returns score (0-100), rating (SECURE/REVIEW/HIGH RISK), mode, findings[], checks[], cimd_json, dcr_payload, as_metadata, guard_snippet (express/cloudflare/fastapi), and summary.',
+    description: 'Deterministic MCP OAuth 2.1 client registration advisor comparing CIMD (Client ID Metadata Documents), RFC 7591 DCR, hybrid, and static pre-registration. Lints non-loopback http:// and wildcard redirect URIs, open DCR without rate limits/IAT, unsafe token_endpoint_auth_method, missing PKCE S256, IPv4-mapped IPv6 SSRF ([::ffff:a9fe:a9fe]) on CIMD URLs, overbroad scopes, and non-HTTPS AS issuers. Returns score (0-100), rating, mode, findings[], checks[], cimd_json, dcr_payload, as_metadata, guard_snippet (express/cloudflare/fastapi), and summary. Use when: deciding or linting how OAuth clients register with your authorization server (DCR vs CIMD vs static). Not for: mapping per-tool scopes/step-up (design_mcp_oauth_scopes), auditing RFC 9728 resource metadata (audit_rfc9728_config), or scoring all 10 readiness pillars (score_mcp_readiness).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1731,7 +1731,7 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'score_mcp_readiness',
-    description: 'Deterministic 10-dimension MCP production readiness scorecard (1:1 parity with Tool #30). Evaluates RFC 9728 PRM discovery, RFC 8707 aud exact match, PKCE S256, least-privilege scopes & 403 insufficient_scope, DCR/CIMD registration safety, CORS & Access-Control-Expose-Headers: Mcp-Session-Id, 308 trailing-slash handling, tool-poisoning & IPv6 SSRF protection, schema token budget hygiene, and Streamable HTTP vs legacy SSE. Returns weighted score (0-100 or null if all N/A), band (PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A), counts, prioritized remediation_roadmap[] linked to live EN tools (#21-#29), and summary.',
+    description: 'Weighted 10-dimension MCP production readiness scorecard (1:1 parity with Tool #30) evaluating PRM discovery, RFC 8707 aud exact match, PKCE S256, least-privilege scopes & 403 insufficient_scope, DCR/CIMD safety, CORS & Access-Control-Expose-Headers: Mcp-Session-Id, 308 trailing-slash handling, tool-poisoning & IPv6 SSRF protection, schema token budget hygiene, and Streamable HTTP vs legacy SSE. Returns weighted score (0-100 or null if all N/A), band (PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A), counts, prioritized remediation_roadmap[] linked to live EN tools (#21-#29), and summary. Use when: producing an executive rollout scorecard across all 10 readiness pillars from a preset or pass/partial/fail/na flags. Not for: deep payload checks on raw OpenAPI specs (diagnose_openapi_mcp_migration), curl -i headers (audit_mcp_http_headers), JWTs (inspect_mcp_jwt_pkce), or tools/list JSON (scan_mcp_tool_poisoning).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -7949,7 +7949,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, design_mcp_oauth_scopes to lint MCP OAuth 2.1 scope matrices (wildcards, admin:all, shared read/write, contradictory hints, empty scopes, missing step-up auth) with 0-100 scoring, PRM scopes_supported fragment, comma-bug-free 403 WWW-Authenticate header, and express/cloudflare/fastapi enforcement snippets, advise_mcp_client_registration to compare MCP OAuth 2.1 DCR (RFC 7591) vs CIMD vs hybrid vs pre-registration (catching non-loopback http:// redirects, wildcards, open DCR without rate limit, non-S256 PKCE, and IPv4-mapped IPv6 [::ffff:a9fe:a9fe] SSRF) with CIMD JSON, DCR payload, RFC 8414 metadata, and express/cloudflare/fastapi guard snippets, score_mcp_readiness for a weighted 10-dimension MCP production readiness scorecard (0-100, PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A) with prioritized remediation roadmap linking to free EN tools (#21-#29), audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'ActionBridge & SymReferee MCP exposes 22 deterministic read-only tools across 2 distinct domains (zero LLM calls, zero server-side storage). Domain 1 — ActionBridge MCP Migration, OAuth 2.1 & Security (18 tools): OpenAPI/prompt migration (diagnose_openapi_mcp_migration for OpenAPI specs; generate_mcp_migration_plan for phased roadmaps; convert_gpt_prompt_to_skill_md for SKILL.md + .mcp.json); RFC 9728 / JWT / headers (audit_rfc9728_config to validate existing PRM+PKCE config; generate_rfc9728_prm_bundle to author new PRM JSON & middleware; inspect_mcp_jwt_pkce for offline JWT/PKCE S256 checks; audit_mcp_http_headers for pasted curl -i wire headers); Security & schemas (audit_mcp_tool_security for combined .mcp.json + tools/list posture; scan_mcp_tool_poisoning for tools/list-only A-F poisoning CI gate; audit_mcp_token_budget for context-window bloat; diff_mcp_tool_schemas for before/after PR diffs); Transport & client configs (diagnose_mcp_client_config to debug broken .mcp.json; convert_mcp_stdio_to_http to migrate local stdio to Streamable HTTP; analyze_mcp_sse_migration for legacy /sse 2024-11-05 risk; simulate_mcp_transport_error for failure presets/JSON-RPC error triage); Authorization & readiness (design_mcp_oauth_scopes for per-tool scope matrices & step-up auth; advise_mcp_client_registration for DCR vs CIMD vs static; score_mcp_readiness for a weighted 10-dimension rollout scorecard). Domain 2 — SymReferee Academic Manuscript Suite (4 companion tools): audit_physics_latex (read-only 8-check lint), autofix_physics_latex (auto-repair returning edited .tex), audit_si_units_latex (8-check SI unit hygiene), and audit_bibtex_citations (BibTeX/DOI/.tex cross-ref audit). Each tool description includes explicit Use when: and Not for: scope boundaries.'
         }
       }
     };
