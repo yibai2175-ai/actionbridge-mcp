@@ -2,6 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,7 @@ const CONFIG_PATH = path.join(ROOT, 'firebase-applet-config.json');
 
 const TEST_PORT = 18940 + Math.floor(Math.random() * 400);
 const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
+const TEST_HMAC_KEY = crypto.randomBytes(16).toString('hex');
 
 const EXPECTED_TOOLS = [
   'diagnose_openapi_mcp_migration',
@@ -102,7 +104,7 @@ before(async () => {
   }
   serverProc = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(TEST_PORT), NODE_ENV: 'test' },
+    env: { ...process.env, PORT: String(TEST_PORT), NODE_ENV: 'test', GUMROAD_WEBHOOK_KEY: TEST_HMAC_KEY },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   await waitForServer(`${BASE_URL}/mcp`);
@@ -1227,5 +1229,223 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(apiRes.status, 404);
     const apiJson = await apiRes.json();
     assert.ok(apiJson.error);
+  });
+});
+
+describe('End-to-end fulfillment & /claim security tests', () => {
+  function signTestToken(payload, key = TEST_HMAC_KEY) {
+    const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sigB64 = crypto.createHmac('sha256', key).update(payloadB64).digest('base64url');
+    return `${payloadB64}.${sigB64}`;
+  }
+
+  it('GET /claim returns 200 text/html containing pack directory, support email, /playground & /lab links, zero Google Fonts & zero raw minmax(>=240px)', async () => {
+    const res = await fetch(`${BASE_URL}/claim`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/html/i);
+    const html = await res.text();
+
+    assert.ok(html.includes('id="pack-directory"'), '/claim missing #pack-directory section');
+    assert.ok(html.includes('Instant Self-Serve Pack Directory (8 ZIPs + 2 Done-For-You 48h Services)'), '/claim missing pack directory heading');
+    assert.ok(html.includes('mailto:yibai2175@gmail.com'), '/claim missing support email link');
+    assert.ok(html.includes('href="/playground"'), '/claim missing /playground link');
+    assert.ok(html.includes('href="/lab"'), '/claim missing /lab link');
+
+    for (const zipName of Object.values(EXPECTED_DOWNLOADABLE_FILES)) {
+      assert.ok(html.includes(zipName), `/claim pack directory missing ZIP filename ${zipName}`);
+    }
+    const verifiedSlugs = ['wzhtph', 'hrtmnw', 'tzjabr', 'lekie', 'evgdqu', 'zndgil', 'nvhfdx', 'gngmvv', 'adsbb', 'kodakm'];
+    for (const slug of verifiedSlugs) {
+      assert.ok(html.includes(`https://yibai4.gumroad.com/l/${slug}`), `/claim missing verified Gumroad fallback link ${slug}`);
+    }
+
+    assert.equal(/fonts\.googleapis\.com/i.test(html), false, '/claim contains fonts.googleapis.com');
+    assert.equal(/fonts\.gstatic\.com/i.test(html), false, '/claim contains fonts.gstatic.com');
+    assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(html), false, '/claim contains raw CJK characters');
+
+    const rawMinmaxHazards = [...html.matchAll(/minmax\(\s*(\d+)px\s*,/gi)].filter((m) => Number(m[1]) >= 240);
+    assert.deepEqual(rawMinmaxHazards, [], '/claim contains raw minmax(>=240px) hazard');
+  });
+
+  it('GET /claim/ trailing slash returns 200 text/html', async () => {
+    const res = await fetch(`${BASE_URL}/claim/`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/html/i);
+    const html = await res.text();
+    assert.ok(html.includes('id="pack-directory"'));
+  });
+
+  it('POST /api/claim/verify cleanly rejects empty/malformed license keys and Sale IDs with 400 JSON and no stack trace', async () => {
+    const invalidPayloads = [
+      {},
+      { licenseKey: '' },
+      { licenseKey: '   ' },
+      { licenseKey: 'SHORT' },
+      { licenseKey: 'X'.repeat(200) },
+      { saleId: 'ONLY_SALE_ID' },
+      { email: 'buyer@example.com' },
+      { saleId: '../etc/passwd', email: 'buyer@example.com' },
+      { saleId: 'SALE123', email: 'not-an-email' }
+    ];
+
+    for (const payload of invalidPayloads) {
+      const res = await fetch(`${BASE_URL}/api/claim/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      assert.ok(res.status === 400 || res.status === 404, `Expected 400/404 for ${JSON.stringify(payload)}, got ${res.status}`);
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const raw = await res.text();
+      assert.equal(raw.includes('at '), false, `Unexpected stack trace leaked for ${JSON.stringify(payload)}`);
+      const data = JSON.parse(raw);
+      assert.equal(typeof data.error, 'string');
+      assert.ok(data.error.length > 0);
+    }
+  });
+
+  it('GET /api/claim/download rejects missing token with 400/401/403 JSON', async () => {
+    const res = await fetch(`${BASE_URL}/api/claim/download`);
+    assert.ok([400, 401, 403].includes(res.status), `Expected 400/401/403 for missing token, got ${res.status}`);
+    assert.match(res.headers.get('content-type') || '', /application\/json/i);
+    const data = await res.json();
+    assert.ok(data.error);
+  });
+
+  it('GET /api/claim/download rejects malformed, forged, tampered, and expired HMAC tokens', async () => {
+    const validPayload = {
+      saleId: 'TEST_SALE',
+      productKey: 'pack06_mcp_kit',
+      filename: EXPECTED_DOWNLOADABLE_FILES.pack06_mcp_kit,
+      exp: Date.now() + 60_000
+    };
+    const forgedSigToken = signTestToken(validPayload, 'wrong-hmac-secret-key');
+    const validToken = signTestToken(validPayload, TEST_HMAC_KEY);
+    const tamperedPayloadToken = `${Buffer.from(JSON.stringify({ ...validPayload, productKey: 'bundle_all' }), 'utf8').toString('base64url')}.${validToken.split('.')[1]}`;
+    const expiredToken = signTestToken({ ...validPayload, exp: Date.now() - 10_000 }, TEST_HMAC_KEY);
+
+    const badTokens = [
+      'not-a-valid-token',
+      'a.b.c',
+      forgedSigToken,
+      tamperedPayloadToken,
+      expiredToken,
+      'x'.repeat(2100)
+    ];
+
+    for (const tok of badTokens) {
+      const res = await fetch(`${BASE_URL}/api/claim/download?token=${encodeURIComponent(tok)}`);
+      assert.ok([400, 401, 403].includes(res.status), `Expected 400/401/403 for bad token (${tok.slice(0, 24)}...), got ${res.status}`);
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const data = await res.json();
+      assert.ok(data.error);
+    }
+  });
+
+  it('GET /api/claim/download rejects path-traversal attempts (raw and HMAC-signed)', async () => {
+    const signedTraversal = signTestToken({
+      saleId: 'TEST_SALE',
+      productKey: 'pack06_mcp_kit',
+      filename: '../server.js',
+      exp: Date.now() + 60_000
+    });
+    const signedDoubleDot = signTestToken({
+      saleId: 'TEST_SALE',
+      productKey: 'pack06_mcp_kit',
+      filename: '../../etc/passwd',
+      exp: Date.now() + 60_000
+    });
+    const attempts = [
+      '../../etc/passwd',
+      '../server.js',
+      '..%2Fserver.js',
+      signedTraversal,
+      signedDoubleDot
+    ];
+
+    for (const tok of attempts) {
+      const res = await fetch(`${BASE_URL}/api/claim/download?token=${encodeURIComponent(tok)}`);
+      assert.ok([400, 401, 403].includes(res.status), `Expected 400/401/403 for traversal token, got ${res.status}`);
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const data = await res.json();
+      assert.ok(data.error);
+    }
+  });
+
+  it('POST /api/claim/custom-brief cleanly rejects missing/invalid required fields with 400 JSON', async () => {
+    const invalidBriefs = [
+      {},
+      { contactEmail: 'buyer@example.com' },
+      { topic: '   ', contactEmail: 'buyer@example.com' },
+      { topic: 'A'.repeat(301), contactEmail: 'buyer@example.com' },
+      { topic: 'Valid Quantum Tunneling Topic', notes: 'N'.repeat(4001), contactEmail: 'buyer@example.com' },
+      { topic: 'Valid Quantum Tunneling Topic', contactEmail: 'buyer@example.com' }
+    ];
+
+    for (const body of invalidBriefs) {
+      const res = await fetch(`${BASE_URL}/api/claim/custom-brief`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      assert.equal(res.status, 400, `Expected 400 for invalid custom-brief ${JSON.stringify(body).slice(0, 80)}, got ${res.status}`);
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const data = await res.json();
+      assert.equal(typeof data.error, 'string');
+      assert.ok(data.error.length > 0);
+    }
+  });
+
+  it('GET /private_vault/* paths all return HTTP 404 JSON', async () => {
+    const paths = [
+      '/private_vault/',
+      '/private_vault/STEM_Visual_Explainer_Kit_v3.0.zip',
+      '/private_vault/..%2Fserver.js',
+      '/private_vault/does-not-exist.zip'
+    ];
+    for (const p of paths) {
+      const res = await fetch(`${BASE_URL}${p}`);
+      assert.equal(res.status, 404, `Expected 404 for ${p}, got ${res.status}`);
+      assert.match(res.headers.get('content-type') || '', /application\/json/i);
+      const data = await res.json();
+      assert.ok(data.error);
+    }
+  });
+
+  it('Vault Integrity Check: every active ZIP in server.js exists in private_vault/ with PK\\x03\\x04 magic bytes', (t) => {
+    const vaultDir = [path.join(ROOT, 'private_vault'), '/home/antigravity/private_vault'].find((d) => fs.existsSync(d));
+    if (!vaultDir) {
+      t.skip('private_vault/ not present in this environment (expected in GitHub Actions CI)');
+      return;
+    }
+
+    const serverSource = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+    const keysBlock = serverSource.match(/const DOWNLOADABLE_PRODUCT_KEYS = new Set\(\[([\s\S]*?)\]\);/);
+    assert.ok(keysBlock, 'DOWNLOADABLE_PRODUCT_KEYS block missing in server.js');
+    const keys = [...keysBlock[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
+    assert.equal(keys.length, 8, `Expected 8 downloadable product keys, got ${keys.length}`);
+
+    const magic = Buffer.alloc(4);
+    for (const key of keys) {
+      const rx = new RegExp(`${key}:\\s*\\{[\\s\\S]*?file:\\s*'([^']+)'`);
+      const m = serverSource.match(rx);
+      assert.ok(m, `Missing file entry in server.js for ${key}`);
+      const zipPath = path.join(vaultDir, m[1]);
+      assert.ok(fs.existsSync(zipPath), `Vault ZIP missing for ${key}: ${zipPath}`);
+      const stat = fs.statSync(zipPath);
+      assert.ok(stat.size > 100, `Vault ZIP unexpectedly small for ${key}: ${stat.size} bytes`);
+      const fd = fs.openSync(zipPath, 'r');
+      try {
+        const bytesRead = fs.readSync(fd, magic, 0, 4, 0);
+        assert.equal(bytesRead, 4, `Could not read 4 header bytes from ${m[1]}`);
+      } finally {
+        fs.closeSync(fd);
+      }
+      assert.deepEqual(
+        [magic[0], magic[1], magic[2], magic[3]],
+        [0x50, 0x4b, 0x03, 0x04],
+        `Invalid ZIP magic bytes in ${m[1]}: ${magic.toString('hex')}`
+      );
+    }
   });
 });
