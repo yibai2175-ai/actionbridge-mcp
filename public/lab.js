@@ -1,4 +1,4 @@
-// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v5.0 (18-Model 60fps Sandbox & 8-Check LaTeX Drift Linter)
+// Yibai Studio x ActionBridge Labs — Interactive STEM Lab v5.5 (20-Model Milestone 60fps Sandbox & 8-Check LaTeX Drift Linter)
 
 const THEMES = {
   dark: {
@@ -240,6 +240,20 @@ const MODEL_META = {
     desc: 'Exact analytical eigenstates ψ_n(x,t) (n = 0..6 Hermite-Gaussian) and Glauber coherent wavepackets |α(t)⟩ inside V(x) = ½mω²x² (ħ = m = 1), displaying |ψ(x,t)|², Re/Im phase waves, Fock occupation spectrum, phase-space 1-σ ellipse, and live Δx·Δp/ħ Heisenberg uncertainty check.',
     actionLabel: 'Toggle Eigenstate |n⟩ ↔ Coherent |α⟩',
     offerKey: 'pack03'
+  },
+  navier_stokes_vortex: {
+    title: '2D Lamb-Oseen Vortex Dipole & Co-Rotating Pair Merger',
+    tag: '19 · NAVIER-STOKES LAMB-OSEEN VORTICITY',
+    desc: 'Exact Lamb-Oseen Gaussian viscous core diffusion r_c(t) = √(r_c0² + 4νt) coupled with RK4 regularized Biot-Savart mutual advection. Switch between translating vortex dipoles (Γ₂ = −Γ₁) and co-rotating merging pairs (Γ₂ = +Γ₁) with live vorticity heatmap, velocity streamlines, exact enstrophy Z(t), and midline ω(s) cross-section.',
+    actionLabel: 'Toggle Dipole ↔ Co-Rotating',
+    offerKey: 'pack01'
+  },
+  schrodinger_tunneling: {
+    title: '1D Quantum Barrier Tunneling (Unitary Split-Step Fourier)',
+    tag: '20 · UNITARY SCHRÖDINGER TUNNELING',
+    desc: 'Norm-preserving 1D Strang Split-Step Fourier solver (|norm − 1| < 10⁻¹³) launching a Gaussian wavepacket against a rectangular potential barrier V₀ of width a (ħ = m = 1). Inspect live interference fringes, evanescent barrier decay, R + B + T = 1.0000 unitarity, exact Ramsauer/tunneling T(E), and WKB analytic comparison.',
+    actionLabel: 'Launch Pulse (t = 0)',
+    offerKey: 'pack03'
   }
 };
 
@@ -432,6 +446,54 @@ const state = {
     alphaAbs: 1.6,
     omega: 1.2,
     simTime: 0.65
+  },
+  navier_stokes_vortex: {
+    preset: 'dipole',
+    gamma1: 5.0,
+    gamma2: -5.0,
+    nu: 0.035,
+    d0: 2.0,
+    rc0: 0.42,
+    simTime: 0.0,
+    tMax: 28.0,
+    x1: -1.0,
+    y1: 0.0,
+    x2: 1.0,
+    y2: 0.0,
+    trail1: [],
+    trail2: [],
+    history: [],
+    fieldCanvas: null,
+    fieldCtx: null,
+    fieldImg: null
+  },
+  schrodinger_tunneling: {
+    v0: 10.0,
+    width: 0.9,
+    k0: 4.3,
+    sigma0: 1.3,
+    x0: -7.5,
+    gridN: 512,
+    xMin: -20.0,
+    xMax: 20.0,
+    dt: 0.015,
+    simTime: 0.0,
+    stepCount: 0,
+    psiRe: new Float64Array(512),
+    psiIm: new Float64Array(512),
+    pot: new Float64Array(512),
+    kArr: new Float64Array(512),
+    kinCos: new Float64Array(512),
+    kinSin: new Float64Array(512),
+    vCos: new Float64Array(512),
+    vSin: new Float64Array(512),
+    bitRev: null,
+    history: [],
+    normInit: 1.0,
+    maxNormErr: 0.0,
+    tExactWp: 0.0,
+    tWkbE0: 0.0,
+    tExactE0: 0.0
   }
 };
 
@@ -8632,6 +8694,1199 @@ function renderQuantumHarmonicOscillator(c, theme) {
 }
 
 // ---------------------------------------------------------------------------
+// MODEL 19: 2D Lamb-Oseen Vortex Dipole / Co-Rotating Pair Merger
+// ---------------------------------------------------------------------------
+function getLambOseenCoreRadius(ns = state.navier_stokes_vortex) {
+  return Math.sqrt(ns.rc0 * ns.rc0 + 4.0 * ns.nu * Math.max(0.0, ns.simTime));
+}
+
+function lambOseenVelocityAt(px, py, vx, vy, gamma, rc) {
+  const dx = px - vx;
+  const dy = py - vy;
+  const r2 = dx * dx + dy * dy;
+  const rc2 = rc * rc;
+  const inv2pi = 1.0 / (2.0 * Math.PI);
+  let factor;
+  if (r2 < 1e-8) {
+    factor = gamma * inv2pi / rc2;
+  } else {
+    factor = (gamma * inv2pi / r2) * (1.0 - Math.exp(-r2 / rc2));
+  }
+  return [-factor * dy, factor * dx];
+}
+
+function lambOseenVorticityAt(px, py, ns = state.navier_stokes_vortex) {
+  const rc = getLambOseenCoreRadius(ns);
+  const rc2 = Math.max(1e-6, rc * rc);
+  const invPiRc2 = 1.0 / (Math.PI * rc2);
+  const d1 = (px - ns.x1) * (px - ns.x1) + (py - ns.y1) * (py - ns.y1);
+  const d2 = (px - ns.x2) * (px - ns.x2) + (py - ns.y2) * (py - ns.y2);
+  return invPiRc2 * (
+    ns.gamma1 * Math.exp(-d1 / rc2) +
+    ns.gamma2 * Math.exp(-d2 / rc2)
+  );
+}
+
+function computeNavierStokesMetrics(ns = state.navier_stokes_vortex) {
+  const rc = getLambOseenCoreRadius(ns);
+  const rc2 = Math.max(1e-6, rc * rc);
+  const dx = ns.x2 - ns.x1;
+  const dy = ns.y2 - ns.y1;
+  const sep = Math.hypot(dx, dy);
+  const gTot = ns.gamma1 + ns.gamma2;
+  // Exact analytical enstrophy Z = 0.5 * double_integral(omega^2 dx dy)
+  const enstrophy = (
+    ns.gamma1 * ns.gamma1 +
+    ns.gamma2 * ns.gamma2 +
+    2.0 * ns.gamma1 * ns.gamma2 * Math.exp(-(sep * sep) / (2.0 * rc2))
+  ) / (4.0 * Math.PI * rc2);
+  const omegaSinglePeak = Math.max(Math.abs(ns.gamma1), Math.abs(ns.gamma2)) / (Math.PI * rc2);
+  const reGamma = Math.max(Math.abs(ns.gamma1), Math.abs(ns.gamma2)) / Math.max(ns.nu, 0.005);
+  const isDipole = ns.gamma1 * ns.gamma2 < -1e-4 && Math.abs(gTot) < 0.35;
+  const ratio = rc / Math.max(sep, 1e-4);
+  let regime = 'Separated';
+  if (isDipole) {
+    regime = 'Translating Dipole';
+  } else if (ns.gamma1 * ns.gamma2 > 0) {
+    if (ratio >= 0.68) regime = 'Merged Core';
+    else if (ratio >= 0.30) regime = 'Merging Pair';
+    else regime = 'Co-Rotating';
+  } else if (ns.gamma1 * ns.gamma2 < 0) {
+    regime = 'Curving Asymmetric';
+  }
+  const cx = 0.5 * (ns.x1 + ns.x2);
+  const cy = 0.5 * (ns.y1 + ns.y2);
+  const uDipole = (Math.abs(ns.gamma1) / (2.0 * Math.PI * Math.max(sep, 0.05))) * (1.0 - Math.exp(-(sep * sep) / rc2));
+  const omegaOrb = (gTot / (2.0 * Math.PI * Math.max(sep * sep, 0.05))) * (1.0 - Math.exp(-(sep * sep) / rc2));
+  return {
+    rc,
+    sep,
+    gTot,
+    enstrophy,
+    omegaSinglePeak,
+    reGamma,
+    isDipole,
+    ratio,
+    regime,
+    cx,
+    cy,
+    uDipole,
+    omegaOrb
+  };
+}
+
+function resetNavierStokes(prewarm = true) {
+  const ns = state.navier_stokes_vortex;
+  ns.simTime = 0.0;
+  ns.x1 = -0.5 * ns.d0;
+  ns.y1 = 0.0;
+  ns.x2 = 0.5 * ns.d0;
+  ns.y2 = 0.0;
+  ns.trail1 = [];
+  ns.trail2 = [];
+  ns.history = [];
+  recordNavierStokesSample(ns);
+  if (prewarm) {
+    // Advance slightly so orbital/translation trails and Z(t) history are visible immediately
+    for (let i = 0; i < 48; i += 1) {
+      stepNavierStokes(0.025);
+    }
+  }
+}
+
+function recordNavierStokesSample(ns) {
+  const m = computeNavierStokesMetrics(ns);
+  ns.history.push({ t: ns.simTime, Z: m.enstrophy, rc: m.rc, sep: m.sep });
+  if (ns.history.length > 420) ns.history.shift();
+  ns.trail1.push([ns.x1, ns.y1]);
+  ns.trail2.push([ns.x2, ns.y2]);
+  if (ns.trail1.length > 140) ns.trail1.shift();
+  if (ns.trail2.length > 140) ns.trail2.shift();
+}
+
+function stepNavierStokes(dt) {
+  const ns = state.navier_stokes_vortex;
+  const subSteps = 4;
+  const h = Math.min(0.05, dt) / subSteps;
+
+  const rhs = (x1, y1, x2, y2, tNow) => {
+    const rc = Math.sqrt(ns.rc0 * ns.rc0 + 4.0 * ns.nu * Math.max(0.0, tNow));
+    const [dx1, dy1] = lambOseenVelocityAt(x1, y1, x2, y2, ns.gamma2, rc);
+    const [dx2, dy2] = lambOseenVelocityAt(x2, y2, x1, y1, ns.gamma1, rc);
+    return [dx1, dy1, dx2, dy2];
+  };
+
+  for (let s = 0; s < subSteps; s += 1) {
+    const t0 = ns.simTime;
+    const k1 = rhs(ns.x1, ns.y1, ns.x2, ns.y2, t0);
+    const k2 = rhs(ns.x1 + 0.5 * h * k1[0], ns.y1 + 0.5 * h * k1[1], ns.x2 + 0.5 * h * k1[2], ns.y2 + 0.5 * h * k1[3], t0 + 0.5 * h);
+    const k3 = rhs(ns.x1 + 0.5 * h * k2[0], ns.y1 + 0.5 * h * k2[1], ns.x2 + 0.5 * h * k2[2], ns.y2 + 0.5 * h * k2[3], t0 + 0.5 * h);
+    const k4 = rhs(ns.x1 + h * k3[0], ns.y1 + h * k3[1], ns.x2 + h * k3[2], ns.y2 + h * k3[3], t0 + h);
+    ns.x1 += (h / 6.0) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    ns.y1 += (h / 6.0) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    ns.x2 += (h / 6.0) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+    ns.y2 += (h / 6.0) * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
+    ns.simTime += h;
+  }
+
+  const last = ns.history[ns.history.length - 1];
+  if (!last || ns.simTime - last.t >= 0.08) {
+    recordNavierStokesSample(ns);
+  }
+  if (ns.simTime >= ns.tMax) {
+    resetNavierStokes(false);
+  }
+}
+
+function nsSampleDivergingColor(valNorm, isDark) {
+  // valNorm in [-1, 1]; negative = cyan/blue, positive = amber/rose
+  const v = Math.max(-1, Math.min(1, valNorm));
+  const a = Math.abs(v);
+  const s = Math.pow(a, 0.72); // subtle boost for outer vorticity wings
+  if (isDark) {
+    if (v >= 0) {
+      // #050914 -> #9f1239 -> #f97316 -> #fef08a
+      if (s < 0.45) {
+        const u = s / 0.45;
+        return [5 + u * 165, 9 + u * 18, 20 + u * 45];
+      }
+      if (s < 0.80) {
+        const u = (s - 0.45) / 0.35;
+        return [170 + u * 79, 27 + u * 88, 65 - u * 43];
+      }
+      const u = (s - 0.80) / 0.20;
+      return [249 + u * 5, 115 + u * 125, 22 + u * 116];
+    }
+    // #050914 -> #0c4a6e -> #22d3ee -> #cffafe
+    if (s < 0.45) {
+      const u = s / 0.45;
+      return [5 + u * 7, 9 + u * 65, 20 + u * 90];
+    }
+    if (s < 0.80) {
+      const u = (s - 0.45) / 0.35;
+      return [12 + u * 22, 74 + u * 137, 110 + u * 128];
+    }
+    const u = (s - 0.80) / 0.20;
+    return [34 + u * 173, 211 + u * 39, 238 + u * 16];
+  }
+  // Lecture Paper: #f8f4eb -> cobalt blue (-) / vermilion-crimson (+)
+  if (v >= 0) {
+    if (s < 0.50) {
+      const u = s / 0.50;
+      return [248 - u * 16, 244 - u * 124, 235 - u * 155];
+    }
+    const u = (s - 0.50) / 0.50;
+    return [232 - u * 105, 120 - u * 91, 80 - u * 51];
+  }
+  if (s < 0.50) {
+    const u = s / 0.50;
+    return [248 - u * 189, 244 - u * 114, 235 - u * 15];
+  }
+  const u = (s - 0.50) / 0.50;
+  return [59 - u * 44, 130 - u * 75, 220 - u * 85];
+}
+
+function renderNavierStokesVortex(c, theme) {
+  const ns = state.navier_stokes_vortex;
+  const m = computeNavierStokesMetrics(ns);
+  const isDark = theme.isDark;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.navier_stokes_vortex.tag,
+    `Γ_tot = ${m.gTot >= 0 ? '+' : ''}${m.gTot.toFixed(1)}  ·  Z = ${m.enstrophy.toFixed(2)}  ·  r_c = ${m.rc.toFixed(2)}  ·  ${m.regime}`,
+    `2D Lamb-Oseen · ∂_tω = ν∇²ω · ν = ${ns.nu.toFixed(3)} · Re_Γ = ${m.reGamma.toFixed(0)} · d(t) = ${m.sep.toFixed(2)} · r_c/d = ${m.ratio.toFixed(2)}`
+  );
+
+  // LEFT MAIN CARD: 2D Vorticity Heatmap + Streamlines + Velocity Arrows
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1080,
+    904,
+    'Lamb-Oseen Vorticity ω(x,y,t) & Streamlines',
+    `t = ${ns.simTime.toFixed(2)} s  ·  centroid (${m.cx.toFixed(2)}, ${m.cy.toFixed(2)})`,
+    theme.cyan
+  );
+
+  const fBox = { x: 108, y: 186, w: 960, h: 696 };
+  const halfW = 4.8;
+  const halfH = halfW * (fBox.h / fBox.w); // 3.48 (isotropic 1:1 world units!)
+  const wMinX = m.cx - halfW;
+  const wMaxX = m.cx + halfW;
+  const wMinY = m.cy - halfH;
+  const wMaxY = m.cy + halfH;
+  const toFX = (wx) => fBox.x + ((wx - wMinX) / (wMaxX - wMinX)) * fBox.w;
+  const toFY = (wy) => fBox.y + fBox.h - ((wy - wMinY) / (wMaxY - wMinY)) * fBox.h;
+
+  // Offscreen vorticity heatmap buffer
+  const gw = 192;
+  const gh = 140;
+  if (!ns.fieldCanvas) {
+    ns.fieldCanvas = document.createElement('canvas');
+    ns.fieldCanvas.width = gw;
+    ns.fieldCanvas.height = gh;
+    ns.fieldCtx = ns.fieldCanvas.getContext('2d');
+    ns.fieldImg = ns.fieldCtx.createImageData(gw, gh);
+  }
+  const data = ns.fieldImg.data;
+  const rc2 = Math.max(1e-6, m.rc * m.rc);
+  const invPiRc2 = 1.0 / (Math.PI * rc2);
+  const omegaRef = Math.max(0.6, Math.max(
+    Math.abs(lambOseenVorticityAt(ns.x1, ns.y1, ns)),
+    Math.abs(lambOseenVorticityAt(ns.x2, ns.y2, ns))
+  ) * 1.02);
+
+  for (let iy = 0; iy < gh; iy += 1) {
+    const wy = wMaxY - ((iy + 0.5) / gh) * (wMaxY - wMinY);
+    for (let ix = 0; ix < gw; ix += 1) {
+      const wx = wMinX + ((ix + 0.5) / gw) * (wMaxX - wMinX);
+      const d1 = (wx - ns.x1) * (wx - ns.x1) + (wy - ns.y1) * (wy - ns.y1);
+      const d2 = (wx - ns.x2) * (wx - ns.x2) + (wy - ns.y2) * (wy - ns.y2);
+      const wVal = invPiRc2 * (ns.gamma1 * Math.exp(-d1 / rc2) + ns.gamma2 * Math.exp(-d2 / rc2));
+      const [r, g, b] = nsSampleDivergingColor(wVal / omegaRef, isDark);
+      const p = (iy * gw + ix) * 4;
+      data[p] = r;
+      data[p + 1] = g;
+      data[p + 2] = b;
+      data[p + 3] = 255;
+    }
+  }
+  ns.fieldCtx.putImageData(ns.fieldImg, 0, 0);
+
+  c.save();
+  c.beginPath();
+  c.rect(fBox.x, fBox.y, fBox.w, fBox.h);
+  c.clip();
+  c.imageSmoothingEnabled = true;
+  c.drawImage(ns.fieldCanvas, fBox.x, fBox.y, fBox.w, fBox.h);
+
+  // Subtle world-fixed grid (slides visually as dipole translates!)
+  c.strokeStyle = isDark ? 'rgba(226,232,240,0.09)' : 'rgba(15,23,42,0.10)';
+  c.lineWidth = 1;
+  const gStartX = Math.floor(wMinX);
+  const gEndX = Math.ceil(wMaxX);
+  for (let gx = gStartX; gx <= gEndX; gx += 1) {
+    const px = toFX(gx);
+    c.beginPath();
+    c.moveTo(px, fBox.y);
+    c.lineTo(px, fBox.y + fBox.h);
+    c.stroke();
+  }
+  const gStartY = Math.floor(wMinY);
+  const gEndY = Math.ceil(wMaxY);
+  for (let gy = gStartY; gy <= gEndY; gy += 1) {
+    const py = toFY(gy);
+    c.beginPath();
+    c.moveTo(fBox.x, py);
+    c.lineTo(fBox.x + fBox.w, py);
+    c.stroke();
+  }
+
+  // Short RK2 streamlines seeded on a clean grid
+  c.lineWidth = 1.35;
+  c.strokeStyle = isDark ? 'rgba(248,250,252,0.24)' : 'rgba(15,23,42,0.22)';
+  const sCols = 9;
+  const sRows = 7;
+  for (let sy = 0; sy < sRows; sy += 1) {
+    for (let sx = 0; sx < sCols; sx += 1) {
+      let x = wMinX + ((sx + 0.5) / sCols) * (wMaxX - wMinX);
+      let y = wMinY + ((sy + 0.5) / sRows) * (wMaxY - wMinY);
+      const pts = [[toFX(x), toFY(y)]];
+      let valid = true;
+      for (let st = 0; st < 8; st += 1) {
+        const [u1a, v1a] = lambOseenVelocityAt(x, y, ns.x1, ns.y1, ns.gamma1, m.rc);
+        const [u2a, v2a] = lambOseenVelocityAt(x, y, ns.x2, ns.y2, ns.gamma2, m.rc);
+        const ux = u1a + u2a;
+        const uy = v1a + v2a;
+        const spd = Math.hypot(ux, uy);
+        if (spd < 0.02 || spd > 8.0) { valid = false; break; }
+        const ds = 0.11 / Math.max(0.28, spd);
+        const mx = x + 0.5 * ux * ds;
+        const my = y + 0.5 * uy * ds;
+        const [u1b, v1b] = lambOseenVelocityAt(mx, my, ns.x1, ns.y1, ns.gamma1, m.rc);
+        const [u2b, v2b] = lambOseenVelocityAt(mx, my, ns.x2, ns.y2, ns.gamma2, m.rc);
+        x += (u1b + u2b) * ds;
+        y += (v1b + v2b) * ds;
+        pts.push([toFX(x), toFY(y)]);
+      }
+      if (valid && pts.length > 3) {
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < pts.length; k += 1) c.lineTo(pts[k][0], pts[k][1]);
+        c.stroke();
+      }
+    }
+  }
+
+  // Velocity vector arrows on clean lattice
+  const aCols = 11;
+  const aRows = 8;
+  for (let ay = 0; ay < aRows; ay += 1) {
+    for (let ax = 0; ax < aCols; ax += 1) {
+      const wx = wMinX + ((ax + 0.5) / aCols) * (wMaxX - wMinX);
+      const wy = wMinY + ((ay + 0.5) / aRows) * (wMaxY - wMinY);
+      const [u1, v1] = lambOseenVelocityAt(wx, wy, ns.x1, ns.y1, ns.gamma1, m.rc);
+      const [u2, v2] = lambOseenVelocityAt(wx, wy, ns.x2, ns.y2, ns.gamma2, m.rc);
+      const ux = u1 + u2;
+      const uy = v1 + v2;
+      const spd = Math.hypot(ux, uy);
+      if (spd < 0.04) continue;
+      const lenPx = Math.min(34, 8 + spd * 18);
+      const ang = Math.atan2(-uy, ux);
+      const px = toFX(wx);
+      const py = toFY(wy);
+      const ex = px + Math.cos(ang) * lenPx;
+      const ey = py + Math.sin(ang) * lenPx;
+      const alpha = Math.min(0.82, 0.22 + spd * 0.45);
+      c.strokeStyle = isDark ? `rgba(248,250,252,${alpha.toFixed(2)})` : `rgba(15,23,42,${alpha.toFixed(2)})`;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(px, py);
+      c.lineTo(ex, ey);
+      c.stroke();
+      // Arrowhead
+      c.fillStyle = c.strokeStyle;
+      c.beginPath();
+      c.moveTo(ex, ey);
+      c.lineTo(ex - 6 * Math.cos(ang - 0.5), ey - 6 * Math.sin(ang - 0.5));
+      c.lineTo(ex - 6 * Math.cos(ang + 0.5), ey - 6 * Math.sin(ang + 0.5));
+      c.closePath();
+      c.fill();
+    }
+  }
+
+  // Trailing vortex center paths
+  if (ns.trail1.length > 1) {
+    const t1Pts = ns.trail1.map(([tx, ty]) => [toFX(tx), toFY(ty)]);
+    const t2Pts = ns.trail2.map(([tx, ty]) => [toFX(tx), toFY(ty)]);
+    drawGlowPath(c, t1Pts, ns.gamma1 >= 0 ? theme.amberSoft : theme.cyanSoft, 2.2, isDark, true);
+    drawGlowPath(c, t2Pts, ns.gamma2 >= 0 ? theme.amberSoft : theme.cyanSoft, 2.2, isDark, true);
+  }
+
+  // Separation connector line
+  const p1x = toFX(ns.x1);
+  const p1y = toFY(ns.y1);
+  const p2x = toFX(ns.x2);
+  const p2y = toFY(ns.y2);
+  c.strokeStyle = isDark ? 'rgba(255,255,255,0.65)' : 'rgba(15,23,42,0.58)';
+  c.lineWidth = 1.6;
+  c.setLineDash([5, 5]);
+  c.beginPath();
+  c.moveTo(p1x, p1y);
+  c.lineTo(p2x, p2y);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Core radius r_c(t) dashed rings
+  const rcPx = (m.rc / (wMaxX - wMinX)) * fBox.w;
+  const drawCoreOverlay = (px, py, gamma, lbl) => {
+    const col = gamma >= 0 ? (isDark ? '#fde047' : '#991b1b') : (isDark ? '#7dd3fc' : '#0f4c81');
+    c.strokeStyle = col;
+    c.lineWidth = 2.1;
+    c.setLineDash([6, 4]);
+    c.beginPath();
+    c.arc(px, py, Math.max(4, rcPx), 0, Math.PI * 2);
+    c.stroke();
+    c.setLineDash([]);
+    drawGlowDot(c, px, py, 5.5, col, isDark);
+    c.font = '700 13px "JetBrains Mono", monospace';
+    const labelText = `${lbl}: ${gamma >= 0 ? '+' : ''}${gamma.toFixed(1)}`;
+    const tw = c.measureText(labelText).width;
+    const lx = px - tw * 0.5 - 7;
+    const ly = py - 34;
+    drawRoundRectPath(c, lx, ly, tw + 14, 21, 5);
+    c.fillStyle = isDark ? 'rgba(5, 8, 20, 0.80)' : 'rgba(255, 255, 255, 0.88)';
+    c.fill();
+    c.strokeStyle = col;
+    c.lineWidth = 1.2;
+    c.stroke();
+    c.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(labelText, px, ly + 10.5);
+  };
+  drawCoreOverlay(p1x, p1y, ns.gamma1, 'Γ₁');
+  drawCoreOverlay(p2x, p2y, ns.gamma2, 'Γ₂');
+  c.restore();
+
+  // Frame & axis ticks around fBox
+  c.save();
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.8;
+  c.strokeRect(fBox.x, fBox.y, fBox.w, fBox.h);
+  c.font = '500 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  for (let dxTick = -4; dxTick <= 4; dxTick += 2) {
+    c.fillText((m.cx + dxTick).toFixed(1), toFX(m.cx + dxTick), fBox.y + fBox.h + 7);
+  }
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  for (let dyTick = -3; dyTick <= 3; dyTick += 1.5) {
+    c.fillText((m.cy + dyTick).toFixed(1), fBox.x - 10, toFY(m.cy + dyTick));
+  }
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.font = '600 14px Inter, sans-serif';
+  c.fillStyle = theme.text;
+  c.fillText('World Position x (comoving centroid frame)', fBox.x + fBox.w * 0.5, fBox.y + fBox.h + 29);
+
+  // Horizontal colorbar below x label (generous clearance from right status label)
+  const cbX = fBox.x + 68;
+  const cbY = 950;
+  const cbW = 340;
+  const cbH = 18;
+  for (let i = 0; i < 180; i += 1) {
+    const vn = -1 + (2 * i) / 179;
+    const [r, g, b] = nsSampleDivergingColor(vn, isDark);
+    c.fillStyle = `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+    c.fillRect(cbX + (i / 180) * cbW, cbY, cbW / 180 + 1, cbH);
+  }
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.2;
+  c.strokeRect(cbX, cbY, cbW, cbH);
+  c.font = '600 12.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  c.fillText(`−${omegaRef.toFixed(1)}`, cbX - 10, cbY + cbH * 0.5);
+  c.textAlign = 'left';
+  c.fillText(`+${omegaRef.toFixed(1)} ω`, cbX + cbW + 10, cbY + cbH * 0.5);
+
+  // Status badge on right of colorbar
+  c.textAlign = 'right';
+  c.fillStyle = theme.emerald;
+  c.fillText(`d = ${m.sep.toFixed(2)}  ·  r_c = ${m.rc.toFixed(2)}  ·  ${m.regime}`, fBox.x + fBox.w, cbY + cbH * 0.5);
+  c.restore();
+
+  // TOP RIGHT CARD: Enstrophy Z(t) & Core Diffusion r_c(t)
+  drawCardPanel(
+    c,
+    theme,
+    1152,
+    102,
+    720,
+    442,
+    'Enstrophy Z(t) & Core Radius r_c(t)',
+    `ν = ${ns.nu.toFixed(3)}`,
+    theme.emerald
+  );
+
+  const zBox = { x: 1226, y: 204, w: 576, h: 274 };
+  const tSpan = Math.max(8.0, ns.tMax);
+  const zMax = Math.max(
+    1.0,
+    ...ns.history.map((p) => p.Z),
+    (ns.gamma1 * ns.gamma1 + ns.gamma2 * ns.gamma2) / (2.5 * Math.PI * ns.rc0 * ns.rc0)
+  );
+  const rcMax = Math.max(1.8, m.sep * 0.85, m.rc * 1.25);
+  drawAxesBox(c, theme, zBox, 0, tSpan, 0, zMax, [0, 7, 14, 21, 28], [0, Number((zMax * 0.5).toFixed(1)), Number(zMax.toFixed(1))], 'Simulation Time t (s)', 'Enstrophy Z(t)');
+
+  const toZX = (tv) => zBox.x + (tv / tSpan) * zBox.w;
+  const toZY = (zv) => zBox.y + zBox.h - Math.min(1, zv / zMax) * zBox.h;
+  const toRY = (rv) => zBox.y + zBox.h - Math.min(1, rv / rcMax) * zBox.h;
+
+  // Legend above zBox (no overlap!)
+  c.save();
+  c.font = '600 12.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'bottom';
+  c.textAlign = 'left';
+  c.fillStyle = theme.emerald;
+  c.fillText('━━ Z(t) Enstrophy', zBox.x, zBox.y - 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('━━ r_c(t) Core Radius', zBox.x + 178, zBox.y - 8);
+  c.fillStyle = theme.rose;
+  c.fillText(`╌╌ d/2 = ${(m.sep * 0.5).toFixed(2)}`, zBox.x + 372, zBox.y - 8);
+
+  // Merger threshold line d/2 on r_c axis
+  const mergeY = toRY(0.5 * m.sep);
+  c.strokeStyle = theme.rose;
+  c.lineWidth = 1.5;
+  c.setLineDash([6, 5]);
+  c.beginPath();
+  c.moveTo(zBox.x, mergeY);
+  c.lineTo(zBox.x + zBox.w, mergeY);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Right-side ticks for r_c(t)
+  c.font = '500 12.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.amberSoft;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  for (const frac of [0, 0.5, 1.0]) {
+    const rv = frac * rcMax;
+    c.fillText(rv.toFixed(1), zBox.x + zBox.w + 8, toRY(rv));
+  }
+  c.restore();
+
+  if (ns.history.length > 1) {
+    drawGlowPath(c, ns.history.map((p) => [toZX(p.t), toZY(p.Z)]), theme.emerald, 2.6, isDark, false);
+    drawGlowPath(c, ns.history.map((p) => [toZX(p.t), toRY(p.rc)]), theme.amberSoft, 2.4, isDark, false);
+    const cur = ns.history[ns.history.length - 1];
+    drawGlowDot(c, toZX(cur.t), toZY(cur.Z), 5, theme.emerald, isDark);
+    drawGlowDot(c, toZX(cur.t), toRY(cur.rc), 5, theme.amberSoft, isDark);
+  }
+
+  // BOTTOM RIGHT CARD: Midline Cross-Section ω(s, t) & Telemetry Boxes
+  drawCardPanel(
+    c,
+    theme,
+    1152,
+    566,
+    720,
+    440,
+    'Midline Vorticity Slice ω(s, t)',
+    `Peak |ω| = ${omegaRef.toFixed(2)}`,
+    theme.amberSoft
+  );
+
+  const sBox = { x: 1226, y: 650, w: 618, h: 204 };
+  const sMax = Math.max(1.0, omegaRef * 1.15);
+  const sMin = (ns.gamma1 < 0 || ns.gamma2 < 0) ? -sMax : -sMax * 0.15;
+  drawAxesBox(
+    c,
+    theme,
+    sBox,
+    -4.5,
+    4.5,
+    sMin,
+    sMax,
+    [-4, -2, 0, 2, 4],
+    [Number(sMin.toFixed(1)), 0, Number(sMax.toFixed(1))],
+    'Coordinate s Along Vortex Axis',
+    'ω(s, t)'
+  );
+
+  const uxAxis = m.sep > 1e-4 ? (ns.x2 - ns.x1) / m.sep : 1.0;
+  const uyAxis = m.sep > 1e-4 ? (ns.y2 - ns.y1) / m.sep : 0.0;
+  const toSX = (sv) => sBox.x + ((sv + 4.5) / 9.0) * sBox.w;
+  const toSY = (wv) => sBox.y + sBox.h - ((wv - sMin) / (sMax - sMin)) * sBox.h;
+  const slicePts = [];
+  for (let i = 0; i <= 180; i += 1) {
+    const sv = -4.5 + (9.0 * i) / 180;
+    const wx = m.cx + sv * uxAxis;
+    const wy = m.cy + sv * uyAxis;
+    slicePts.push([toSX(sv), toSY(lambOseenVorticityAt(wx, wy, ns))]);
+  }
+  c.save();
+  c.beginPath();
+  c.moveTo(toSX(-4.5), toSY(0));
+  for (const [px, py] of slicePts) c.lineTo(px, py);
+  c.lineTo(toSX(4.5), toSY(0));
+  c.closePath();
+  c.fillStyle = isDark ? 'rgba(56, 189, 248, 0.18)' : 'rgba(15, 76, 129, 0.14)';
+  c.fill();
+  c.restore();
+  drawGlowPath(c, slicePts, theme.cyan, 2.6, isDark, false);
+
+  const nsBoxes = [
+    ['Γ_tot = Γ₁+Γ₂', `${m.gTot >= 0 ? '+' : ''}${m.gTot.toFixed(2)}`, theme.cyanSoft],
+    ['Enstrophy Z(t)', `${m.enstrophy.toFixed(3)}`, theme.emerald],
+    ['Core Radius r_c', `${m.rc.toFixed(3)}`, theme.amberSoft],
+    ['Separation d(t)', `${m.sep.toFixed(3)}`, theme.rose]
+  ];
+  nsBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 1174 + idx * 172;
+    const by = 932;
+    drawRoundRectPath(c, bx, by, 162, 54, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 10, by + 17);
+    c.font = '700 14.5px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 10, by + 38);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// MODEL 20: 1D Quantum Barrier Tunneling (Unitary Split-Step Fourier)
+// ---------------------------------------------------------------------------
+function ensureSchrodingerTables(st = state.schrodinger_tunneling) {
+  const N = st.gridN;
+  if (!st.bitRev || st.bitRev.length !== N) {
+    st.bitRev = new Uint32Array(N);
+    const bits = Math.round(Math.log2(N));
+    for (let i = 0; i < N; i += 1) {
+      let x = i;
+      let r = 0;
+      for (let b = 0; b < bits; b += 1) {
+        r = (r << 1) | (x & 1);
+        x >>= 1;
+      }
+      st.bitRev[i] = r;
+    }
+  }
+  const L = st.xMax - st.xMin;
+  const dx = L / N;
+  const dk = (2.0 * Math.PI) / L;
+  for (let i = 0; i < N; i += 1) {
+    const x = st.xMin + i * dx;
+    const halfA = 0.5 * st.width;
+    const ov = Math.max(0.0, Math.min(x + 0.5 * dx, halfA) - Math.max(x - 0.5 * dx, -halfA));
+    st.pot[i] = st.v0 * (ov / dx);
+    const vPhase = -0.5 * st.pot[i] * st.dt;
+    st.vCos[i] = Math.cos(vPhase);
+    st.vSin[i] = Math.sin(vPhase);
+
+    const kIdx = i < N / 2 ? i : i - N;
+    const kVal = kIdx * dk;
+    st.kArr[i] = kVal;
+    const kPhase = -0.5 * kVal * kVal * st.dt;
+    st.kinCos[i] = Math.cos(kPhase);
+    st.kinSin[i] = Math.sin(kPhase);
+  }
+}
+
+function ssfFftInPlace(re, im, bitRev, inverse) {
+  const N = re.length;
+  for (let i = 0; i < N; i += 1) {
+    const j = bitRev[i];
+    if (j > i) {
+      const tr = re[i]; re[i] = re[j]; re[j] = tr;
+      const ti = im[i]; im[i] = im[j]; im[j] = ti;
+    }
+  }
+  const sign = inverse ? 1.0 : -1.0;
+  for (let size = 2; size <= N; size <<= 1) {
+    const half = size >> 1;
+    const angStep = (sign * 2.0 * Math.PI) / size;
+    const wCos = Math.cos(angStep);
+    const wSin = Math.sin(angStep);
+    for (let start = 0; start < N; start += size) {
+      let curCos = 1.0;
+      let curSin = 0.0;
+      for (let k = 0; k < half; k += 1) {
+        const i1 = start + k;
+        const i2 = i1 + half;
+        const xr = curCos * re[i2] - curSin * im[i2];
+        const xi = curCos * im[i2] + curSin * re[i2];
+        re[i2] = re[i1] - xr;
+        im[i2] = im[i1] - xi;
+        re[i1] += xr;
+        im[i1] += xi;
+        const nextCos = curCos * wCos - curSin * wSin;
+        curSin = curCos * wSin + curSin * wCos;
+        curCos = nextCos;
+      }
+    }
+  }
+  if (inverse) {
+    const invN = 1.0 / N;
+    for (let i = 0; i < N; i += 1) {
+      re[i] *= invN;
+      im[i] *= invN;
+    }
+  }
+}
+
+function exactBarrierTransmission(E, V0, a) {
+  if (E <= 1e-12) return 0.0;
+  if (V0 <= 1e-12) return 1.0;
+  if (Math.abs(E - V0) < 1e-8) {
+    return 1.0 / (1.0 + 0.5 * a * a * V0);
+  }
+  if (E < V0) {
+    const kappa = Math.sqrt(2.0 * (V0 - E));
+    const ka = kappa * a;
+    if (ka > 28) return 0.0;
+    const sh = Math.sinh(ka);
+    return 1.0 / (1.0 + ((V0 * V0) / (4.0 * E * (V0 - E))) * sh * sh);
+  }
+  const q = Math.sqrt(2.0 * (E - V0));
+  const sn = Math.sin(q * a);
+  return 1.0 / (1.0 + ((V0 * V0) / (4.0 * E * (E - V0))) * sn * sn);
+}
+
+function wkbBarrierTransmission(E, V0, a) {
+  if (E <= 1e-12) return 0.0;
+  if (E >= V0) return 1.0;
+  const expArg = -2.0 * a * Math.sqrt(2.0 * (V0 - E));
+  if (expArg < -60) return 0.0;
+  return Math.exp(expArg);
+}
+
+function updateSchrodingerAnalytic(st = state.schrodinger_tunneling) {
+  const e0 = 0.5 * st.k0 * st.k0;
+  st.tExactE0 = exactBarrierTransmission(e0, st.v0, st.width);
+  st.tWkbE0 = wkbBarrierTransmission(e0, st.v0, st.width);
+  // Wavepacket-averaged exact transmission over Gaussian momentum distribution |phi(k)|^2
+  const s2 = st.sigma0 * st.sigma0;
+  let wSum = 0.0;
+  let tSum = 0.0;
+  for (let i = -60; i <= 60; i += 1) {
+    const dk = (i / 60) * (4.0 / st.sigma0);
+    const kv = st.k0 + dk;
+    if (kv <= 0.02) continue;
+    const wt = Math.exp(-2.0 * s2 * dk * dk);
+    wSum += wt;
+    tSum += wt * exactBarrierTransmission(0.5 * kv * kv, st.v0, st.width);
+  }
+  st.tExactWp = wSum > 0 ? tSum / wSum : st.tExactE0;
+}
+
+function resetSchrodinger(prewarm = true) {
+  const st = state.schrodinger_tunneling;
+  ensureSchrodingerTables(st);
+  updateSchrodingerAnalytic(st);
+  const N = st.gridN;
+  const dx = (st.xMax - st.xMin) / N;
+  st.simTime = 0.0;
+  st.stepCount = 0;
+  st.history = [];
+  st.maxNormErr = 0.0;
+
+  let normSum = 0.0;
+  const normPref = 1.0 / Math.pow(2.0 * Math.PI * st.sigma0 * st.sigma0, 0.25);
+  for (let i = 0; i < N; i += 1) {
+    const x = st.xMin + i * dx;
+    const env = normPref * Math.exp(-((x - st.x0) * (x - st.x0)) / (4.0 * st.sigma0 * st.sigma0));
+    const phase = st.k0 * (x - st.x0);
+    st.psiRe[i] = env * Math.cos(phase);
+    st.psiIm[i] = env * Math.sin(phase);
+    normSum += (st.psiRe[i] * st.psiRe[i] + st.psiIm[i] * st.psiIm[i]) * dx;
+  }
+  // Exact normalization to 1.000000000000
+  const invSqrt = 1.0 / Math.sqrt(normSum);
+  for (let i = 0; i < N; i += 1) {
+    st.psiRe[i] *= invSqrt;
+    st.psiIm[i] *= invSqrt;
+  }
+  st.normInit = 1.0;
+  recordSchrodingerSample(st);
+
+  if (prewarm) {
+    // Advance right to the dramatic splitting moment when wavepacket hits & tunnels through V0
+    const targetSteps = Math.max(80, Math.min(200, Math.round((Math.abs(st.x0) / Math.max(2.0, st.k0)) / st.dt)));
+    for (let s = 0; s < targetSteps; s += 1) {
+      stepSchrodinger(1);
+    }
+  }
+}
+
+function stepSchrodinger(numSteps = 2) {
+  const st = state.schrodinger_tunneling;
+  const N = st.gridN;
+  const re = st.psiRe;
+  const im = st.psiIm;
+  const vc = st.vCos;
+  const vs = st.vSin;
+  const kc = st.kinCos;
+  const ks = st.kinSin;
+  const br = st.bitRev;
+
+  for (let s = 0; s < numSteps; s += 1) {
+    // Half potential kick
+    for (let i = 0; i < N; i += 1) {
+      const r = re[i];
+      const m = im[i];
+      re[i] = r * vc[i] - m * vs[i];
+      im[i] = r * vs[i] + m * vc[i];
+    }
+    // Kinetic drift in k-space (unitary FFT pair)
+    ssfFftInPlace(re, im, br, false);
+    for (let i = 0; i < N; i += 1) {
+      const r = re[i];
+      const m = im[i];
+      re[i] = r * kc[i] - m * ks[i];
+      im[i] = r * ks[i] + m * kc[i];
+    }
+    ssfFftInPlace(re, im, br, true);
+    // Half potential kick
+    for (let i = 0; i < N; i += 1) {
+      const r = re[i];
+      const m = im[i];
+      re[i] = r * vc[i] - m * vs[i];
+      im[i] = r * vs[i] + m * vc[i];
+    }
+    st.simTime += st.dt;
+    st.stepCount += 1;
+    if (st.stepCount % 2 === 0) {
+      recordSchrodingerSample(st);
+    }
+  }
+
+  // Auto-loop before packet edges wrap around periodic domain [-20, 20]
+  const tWrap = (17.2 - st.x0) / Math.max(1.8, st.k0);
+  if (st.simTime >= Math.min(6.2, Math.max(3.6, tWrap))) {
+    resetSchrodinger(false);
+  }
+}
+
+function computeSchrodingerMetrics(st = state.schrodinger_tunneling) {
+  const N = st.gridN;
+  const dx = (st.xMax - st.xMin) / N;
+  const halfA = 0.5 * st.width;
+  let rProb = 0.0;
+  let bProb = 0.0;
+  let tProb = 0.0;
+  let xMean = 0.0;
+  let maxProb = 0.0;
+  for (let i = 0; i < N; i += 1) {
+    const x = st.xMin + i * dx;
+    const p = st.psiRe[i] * st.psiRe[i] + st.psiIm[i] * st.psiIm[i];
+    const w = p * dx;
+    if (x < -halfA) rProb += w;
+    else if (x > halfA) tProb += w;
+    else bProb += w;
+    xMean += x * w;
+    if (p > maxProb) maxProb = p;
+  }
+  const norm = rProb + bProb + tProb;
+  const normErr = Math.abs(norm - 1.0);
+  if (normErr > st.maxNormErr) st.maxNormErr = normErr;
+  const e0 = 0.5 * st.k0 * st.k0;
+  const eRatio = st.v0 > 0 ? e0 / st.v0 : 1.0;
+  const regime = e0 < st.v0 * 0.98 ? 'Tunneling (E < V₀)' : (e0 > st.v0 * 1.02 ? 'Over-Barrier (E > V₀)' : 'Critical (E ≈ V₀)');
+  return {
+    R: rProb,
+    B: bProb,
+    T: tProb,
+    norm,
+    normErr,
+    xMean,
+    maxProb,
+    e0,
+    eRatio,
+    regime
+  };
+}
+
+function recordSchrodingerSample(st) {
+  const m = computeSchrodingerMetrics(st);
+  st.history.push({ t: st.simTime, R: m.R, B: m.B, T: m.T, norm: m.norm });
+  if (st.history.length > 360) st.history.shift();
+}
+
+function renderSchrodingerTunneling(c, theme) {
+  const st = state.schrodinger_tunneling;
+  const m = computeSchrodingerMetrics(st);
+  const isDark = theme.isDark;
+
+  drawStudioChrome(
+    c,
+    theme,
+    MODEL_META.schrodinger_tunneling.tag,
+    `R = ${(m.R * 100).toFixed(1)}%  ·  T = ${(m.T * 100).toFixed(1)}%  ·  R+B+T = ${m.norm.toFixed(6)}`,
+    `1D Strang SSF (ħ=m=1) · V₀=${st.v0.toFixed(1)} · a=${st.width.toFixed(2)} · k₀=${st.k0.toFixed(2)} (E₀=${m.e0.toFixed(2)}) · |Norm−1|=${m.normErr.toExponential(1)}`
+  );
+
+  // TOP FULL-WIDTH CARD: Wavefunction & Rectangular Barrier
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    102,
+    1824,
+    452,
+    `1D Quantum Barrier Tunneling  |ψ(x, t)|², Re ψ, Im ψ  &  Potential V₀`,
+    `t = ${st.simTime.toFixed(2)}  ·  ${m.regime}  ·  E₀/V₀ = ${m.eRatio.toFixed(2)}`,
+    theme.cyan
+  );
+
+  const wRect = { x: 112, y: 186, w: 1696, h: 300 };
+  const xMin = -17.5;
+  const xMax = 17.5;
+  const toWX = (xv) => wRect.x + ((xv - xMin) / (xMax - xMin)) * wRect.w;
+  const baseY = wRect.y + wRect.h * 0.72; // zero baseline allowing clean negative Re/Im swings
+  const topSpace = baseY - (wRect.y + 38);
+  const eScaleMax = Math.max(16.0, st.v0 * 1.18, m.e0 * 1.25);
+  const toEY = (ev) => baseY - (ev / eScaleMax) * topSpace;
+  const probScale = topSpace * 1.55; // maps |psi|^2 ~ 0.45 nicely inside top band
+  const ampScale = (wRect.y + wRect.h - baseY - 12) * 1.15;
+
+  c.save();
+  c.fillStyle = theme.cardWell;
+  c.fillRect(wRect.x, wRect.y, wRect.w, wRect.h);
+  c.beginPath();
+  c.rect(wRect.x, wRect.y, wRect.w, wRect.h);
+  c.clip();
+
+  // Horizontal baseline y = 0
+  c.strokeStyle = isDark ? 'rgba(148,163,184,0.32)' : 'rgba(71,85,105,0.35)';
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(wRect.x, baseY);
+  c.lineTo(wRect.x + wRect.w, baseY);
+  c.stroke();
+
+  // Potential Barrier V(x) = V0 on [-a/2, +a/2]
+  const bx1 = toWX(-0.5 * st.width);
+  const bx2 = toWX(0.5 * st.width);
+  const byTop = toEY(st.v0);
+  c.fillStyle = isDark ? 'rgba(245, 158, 11, 0.24)' : 'rgba(180, 83, 9, 0.16)';
+  c.fillRect(bx1, byTop, Math.max(2, bx2 - bx1), baseY - byTop);
+  c.strokeStyle = theme.amberSoft;
+  c.lineWidth = 2.4;
+  c.beginPath();
+  c.moveTo(bx1, baseY);
+  c.lineTo(bx1, byTop);
+  c.lineTo(bx2, byTop);
+  c.lineTo(bx2, baseY);
+  c.stroke();
+
+  // Energy E0 dashed reference line
+  const e0Y = toEY(m.e0);
+  c.strokeStyle = theme.rose;
+  c.lineWidth = 1.6;
+  c.setLineDash([7, 5]);
+  c.beginPath();
+  c.moveTo(wRect.x, e0Y);
+  c.lineTo(wRect.x + wRect.w, e0Y);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Wavefunction curves from live SSF arrays
+  const N = st.gridN;
+  const dx = (st.xMax - st.xMin) / N;
+  const probPts = [];
+  const rePts = [];
+  const imPts = [];
+  for (let i = 0; i < N; i += 1) {
+    const xv = st.xMin + i * dx;
+    if (xv < xMin || xv > xMax) continue;
+    const re = st.psiRe[i];
+    const im = st.psiIm[i];
+    const prob = re * re + im * im;
+    const px = toWX(xv);
+    probPts.push([px, baseY - Math.min(topSpace + 18, prob * probScale)]);
+    rePts.push([px, baseY - re * ampScale]);
+    imPts.push([px, baseY - im * ampScale]);
+  }
+
+  // Shaded probability density |psi|^2
+  if (probPts.length > 1) {
+    c.beginPath();
+    c.moveTo(probPts[0][0], baseY);
+    for (const [px, py] of probPts) c.lineTo(px, py);
+    c.lineTo(probPts[probPts.length - 1][0], baseY);
+    c.closePath();
+    c.fillStyle = isDark ? 'rgba(52, 211, 153, 0.25)' : 'rgba(11, 99, 67, 0.18)';
+    c.fill();
+  }
+  drawGlowPath(c, imPts, theme.amberSoft, 1.4, isDark, true);
+  drawGlowPath(c, rePts, theme.cyan, 1.9, isDark, false);
+  drawGlowPath(c, probPts, theme.emerald, 2.7, isDark, false);
+
+  // Region percentage callouts
+  c.font = '700 13.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'top';
+  c.textAlign = 'left';
+  c.fillStyle = theme.rose;
+  c.fillText(`R = ${(m.R * 100).toFixed(1)}% (Reflected)`, wRect.x + 18, wRect.y + 42);
+  c.textAlign = 'center';
+  c.fillStyle = theme.amberSoft;
+  c.fillText(`V₀=${st.v0.toFixed(1)} · B=${(m.B * 100).toFixed(1)}%`, 0.5 * (bx1 + bx2), Math.max(wRect.y + 12, byTop - 22));
+  c.textAlign = 'right';
+  c.fillStyle = theme.emerald;
+  c.fillText(`T = ${(m.T * 100).toFixed(1)}% (Transmitted)`, wRect.x + wRect.w - 18, wRect.y + 42);
+  c.textAlign = 'left';
+  c.fillStyle = theme.rose;
+  c.font = '600 12px "JetBrains Mono", monospace';
+  c.fillText(`E₀ = ½k₀² = ${m.e0.toFixed(2)}`, wRect.x + 18, Math.min(baseY - 18, Math.max(wRect.y + 66, e0Y - 17)));
+  c.restore();
+
+  // Frame, ticks & non-overlapping top legend bar
+  c.save();
+  c.strokeStyle = theme.axis;
+  c.lineWidth = 1.6;
+  c.strokeRect(wRect.x, wRect.y, wRect.w, wRect.h);
+  c.font = '500 13.5px "JetBrains Mono", monospace';
+  c.fillStyle = theme.muted;
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  for (const xt of [-15, -10, -5, 0, 5, 10, 15]) {
+    c.fillText(String(xt), toWX(xt), wRect.y + wRect.h + 7);
+  }
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+  c.fillText('V, |ψ|²', wRect.x - 10, wRect.y + 26);
+  c.fillText('0', wRect.x - 10, baseY);
+
+  c.textAlign = 'left';
+  c.font = '600 13px "JetBrains Mono", monospace';
+  c.fillStyle = theme.emerald;
+  c.fillText('▓ |ψ(x,t)|²', wRect.x + 18, wRect.y + 18);
+  c.fillStyle = theme.cyan;
+  c.fillText('━━ Re ψ', wRect.x + 138, wRect.y + 18);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('╌╌ Im ψ', wRect.x + 230, wRect.y + 18);
+  c.fillStyle = theme.amber;
+  c.fillText('█ Barrier V₀', wRect.x + 324, wRect.y + 18);
+  c.fillStyle = theme.muted;
+  c.textAlign = 'right';
+  c.fillText('Position x (natural units ħ = m = 1)', wRect.x + wRect.w - 4, wRect.y + wRect.h + 33);
+  c.restore();
+
+  // BOTTOM LEFT CARD: Transmission T(E) vs Energy Ratio E / V₀ (Exact vs WKB)
+  drawCardPanel(
+    c,
+    theme,
+    48,
+    576,
+    900,
+    430,
+    'Transmission T(E) vs. Energy E / V₀  (Exact & WKB)',
+    `a = ${st.width.toFixed(2)}  ·  V₀ = ${st.v0.toFixed(1)}`,
+    theme.emerald
+  );
+
+  const eBox = { x: 116, y: 672, w: 800, h: 196 };
+  drawAxesBox(c, theme, eBox, 0.0, 2.5, 0.0, 1.05, [0, 0.5, 1.0, 1.5, 2.0, 2.5], [0, 0.2, 0.4, 0.6, 0.8, 1.0], 'Energy Ratio E / V₀', 'T(E)');
+  const toTX = (ratio) => eBox.x + (ratio / 2.5) * eBox.w;
+  const toTY = (tv) => eBox.y + eBox.h - (tv / 1.05) * eBox.h;
+
+  // Legend cleanly above plot box
+  c.save();
+  c.font = '600 12.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'bottom';
+  c.textAlign = 'left';
+  c.fillStyle = theme.emerald;
+  c.fillText('━━ Exact T(E)', eBox.x, eBox.y - 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('╌╌ WKB Approx.', eBox.x + 148, eBox.y - 8);
+  c.fillStyle = theme.rose;
+  c.fillText('● Live T_num', eBox.x + 312, eBox.y - 8);
+
+  // Shade sub-barrier region E < V0
+  c.fillStyle = isDark ? 'rgba(245, 158, 11, 0.09)' : 'rgba(180, 83, 9, 0.07)';
+  c.fillRect(eBox.x, eBox.y, toTX(1.0) - eBox.x, eBox.h);
+  c.strokeStyle = isDark ? 'rgba(245, 158, 11, 0.45)' : 'rgba(180, 83, 9, 0.45)';
+  c.lineWidth = 1.4;
+  c.setLineDash([4, 4]);
+  c.beginPath();
+  c.moveTo(toTX(1.0), eBox.y);
+  c.lineTo(toTX(1.0), eBox.y + eBox.h);
+  c.stroke();
+  c.setLineDash([]);
+  c.restore();
+
+  const exactPts = [];
+  const wkbPts = [];
+  for (let i = 0; i <= 200; i += 1) {
+    const ratio = (2.5 * i) / 200;
+    const E = ratio * st.v0;
+    exactPts.push([toTX(ratio), toTY(exactBarrierTransmission(E, st.v0, st.width))]);
+    wkbPts.push([toTX(ratio), toTY(wkbBarrierTransmission(E, st.v0, st.width))]);
+  }
+  drawGlowPath(c, wkbPts, theme.amberSoft, 2.0, isDark, true);
+  drawGlowPath(c, exactPts, theme.emerald, 2.6, isDark, false);
+
+  // Current packet E0/V0 marker
+  const curRatioClamped = Math.min(2.48, Math.max(0.02, m.eRatio));
+  c.save();
+  c.strokeStyle = theme.cyanSoft;
+  c.lineWidth = 1.4;
+  c.setLineDash([3, 3]);
+  c.beginPath();
+  c.moveTo(toTX(curRatioClamped), eBox.y);
+  c.lineTo(toTX(curRatioClamped), eBox.y + eBox.h);
+  c.stroke();
+  c.restore();
+  drawGlowDot(c, toTX(curRatioClamped), toTY(st.tExactE0), 5.5, theme.emerald, isDark);
+  drawGlowDot(c, toTX(curRatioClamped), toTY(m.T), 5.5, theme.rose, isDark);
+
+  const stLeftBoxes = [
+    ['Reflection R(t)', `${(m.R * 100).toFixed(2)}%`, theme.rose],
+    ['Transmission T(t)', `${(m.T * 100).toFixed(2)}%`, theme.emerald],
+    ['R + T (excl. B)', `${(m.R + m.T).toFixed(4)}`, theme.cyanSoft],
+    ['Barrier Prob B(t)', `${(m.B * 100).toFixed(2)}%`, theme.amberSoft]
+  ];
+  stLeftBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 74 + idx * 214;
+    const by = 936;
+    drawRoundRectPath(c, bx, by, 202, 54, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 17);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 38);
+  });
+
+  // BOTTOM RIGHT CARD: Probability History & Unitarity Check
+  drawCardPanel(
+    c,
+    theme,
+    972,
+    576,
+    900,
+    430,
+    'Probability History R(t), B(t), T(t) & Unitarity',
+    `Norm = ${m.norm.toFixed(6)}`,
+    theme.amberSoft
+  );
+
+  const hBox = { x: 1040, y: 672, w: 800, h: 196 };
+  const tMaxPlot = Math.max(4.5, st.simTime * 1.15);
+  drawAxesBox(c, theme, hBox, 0, tMaxPlot, 0, 1.08, [0, 1, 2, 3, 4], [0, 0.2, 0.4, 0.6, 0.8, 1.0], 'Time t (ħ/E units)', 'Probability');
+  const toHX = (tv) => hBox.x + Math.min(1, tv / tMaxPlot) * hBox.w;
+  const toHY = (pv) => hBox.y + hBox.h - Math.min(1.06, pv) / 1.08 * hBox.h;
+
+  c.save();
+  c.font = '600 12.5px "JetBrains Mono", monospace';
+  c.textBaseline = 'bottom';
+  c.textAlign = 'left';
+  c.fillStyle = theme.cyan;
+  c.fillText('━━ Norm=1', hBox.x, hBox.y - 8);
+  c.fillStyle = theme.rose;
+  c.fillText('━━ R(t)', hBox.x + 124, hBox.y - 8);
+  c.fillStyle = theme.emerald;
+  c.fillText('━━ T(t)', hBox.x + 216, hBox.y - 8);
+  c.fillStyle = theme.amberSoft;
+  c.fillText('━━ B(t) barrier', hBox.x + 308, hBox.y - 8);
+  c.restore();
+
+  if (st.history.length > 1) {
+    drawGlowPath(c, st.history.map((p) => [toHX(p.t), toHY(p.norm)]), theme.cyan, 2.0, isDark, false);
+    drawGlowPath(c, st.history.map((p) => [toHX(p.t), toHY(p.R)]), theme.rose, 2.4, isDark, false);
+    drawGlowPath(c, st.history.map((p) => [toHX(p.t), toHY(p.T)]), theme.emerald, 2.5, isDark, false);
+    drawGlowPath(c, st.history.map((p) => [toHX(p.t), toHY(p.B)]), theme.amberSoft, 2.1, isDark, false);
+  }
+
+  const stRightBoxes = [
+    ['|Norm − 1| Max', `${st.maxNormErr.toExponential(2)}`, theme.cyanSoft],
+    ['T_exact (E₀)', `${(st.tExactE0 * 100).toFixed(2)}%`, theme.emerald],
+    ['T_WKB (E₀)', `${(st.tWkbE0 * 100).toFixed(2)}%`, theme.amberSoft],
+    ['T_wp (Gaussian)', `${(st.tExactWp * 100).toFixed(2)}%`, theme.rose]
+  ];
+  stRightBoxes.forEach(([lbl, val, col], idx) => {
+    const bx = 998 + idx * 214;
+    const by = 936;
+    drawRoundRectPath(c, bx, by, 202, 54, 8);
+    c.fillStyle = theme.cardWell;
+    c.fill();
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.font = '600 11.5px Inter, sans-serif';
+    c.fillStyle = theme.muted;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(lbl, bx + 11, by + 17);
+    c.font = '700 15px "JetBrains Mono", monospace';
+    c.fillStyle = col;
+    c.fillText(val, bx + 11, by + 38);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
 function renderControlsAndTelemetry() {
@@ -9023,6 +10278,74 @@ function renderControlsAndTelemetry() {
     addRange('ctrl-qho-omega', 'Angular Frequency ω', 0.6, 2.4, 0.05, state.quantum_harmonic_oscillator.omega, (v) => v.toFixed(2), (v) => {
       state.quantum_harmonic_oscillator.omega = v;
     });
+  } else if (state.activeModel === 'navier_stokes_vortex') {
+    const item = document.createElement('div');
+    item.className = 'slider-item';
+    const head = document.createElement('div');
+    head.className = 'slider-head';
+    const lbl = document.createElement('label');
+    lbl.setAttribute('for', 'ctrl-ns-preset');
+    lbl.textContent = 'Vortex Pair Preset';
+    head.appendChild(lbl);
+    const sel = document.createElement('select');
+    sel.id = 'ctrl-ns-preset';
+    sel.className = 'slider-select';
+    for (const [val, text] of [
+      ['dipole', 'Dipole (Γ₂ = −Γ₁)'],
+      ['corotating', 'Co-Rotating Merger (Γ₂ = +Γ₁)'],
+      ['asymmetric', 'Asymmetric Pair (Γ₁=6, Γ₂=−3)']
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = text;
+      if (state.navier_stokes_vortex.preset === val) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      const ns = state.navier_stokes_vortex;
+      ns.preset = sel.value;
+      if (sel.value === 'dipole') {
+        ns.gamma1 = 5.0; ns.gamma2 = -5.0; ns.nu = 0.035; ns.d0 = 2.0;
+      } else if (sel.value === 'corotating') {
+        ns.gamma1 = 5.0; ns.gamma2 = 5.0; ns.nu = 0.045; ns.d0 = 2.0;
+      } else {
+        ns.gamma1 = 6.0; ns.gamma2 = -3.0; ns.nu = 0.035; ns.d0 = 2.1;
+      }
+      resetNavierStokes(true);
+      renderControlsAndTelemetry();
+    });
+    item.append(head, sel);
+    container.appendChild(item);
+
+    addRange('ctrl-ns-g1', 'Circulation Γ₁', -8.0, 8.0, 0.2, state.navier_stokes_vortex.gamma1, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`, (v) => {
+      state.navier_stokes_vortex.gamma1 = v;
+      resetNavierStokes(true);
+    });
+    addRange('ctrl-ns-g2', 'Circulation Γ₂', -8.0, 8.0, 0.2, state.navier_stokes_vortex.gamma2, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`, (v) => {
+      state.navier_stokes_vortex.gamma2 = v;
+      resetNavierStokes(true);
+    });
+    addRange('ctrl-ns-nu', 'Viscosity ν', 0.005, 0.15, 0.005, state.navier_stokes_vortex.nu, (v) => v.toFixed(3), (v) => {
+      state.navier_stokes_vortex.nu = v;
+      resetNavierStokes(true);
+    });
+    addRange('ctrl-ns-d0', 'Initial Separation d₀', 1.0, 4.0, 0.1, state.navier_stokes_vortex.d0, (v) => v.toFixed(1), (v) => {
+      state.navier_stokes_vortex.d0 = v;
+      resetNavierStokes(true);
+    });
+  } else if (state.activeModel === 'schrodinger_tunneling') {
+    addRange('ctrl-st-v0', 'Barrier Height V₀', 2.0, 24.0, 0.5, state.schrodinger_tunneling.v0, (v) => v.toFixed(1), (v) => {
+      state.schrodinger_tunneling.v0 = v;
+      resetSchrodinger(true);
+    });
+    addRange('ctrl-st-a', 'Barrier Width a', 0.4, 3.2, 0.1, state.schrodinger_tunneling.width, (v) => v.toFixed(2), (v) => {
+      state.schrodinger_tunneling.width = v;
+      resetSchrodinger(true);
+    });
+    addRange('ctrl-st-k0', 'Incident Momentum k₀', 2.0, 7.5, 0.1, state.schrodinger_tunneling.k0, (v) => v.toFixed(2), (v) => {
+      state.schrodinger_tunneling.k0 = v;
+      resetSchrodinger(true);
+    });
   }
 
   updateTelemetryOnly();
@@ -9187,6 +10510,23 @@ function updateTelemetryOnly() {
       ['Uncertainty Δx·Δp/ħ', `${m.uncertainty.toFixed(4)} ${m.uncertainty <= 0.505 ? '(min!)' : ''}`],
       ['Norm ∫|ψ|²dx', `${m.normCheck.toFixed(4)} · ${m.isCoh ? '|α⟩' : `|n=${state.quantum_harmonic_oscillator.n}⟩`}`]
     ];
+  } else if (state.activeModel === 'navier_stokes_vortex') {
+    const m = computeNavierStokesMetrics();
+    items = [
+      ['Total Circulation Γ_tot', `${m.gTot >= 0 ? '+' : ''}${m.gTot.toFixed(2)} (${m.regime})`],
+      ['Exact Enstrophy Z(t)', `${m.enstrophy.toFixed(4)} (Re_Γ=${m.reGamma.toFixed(0)})`],
+      ['Core Radius r_c(t)', `${m.rc.toFixed(3)} (r_c/d=${m.ratio.toFixed(2)})`],
+      ['Pair Separation d(t)', `${m.sep.toFixed(3)} · t=${state.navier_stokes_vortex.simTime.toFixed(2)}s`]
+    ];
+  } else if (state.activeModel === 'schrodinger_tunneling') {
+    const st = state.schrodinger_tunneling;
+    const m = computeSchrodingerMetrics(st);
+    items = [
+      ['Transmission T (num)', `${(m.T * 100).toFixed(2)}% (wp: ${(st.tExactWp * 100).toFixed(2)}%)`],
+      ['Reflection R (num)', `${(m.R * 100).toFixed(2)}% (B: ${(m.B * 100).toFixed(2)}%)`],
+      ['Unitarity R + B + T', `${m.norm.toFixed(6)} (Δ=${m.normErr.toExponential(1)})`],
+      ['WKB vs Exact (E₀)', `${(st.tWkbE0 * 100).toFixed(2)}% vs ${(st.tExactE0 * 100).toFixed(2)}%`]
+    ];
   }
 
   list.innerHTML = '';
@@ -9291,6 +10631,12 @@ function tick(ts) {
     } else if (state.activeModel === 'quantum_harmonic_oscillator') {
       state.quantum_harmonic_oscillator.simTime += dt;
       updateTelemetryOnly();
+    } else if (state.activeModel === 'navier_stokes_vortex') {
+      stepNavierStokes(dt * 1.1);
+      updateTelemetryOnly();
+    } else if (state.activeModel === 'schrodinger_tunneling') {
+      stepSchrodinger(2);
+      updateTelemetryOnly();
     }
   }
 
@@ -9313,6 +10659,8 @@ function tick(ts) {
   else if (state.activeModel === 'coupled_oscillators') renderCoupledOscillators(ctx, theme);
   else if (state.activeModel === 'maxwell_em_wave') renderMaxwellEmWave(ctx, theme);
   else if (state.activeModel === 'quantum_harmonic_oscillator') renderQuantumHarmonicOscillator(ctx, theme);
+  else if (state.activeModel === 'navier_stokes_vortex') renderNavierStokesVortex(ctx, theme);
+  else if (state.activeModel === 'schrodinger_tunneling') renderSchrodingerTunneling(ctx, theme);
 
   window.requestAnimationFrame(tick);
 }
@@ -10093,6 +11441,29 @@ function handleModelAction() {
     const sel = document.getElementById('ctrl-qho-mode');
     if (sel) sel.value = state.quantum_harmonic_oscillator.mode;
     updateTelemetryOnly();
+  } else if (state.activeModel === 'navier_stokes_vortex') {
+    const ns = state.navier_stokes_vortex;
+    const isDipole = ns.gamma1 * ns.gamma2 < 0;
+    if (isDipole) {
+      ns.preset = 'corotating';
+      ns.gamma1 = 5.0;
+      ns.gamma2 = 5.0;
+      ns.nu = 0.045;
+    } else {
+      ns.preset = 'dipole';
+      ns.gamma1 = 5.0;
+      ns.gamma2 = -5.0;
+      ns.nu = 0.035;
+    }
+    resetNavierStokes(true);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    renderControlsAndTelemetry();
+  } else if (state.activeModel === 'schrodinger_tunneling') {
+    resetSchrodinger(false);
+    state.playing = true;
+    document.getElementById('btn-sim-play').textContent = 'Pause';
+    updateTelemetryOnly();
   }
 }
 
@@ -10202,6 +11573,18 @@ function resetCurrentModel() {
     state.quantum_harmonic_oscillator.alphaAbs = 1.6;
     state.quantum_harmonic_oscillator.omega = 1.2;
     state.quantum_harmonic_oscillator.simTime = 0.65;
+  } else if (state.activeModel === 'navier_stokes_vortex') {
+    state.navier_stokes_vortex.preset = 'dipole';
+    state.navier_stokes_vortex.gamma1 = 5.0;
+    state.navier_stokes_vortex.gamma2 = -5.0;
+    state.navier_stokes_vortex.nu = 0.035;
+    state.navier_stokes_vortex.d0 = 2.0;
+    resetNavierStokes(true);
+  } else if (state.activeModel === 'schrodinger_tunneling') {
+    state.schrodinger_tunneling.v0 = 10.0;
+    state.schrodinger_tunneling.width = 0.9;
+    state.schrodinger_tunneling.k0 = 4.3;
+    resetSchrodinger(true);
   }
   state.playing = true;
   renderControlsAndTelemetry();
@@ -10213,6 +11596,8 @@ function initLab() {
   resetLorenzRun();
   resetCoupledOscillators();
   resetMaxwellEm(true);
+  resetNavierStokes(true);
+  resetSchrodinger(true);
 
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -10275,7 +11660,7 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator, ?theme=paper)
+  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator|navier_stokes_vortex|schrodinger_tunneling, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
   const reqTheme = params.get('theme');
   if (reqTheme === 'paper' || reqTheme === 'dark') {

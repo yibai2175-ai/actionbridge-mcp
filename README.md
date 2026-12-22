@@ -1,12 +1,12 @@
 # ActionBridge MCP
 
-Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 18-Model 60fps Interactive STEM Lab v5.0**, **9-Check 3-State Physics LaTeX Linter**, and **1080p Broadcast Showcase**.
+Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 20-Model 60fps Interactive STEM Lab v5.5**, **9-Check 3-State Physics LaTeX Linter**, and **1080p Broadcast Showcase**.
 
 - **Live Web Workbench (Cloud Run):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
-- **Interactive 60fps STEM Lab v5.0 & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
+- **Interactive 60fps STEM Lab v5.5 & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
 - **Live 1080p Video Showcase (`/showcase`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
 - **Self-Serve Order Claim & License Vault (`/claim`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-- **SEO & GEO Hub (58 routes, 13 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [13 Free Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
+- **SEO & GEO Hub (66 routes, 15 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [15 Free Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
 - **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md) · **[Read on Dev.to](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)**
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
 
@@ -50,9 +50,9 @@ The deterministic analyzer ([`lib/diagnose.mjs`](lib/diagnose.mjs), **v1.5.0**) 
 
 ---
 
-## Interactive Browser Lab v5.0 (`/lab`) & Physics LaTeX Auto-Fixer
+## Interactive Browser Lab v5.5 (`/lab`) & Physics LaTeX Auto-Fixer
 
-The live Cloud Run deployment also hosts the **Interactive STEM Lab v5.0** ([`public/lab.html`](public/lab.html), [`public/lab.js`](public/lab.js)):
+The live Cloud Run deployment also hosts the **Interactive STEM Lab v5.5** ([`public/lab.html`](public/lab.html), [`public/lab.js`](public/lab.js)):
 
 - **16-Model 60fps HTML5 Canvas Sandbox:** Real-time explorers for **1. Photonic Time-Reflection**, **2. Joukowsky Airfoil Lift**, **3. Shifted Extrema & Conic Focal Chords**, **4. 8×8 2D Cosine Basis Reconstruction**, **5. Quantum Bloch Sphere & Lindblad Decoherence**, **6. 1D Topological SSH Winding & Exact `N=16` Edge Zero-Modes**, **7. Hofstadter Butterfly Fractal Spectrum**, **8. Elliptic Curve Group Law (`y² = x³ + ax + b`)**, **9. Mohr's Circle & Euler Column Buckling**, **10. Neural Saddle Point Escape (SGD vs. Heavy-Ball Momentum)**, **11. Double Pendulum Chaos (Twin RK4)**, **12. Complex Fourier Epicycles (DFT `N=1..32`)**, **13. Lorenz Strange Attractor Chaos (Twin RK4 3D)**, **14. 2D Double-Slit Optical & Quantum Wave Interference**, **15. Schwarzschild Gravitational Lensing & Photon Sphere (RK4 Binet)**, and **16. Coupled Harmonic Oscillators, Normal Modes & Beats** — with **Dark Cinema ↔ Lecture Paper** theme switching, shareable `?model=&theme=` deep links (`#btn-share-model`), **1920×1080 PNG**, and **5s WebM `MediaRecorder` clip export**.
 - **Deterministic 9-Check, 3-State Physics LaTeX Linter & 1-Click Auto-Fixer (`POST /api/latex-audit` & `POST /api/latex-autofix`, [`lib/latex-audit.mjs`](lib/latex-audit.mjs)):** Zero-GenAI equation referee returning explicit **`VERIFIED` / `REFUTED` / `UNDECIDED`** verdicts (`#latex-verdict-badge`) + one-click deterministic repair (`Copy .tex` / `Download .tex`) covering balanced math delimiters/environments, symbol & subscript drift, `\vec` vs. `\mathbf` mixing, italic `dx/dt` differentials, unclosed `\left`/`\right` & commutators, missing `\label{eq:...}` tags, wide two-column PRB/APS overflow (`>75` tokens), dropped physical constants (`\hbar`, $k_B$, $c$), and **`NUMERIC_IDENTITY_SANITY`** (Check #9).
@@ -68,7 +68,7 @@ The live Cloud Run deployment also hosts the **Interactive STEM Lab v5.0** ([`pu
    Authenticated via Google Sign-In (Firebase Auth Bearer ID token). The Express backend re-runs `diagnoseMigration` and `isSafePublicHttpsUrl` checks server-side, computes a user-scoped slug (`<base>-<sha256_uid_8>`), and executes Firestore transactions (`actionbridge-db`) via Firebase Admin SDK to enforce ownership, active license entitlements, and plan bridge quotas. Direct client `create`/`update` writes on `/bridges` and all client writes on `/entitlements`, `/gumroad_sales`, and `/custom_orders` are denied in `firestore.rules`.
 
 3. **Self-Serve Gumroad Claim Vault & Licensing (`POST /api/claim/verify`, `POST /api/license/verify`, `/claim`)**  
-   Verifies Gumroad orders by `Sale ID + Checkout Email` or `License Key` server-side (`https://api.gumroad.com/v2/licenses/verify` + webhook-synced `gumroad_sales`), activates `entitlements/{uid}` for Pass/Pro plans, issues short-lived HMAC-signed ZIP downloads (`GET /api/claim/download`) across **Packs 01–05 v2.0, Pack 06 v5.0, the Starter Pack v3.0 & the All-Access Bundle v4.0**, and accepts custom brief submissions (`POST /api/claim/custom-brief`) for both `$79/$149` Custom STEM Reels and the `$149` 48h MCP Migration Sprint.
+   Verifies Gumroad orders by `Sale ID + Checkout Email` or `License Key` server-side (`https://api.gumroad.com/v2/licenses/verify` + webhook-synced `gumroad_sales`), activates `entitlements/{uid}` for Pass/Pro plans, issues short-lived HMAC-signed ZIP downloads (`GET /api/claim/download`) across **Packs 01–05 v2.0, Pack 06 v5.0, the Starter Pack v4.0 & the All-Access Bundle v4.0**, and accepts custom brief submissions (`POST /api/claim/custom-brief`) for both `$79/$149` Custom STEM Reels and the `$149` 48h MCP Migration Sprint.
 
 4. **Portable `SKILL.md` + Cloudflare Worker OAuth 2.1 Exporter (`POST /api/export-bundle`)**  
    Generates `SKILL.md`, `.mcp.json`, and a ready-to-deploy `@cloudflare/workers-oauth-provider` TypeScript Worker (`cloudflare-worker/package.json`, `cloudflare-worker/wrangler.toml`, `cloudflare-worker/src/index.ts`) implementing Streamable HTTP `/mcp` and `/.well-known/oauth-protected-resource`.
@@ -97,10 +97,10 @@ All 12 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showca
 | **Pack 03 v2.0 — Visual Algorithms & Quantum Wave Suite (7 Scenes)** | 7 pure-NumPy scripts: 2D DCT, RANDU vs. Xoshiro256** FFT, 180° shutter, Bloch phasors, 2.5D parallax, thin-lens polygonal bokeh PSF & neural saddle escape — **$14 w/ `ALGO14`** (reg. `$19`) | **[Get Pack 03 v2.0 ($14)](https://yibai4.gumroad.com/l/nvhfdx)** |
 | **Pack 04 v2.0 — AP/IB/Olympiad Math & Physics Kit (6 Workbooks)** | 6 Spring 2027 editable `.tex` workbooks (100/100 LaTeX Referee verified), compiled study PDFs, rubrics & zero-TeXLive Python plotters — **$14 w/ `CALC14`** (reg. `$19`) | **[Get Pack 04 v2.0 ($14)](https://yibai4.gumroad.com/l/evgdqu)** |
 | **Pack 05 v2.0 — 100+ Animation Dual-Theme PPTX Pack (232 Anims)** | Ivory Editorial + Obsidian Neon Cinema 10-slide motion decks (116 native F5 animations/deck, 9 Morph transitions) — **$9 w/ `DECK9`** (reg. `$15`) | **[Get Pack 05 v2.0 ($9)](https://yibai4.gumroad.com/l/gngmvv)** |
-| **Free Python STEM & OAuth 2.1 MCP Starter Pack v3.0** | 6-scene Google Colab sampler (DCT, Photonic, Hofstadter, Neural Saddle, Double Pendulum, Fourier Epicycles), offline LaTeX & `SKILL.md` quickstarts, RFC 9728 cheat sheet & promo codes — **$0+ (Pay what you want)** | **[Get Free Pack v3.0 ($0+)](https://yibai4.gumroad.com/l/adsbb)** |
+| **Free Python STEM & OAuth 2.1 MCP Starter Pack v4.0** | 6-scene Google Colab sampler (DCT, Photonic, Hofstadter, Neural Saddle, Double Pendulum, Fourier Epicycles), offline LaTeX & `SKILL.md` quickstarts, RFC 9728 cheat sheet & promo codes — **$0+ (Pay what you want)** | **[Get Free Pack v3.0 ($0+)](https://yibai4.gumroad.com/l/adsbb)** |
 | **48h Custom Equation-Driven STEM Animation** | Bespoke SymPy-verified 1080p reel (`16:9` and/or `9:16`): **$79 Starter** (15s) / **$149 Lecture Cut** (30–45s) | **[Commission Reel ($79/$149)](https://yibai4.gumroad.com/l/kodakm)** |
 
-### Live Public Streamable HTTP MCP Server (`v1.9.0`)
+### Live Public Streamable HTTP MCP Server (`v2.0.0`)
 
 Registered under **`io.github.yibai2175-ai/actionbridge-mcp`** (zero API key required):
 
@@ -110,9 +110,9 @@ claude mcp add --transport http actionbridge https://actionbridge-mcp-hf3mflzhvq
 
 Exposes **7** deterministic read-only tools: `diagnose_openapi_mcp_migration`, `convert_gpt_prompt_to_skill_md`, `audit_rfc9728_config`, **`audit_mcp_tool_security`**, `audit_physics_latex`, `autofix_physics_latex`, and `generate_mcp_migration_plan`. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
 
-### Companion Open-Source Repositories (12 MIT Repos)
+### Companion Open-Source Repositories (14 MIT Repos)
 
-- **ActionBridge MCP Workbench & 7-Tool Server (`v1.9.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
+- **ActionBridge MCP Workbench & 7-Tool Server (`v2.0.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
 - **MCP 10-Check Security & Tool-Poisoning Audit CLI (`v1.0.0`):** [`yibai2175-ai/mcp-security-audit`](https://github.com/yibai2175-ai/mcp-security-audit)
 - **OpenAPI 3.x → Zod/TypeScript MCP CLI & Action (`v1.0.0`):** [`yibai2175-ai/openapi-to-mcp-ts`](https://github.com/yibai2175-ai/openapi-to-mcp-ts)
 - **Custom GPT / Gemini Gem → `SKILL.md` Converter CLI (`v1.0.0`):** [`yibai2175-ai/custom-gpt-to-skill-md`](https://github.com/yibai2175-ai/custom-gpt-to-skill-md)
@@ -158,7 +158,7 @@ npm start       # Starts Express server (127.0.0.1:8080 locally, 0.0.0.0:$PORT o
 - **Open-Source License:** [MIT License](LICENSE) for the CLI linter, LaTeX audit module, and starter templates.
 - **Live Links:**
   - **Workbench:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
-  - **Interactive Lab v5.0:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
+  - **Interactive Lab v5.5:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
   - **1080p Showcase:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
   - **Order Claim Vault:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
   - **SEO & GEO Hub (50 routes):** https://yibai2175-ai.github.io/guides/

@@ -111,9 +111,9 @@ const GUMROAD_PRODUCTS = {
     key: 'starter_free',
     id: process.env.GUMROAD_STARTER_FREE_PRODUCT_ID || 'JKEyaLsIdcRa68m-zQzfdQ==',
     kind: 'download',
-    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v3.0.zip',
+    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v4.0.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/adsbb',
-    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v3.0 ($0+)'
+    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v4.0 (8-Scene Colab + MCP Audits, $0+)'
   },
   pack06_mcp_kit: {
     key: 'pack06_mcp_kit',
@@ -1288,8 +1288,131 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'diagnose_mcp_client_config',
+    description: 'Deterministically audit Claude Desktop, Claude Code (.mcp.json), Cursor, or Windsurf MCP client configs across 9 checks: JSON/trailing-comma syntax, missing mcpServers root, legacy SSE transport, non-HTTPS remote URLs, hardcoded secrets, unpinned npx stdio, missing command/url, Windows backslash/WSL path traps, and server overload (zero network/LLM calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mcpConfigJson: { type: 'string', description: 'Raw text or JSON of claude_desktop_config.json, .mcp.json, or .cursor/mcp.json (max 40000 chars).' },
+        clientType: {
+          type: 'string',
+          enum: ['claude_desktop', 'claude_code', 'cursor', 'windsurf', 'auto'],
+          description: 'Optional target MCP client flavor (default auto).'
+        }
+      },
+      required: ['mcpConfigJson'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Diagnose MCP Client Config (.mcp.json)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
+
+function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
+  const raw = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
+  if (!raw) throw new Error('mcpConfigJson is required.');
+  const client = ['claude_desktop', 'claude_code', 'cursor', 'windsurf', 'auto'].includes(String(clientType || '')) ? String(clientType) : 'auto';
+  const findings = [];
+  const addFinding = (check, severity, target, message, fix) => {
+    findings.push({ check, severity, target, message, fix });
+  };
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    const cleaned = raw.replace(/,\s*([}\]])/g, '$1');
+    try {
+      parsed = JSON.parse(cleaned);
+      addFinding('JSON_SYNTAX_OR_TRAILING_COMMA', 'medium', 'root', 'Config contains trailing comma(s) rejected by strict JSON parsers.', 'Remove trailing commas before "}" or "]" (or run mcp-client-config-doctor --fix).');
+    } catch {
+      addFinding('JSON_SYNTAX_OR_TRAILING_COMMA', 'high', 'root', 'Config is not valid JSON even after stripping trailing commas.', 'Validate quotes, braces, and commas before loading into MCP clients.');
+    }
+  }
+
+  let serverCount = 0;
+  const SECRET_RE = /\b(?:sk_live_[A-Za-z0-9]{10,}|sk_test_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xoxb-[A-Za-z0-9-]{10,})\b/;
+  const WIN_TRAP_RE = /^[A-Za-z]:\\[^\\]|\\Users\\|\\Program Files\\/i;
+
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const servers = parsed.mcpServers;
+    if (!servers || typeof servers !== 'object' || Array.isArray(servers)) {
+      addFinding('MISSING_MCPSERVERS_ROOT', 'high', 'root', 'Missing required top-level "mcpServers" object.', 'Wrap server entries under { "mcpServers": { ... } }.');
+    } else {
+      const entries = Object.entries(servers);
+      serverCount = entries.length;
+      if (serverCount > 10) {
+        addFinding('SERVER_OVERLOAD', 'medium', 'mcpServers', `${serverCount} MCP servers configured (recommended <= 10 to prevent startup and token overhead).`, 'Split rarely used servers into per-project .mcp.json profiles.');
+      }
+      for (const [slug, def] of entries.slice(0, 50)) {
+        if (!def || typeof def !== 'object') {
+          addFinding('MISSING_COMMAND_OR_URL', 'high', slug, 'Server entry must be an object with "command" or "url".', 'Provide either { "command": "...", "args": [...] } or { "url": "https://.../mcp" }.');
+          continue;
+        }
+        const hasCmd = typeof def.command === 'string' && def.command.trim().length > 0;
+        const hasUrl = typeof def.url === 'string' && def.url.trim().length > 0;
+        if (!hasCmd && !hasUrl) {
+          addFinding('MISSING_COMMAND_OR_URL', 'high', slug, 'Server entry is missing both "command" and "url".', 'Specify a stdio "command" or a Streamable HTTP "url".');
+        }
+        if (hasUrl) {
+          const uStr = def.url.trim();
+          const tStr = String(def.transport || def.type || '').toLowerCase();
+          if (tStr === 'sse' || /\/sse(?:$|\?)/i.test(uStr)) {
+            addFinding('LEGACY_SSE_TRANSPORT', 'high', slug, 'Server uses deprecated SSE transport instead of Streamable HTTP.', 'Migrate endpoint to Streamable HTTP (/mcp) and remove type: "sse".');
+          }
+          try {
+            const u = new URL(uStr);
+            if (u.protocol !== 'https:') {
+              const isLocal = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+              addFinding('NON_HTTPS_REMOTE_URL', isLocal ? 'low' : 'high', slug, `Server URL uses ${u.protocol} instead of https://.`, isLocal ? 'Acceptable for local dev; use HTTPS in production.' : 'Upgrade remote MCP endpoint to HTTPS with RFC 9728 OAuth 2.1.');
+            }
+          } catch {
+            addFinding('NON_HTTPS_REMOTE_URL', 'high', slug, 'Server "url" is not a valid absolute URL.', 'Use a valid https://... endpoint ending in /mcp.');
+          }
+        }
+        if (hasCmd && def.command.trim() === 'npx' && Array.isArray(def.args) && def.args.includes('-y')) {
+          const pkg = def.args.find((a) => typeof a === 'string' && !a.startsWith('-')) || '';
+          if (pkg && !/@[\dv^~]/.test(pkg.replace(/^@[^/]+\//, ''))) {
+            addFinding('UNPINNED_NPX_STDIO', 'low', slug, `Unpinned npx -y package "${pkg}" risks supply-chain drift.`, 'Pin an exact version (e.g. pkg@1.2.3) or migrate to remote Streamable HTTP.');
+          }
+        }
+        const envStr = JSON.stringify(def.env || {});
+        const hdrStr = JSON.stringify(def.headers || {});
+        if (SECRET_RE.test(envStr) || SECRET_RE.test(hdrStr) || SECRET_RE.test(JSON.stringify(def.args || []))) {
+          addFinding('HARDCODED_STATIC_SECRET', 'high', slug, 'Detected hardcoded API key or static token inside client config.', 'Move secrets to OS environment variables and reference them via ${ENV_VAR}.');
+        }
+        const cmdAndArgs = [def.command || '', ...(Array.isArray(def.args) ? def.args : [])].join(' ');
+        if (WIN_TRAP_RE.test(cmdAndArgs) || (raw.includes('\\') && /\/(?:mnt|home)\//i.test(cmdAndArgs))) {
+          addFinding('WINDOWS_PATH_OR_WSL_TRAP', 'medium', slug, 'Detected Windows backslash path or mixed Windows/WSL path.', 'Use forward slashes, absolute executable paths, or wsl.exe wrapper consistently.');
+        }
+      }
+    }
+  }
+
+  const high = findings.filter((f) => f.severity === 'high').length;
+  const medium = findings.filter((f) => f.severity === 'medium').length;
+  const low = findings.filter((f) => f.severity === 'low').length;
+  const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
+  const verdict = high === 0 && score >= 80 ? 'PASS' : (high === 0 && score >= 60 ? 'WARN' : 'FAIL');
+
+  return {
+    score,
+    verdict,
+    clientType: client,
+    serverCount,
+    counts: { high, medium, low, total: findings.length },
+    findings,
+    cliRepo: 'https://github.com/yibai2175-ai/mcp-client-config-doctor',
+    browserToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-config-doctor/'
+  };
+}
 
 function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
@@ -1884,9 +2007,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           serverInfo: {
             name: 'io.github.yibai2175-ai/actionbridge-mcp',
             title: 'ActionBridge & SymReferee MCP',
-            version: '1.9.0'
+            version: '2.0.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, and autofix_physics_latex for deterministic repairs.'
         }
       }
     };
@@ -1982,6 +2105,11 @@ function handlePublicMcpRpc(rpc, baseUrl) {
         if (toolsJson.length > 60000) throw new Error('toolsJson exceeds maximum length of 60000 characters.');
         if (mcpConfigJson.length > 40000) throw new Error('mcpConfigJson exceeds maximum length of 40000 characters.');
         const res = auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow: args.contextWindow });
+        out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'diagnose_mcp_client_config') {
+        const mcpConfigJson = String(args.mcpConfigJson || '');
+        if (mcpConfigJson.length > 40000) throw new Error('mcpConfigJson exceeds maximum length of 40000 characters.');
+        const res = diagnoseMcpClientConfig({ mcpConfigJson, clientType: args.clientType });
         out = { ...res, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
         const assistantName = String(args.assistantName || '').trim().slice(0, 120);
@@ -2101,7 +2229,7 @@ app.all('/mcp', (req, res) => {
     return res.json({
       name: 'io.github.yibai2175-ai/actionbridge-mcp',
       title: 'ActionBridge & SymReferee MCP',
-      version: '1.9.0',
+      version: '2.0.0',
       transport: 'streamable-http',
       endpoint: `${getBaseUrl(req)}/mcp`,
       tools: PUBLIC_MCP_TOOLS.map((t) => t.name),
@@ -2623,26 +2751,26 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v1.9.0 — 9-check RFC 9728 OpenAPI-to-MCP linter, 10-check MCP tool security scanner, 8-check token-budget auditor, SKILL.md converter, 18-model 60fps STEM Lab v5.0, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.0.0 — 9-check RFC 9728 OpenAPI linter, 10-check security scanner, 8-check token-budget auditor, 9-check client config doctor, SKILL.md converter, 20-model 60fps STEM Lab v5.5, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
-    '- Interactive Lab v5.0 (18 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
+    '- Interactive Lab v5.5 (20 models): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
     '- 1080p Showcase: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v1.9.0, 8 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex',
-    '- 58-Route EN/JP GEO Hub & 13 Free Browser Tools: https://yibai2175-ai.github.io/',
+    '- Streamable HTTP Public MCP (v2.0.0, 9 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_tool_security, audit_mcp_token_budget, diagnose_mcp_client_config, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex',
+    '- 66-Route EN/JP GEO Hub & 15 Free Browser Tools: https://yibai2175-ai.github.io/',
     '- Japanese Hub & Free Tools: https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '',
-    '## 12 MIT Open-Source Repositories (github.com/yibai2175-ai)',
-    '- actionbridge-mcp (v1.9.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
+    '## 14 MIT Open-Source Repositories (github.com/yibai2175-ai)',
+    '- actionbridge-mcp (v2.0.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
     '',
     '## Storefront (yibai4.gumroad.com)',
     '- Pack 06 v5.0 (20 MCP OAuth 2.1 Templates / 60 Tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
     '- 48h Done-For-You MCP Migration Sprint: $149 fixed — https://yibai4.gumroad.com/l/tzjabr',
     '- All-Access STEM Creator Mega-Bundle v4.0 (Packs 01-05 v2.0, $106 value): $45 w/ BUNDLE45 (reg. $59) — https://yibai4.gumroad.com/l/hrtmnw',
-    '- Free Python STEM & OAuth 2.1 MCP Starter Pack v3.0 (6-Scene Colab): $0+ — https://yibai4.gumroad.com/l/adsbb',
+    '- Free Python STEM & OAuth 2.1 MCP Starter Pack v4.0 (8-Scene Colab + MCP Audits): $0+ — https://yibai4.gumroad.com/l/adsbb',
     '',
     '## Contact',
     '- Support & Inquiries: yibai2175@gmail.com',
