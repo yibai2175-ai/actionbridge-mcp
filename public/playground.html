@@ -1979,6 +1979,7 @@
 
               <div class="pg-export-bar" aria-label="Export and compliance utilities">
                 <button type="button" class="btn btn-run" id="btn-copy-markdown-report">Copy Markdown Audit Report (GitHub Issue / PR)</button>
+                <button type="button" class="btn btn-dark-sec" id="btn-copy-share-link">Copy Shareable Link</button>
                 <button type="button" class="btn btn-dark-sec" id="btn-download-report">Download JSON Report</button>
                 <button type="button" class="btn btn-dark-sec" id="btn-copy-compliance-snippet">Copy 7/7 Compliance Snippet</button>
                 <span class="pg-export-feedback" id="export-feedback" aria-live="polite"></span>
@@ -3522,6 +3523,7 @@
       ];
 
       var state = {
+        activeMode: 'runner',
         activeIndex: 0,
         activePreset: 'clean',
         viewMode: 'parsed',
@@ -3547,6 +3549,7 @@
       var elCopyCurl = document.getElementById('btn-copy-curl');
       var elCopyMcp = document.getElementById('btn-copy-mcp-json');
       var elCopyMarkdownReport = document.getElementById('btn-copy-markdown-report');
+      var elCopyShareLink = document.getElementById('btn-copy-share-link');
       var elDownloadReport = document.getElementById('btn-download-report');
       var elCopyCompliance = document.getElementById('btn-copy-compliance-snippet');
       var elExportFeedback = document.getElementById('export-feedback');
@@ -3564,6 +3567,85 @@
 
       if (window.location && window.location.origin && /^https?:/.test(window.location.origin)) {
         elMetaUrl.textContent = window.location.origin + '/mcp';
+      }
+
+      function getOriginBase() {
+        return (window.location && /^https?:/.test(window.location.origin))
+          ? window.location.origin
+          : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+      }
+
+      function getPresetQueryKey(tool, kind) {
+        var safeKind = kind === 'broken' ? 'broken' : 'clean';
+        var preset = tool && tool.presets ? tool.presets[safeKind] : null;
+        var args = preset && preset.args && typeof preset.args === 'object' ? preset.args : null;
+        if (args && typeof args.preset === 'string' && args.preset.trim()) {
+          return args.preset.trim();
+        }
+        if (args && typeof args.idp_preset === 'string' && args.idp_preset.trim()) {
+          return args.idp_preset.trim();
+        }
+        return safeKind;
+      }
+
+      function resolvePresetKind(tool, rawPreset) {
+        var p = String(rawPreset || '').trim().toLowerCase();
+        if (!p || p === 'clean' || p === '0') return 'clean';
+        if (p === 'broken' || p === '1') return 'broken';
+        if (tool && tool.presets) {
+          var kinds = ['clean', 'broken'];
+          for (var i = 0; i < kinds.length; i += 1) {
+            var k = kinds[i];
+            var args = tool.presets[k] && tool.presets[k].args;
+            if (args && typeof args.preset === 'string' && args.preset.trim().toLowerCase() === p) {
+              return k;
+            }
+            if (args && typeof args.idp_preset === 'string' && args.idp_preset.trim().toLowerCase() === p) {
+              return k;
+            }
+          }
+        }
+        return 'clean';
+      }
+
+      function findToolIndexByName(rawName) {
+        var target = String(rawName || '').trim().toLowerCase();
+        if (!target) return -1;
+        for (var i = 0; i < TOOLS.length; i += 1) {
+          if (TOOLS[i] && TOOLS[i].name && TOOLS[i].name.toLowerCase() === target) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      function buildToolShareUrl(tool, presetKind, origin, includeAutorun) {
+        var baseOrigin = origin || getOriginBase();
+        var safeToolName = (tool && tool.name) ? tool.name : TOOLS[0].name;
+        var presetKey = getPresetQueryKey(tool || TOOLS[0], presetKind);
+        var q = new URLSearchParams();
+        q.set('tool', safeToolName);
+        q.set('preset', presetKey);
+        if (includeAutorun !== false) {
+          q.set('autorun', '1');
+        }
+        return baseOrigin + '/playground?' + q.toString();
+      }
+
+      function syncTab1Url(toolIdx, presetKind) {
+        try {
+          if (!window.history || typeof window.history.replaceState !== 'function' || !window.location) return;
+          if (state.activeMode !== 'runner') return;
+          var tool = TOOLS[toolIdx];
+          if (!tool) return;
+          var q = new URLSearchParams();
+          q.set('tool', tool.name);
+          q.set('preset', getPresetQueryKey(tool, presetKind));
+          var nextPath = (window.location.pathname || '/playground') + '?' + q.toString() + (window.location.hash || '');
+          window.history.replaceState(null, '', nextPath);
+        } catch (_e) {
+          // Ignore History API errors in restricted environments
+        }
       }
 
       function renderSelector() {
@@ -3619,28 +3701,38 @@
         elJsonErr.classList.remove('hidden');
       }
 
-      function setPreset(kind) {
+      function setPreset(kind, opts) {
+        var options = opts || {};
         var tool = TOOLS[state.activeIndex];
-        state.activePreset = kind;
-        var preset = tool.presets[kind];
-        elPresetClean.classList.toggle('active', kind === 'clean');
-        elPresetBroken.classList.toggle('active', kind === 'broken');
+        var safeKind = kind === 'broken' ? 'broken' : 'clean';
+        state.activePreset = safeKind;
+        var preset = tool.presets[safeKind];
+        elPresetClean.classList.toggle('active', safeKind === 'clean');
+        elPresetBroken.classList.toggle('active', safeKind === 'broken');
         elPresetClean.textContent = tool.presets.clean.label;
         elPresetBroken.textContent = tool.presets.broken.label;
         elArgs.value = JSON.stringify(preset.args, null, 2);
         clearError();
+        if (!options.skipUrlSync) {
+          syncTab1Url(state.activeIndex, safeKind);
+        }
       }
 
-      function selectTool(idx) {
+      function selectTool(idx, opts) {
+        var options = opts || {};
         state.activeIndex = idx;
         var tool = TOOLS[idx];
+        var initialPreset = options.presetKind || 'clean';
         elName.textContent = tool.name;
         elDesc.textContent = tool.description;
         elCat.textContent = tool.category;
         renderSelector();
         renderSchema(tool);
-        setPreset('clean');
+        setPreset(initialPreset, { skipUrlSync: true });
         resetTelemetry();
+        if (!options.skipUrlSync) {
+          syncTab1Url(idx, state.activePreset);
+        }
       }
 
       function resetTelemetry() {
@@ -4140,9 +4232,16 @@
         } else {
           md.push(isLive ? '- No blocking findings reported by `' + safeToolName + '`.' : '- Run `' + safeToolName + '` against `POST /mcp` to populate findings and remediation steps.');
         }
+        var shareUrl = (meta && meta.shareUrl) ? String(meta.shareUrl) : (
+          origin + '/playground?tool=' + encodeURIComponent(safeToolName) +
+          (meta && meta.presetKey ? '&preset=' + encodeURIComponent(String(meta.presetKey)) : '') +
+          '&autorun=1'
+        );
+
         md.push(
           '',
           '#### References',
+          '- **Reproduce in browser:** ' + shareUrl,
           '- **Free Browser Tool:** ' + browserUrl,
           '- **Live 22-Tool Playground:** ' + origin + '/playground',
           '- **Pack 06 v6.0 (Production MCP OAuth 2.1 Server Kit, $19):** https://yibai4.gumroad.com/l/wzhtph',
@@ -4155,13 +4254,15 @@
       if (elCopyMarkdownReport) {
         elCopyMarkdownReport.addEventListener('click', function () {
           var tool = TOOLS[state.activeIndex];
-          var origin = (window.location && /^https?:/.test(window.location.origin))
-            ? window.location.origin
-            : 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+          var origin = getOriginBase();
           var endpoint = state.lastEndpoint || (origin + '/mcp');
+          var presetKey = getPresetQueryKey(tool, state.activePreset);
+          var shareUrl = buildToolShareUrl(tool, state.activePreset, origin, true);
           var md = buildMarkdownAuditReport(tool, state.lastParsed, {
             origin: origin,
             endpoint: endpoint,
+            presetKey: presetKey,
+            shareUrl: shareUrl,
             timestamp: state.lastTimestamp || new Date().toISOString(),
             httpStatus: state.lastStatus,
             latencyMs: state.lastLatencyMs
@@ -4171,6 +4272,17 @@
             state.lastParsed ? 'Copied Markdown report to clipboard.' : 'Copied Markdown report template (run tool first for live findings).',
             !state.lastParsed
           );
+        });
+      }
+
+      if (elCopyShareLink) {
+        elCopyShareLink.addEventListener('click', function () {
+          var tool = TOOLS[state.activeIndex];
+          var origin = getOriginBase();
+          var presetKey = getPresetQueryKey(tool, state.activePreset);
+          var shareUrl = buildToolShareUrl(tool, state.activePreset, origin, true);
+          copyText(shareUrl, elCopyShareLink, 'Copied link!');
+          showExportFeedback('Copied shareable link: ?tool=' + tool.name + '&preset=' + presetKey + '&autorun=1', false);
         });
       }
 
@@ -4294,8 +4406,10 @@
         { key: 'sprint', tab: elModeTabSprint, panel: elPanelSprint }
       ];
 
-      function setMode(mode) {
+      function setMode(mode, opts) {
+        var options = opts || {};
         var validMode = (mode === 'optimizer' || mode === 'config' || mode === 'headers' || mode === 'sprint') ? mode : 'runner';
+        state.activeMode = validMode;
         for (var i = 0; i < MODE_ITEMS.length; i += 1) {
           var item = MODE_ITEMS[i];
           var isActive = item.key === validMode;
@@ -4305,6 +4419,22 @@
           }
           if (item.panel) {
             item.panel.classList.toggle('hidden', !isActive);
+          }
+        }
+        if (!options.skipUrlSync) {
+          if (validMode === 'runner') {
+            syncTab1Url(state.activeIndex, state.activePreset);
+          } else {
+            try {
+              if (window.history && typeof window.history.replaceState === 'function' && window.location) {
+                var tabQ = new URLSearchParams();
+                tabQ.set('tab', validMode);
+                var nextTabPath = (window.location.pathname || '/playground') + '?' + tabQ.toString() + (window.location.hash || '');
+                window.history.replaceState(null, '', nextTabPath);
+              }
+            } catch (_e) {
+              // Ignore History API errors in restricted environments
+            }
           }
         }
       }
@@ -6229,22 +6359,43 @@
 
       renderClientConfig();
 
+      var initToolIdx = -1;
+      var initPresetRaw = '';
+      var initAutorun = false;
+      var initTab = '';
       try {
         var params = new URLSearchParams(window.location.search || '');
+        var rawTool = (params.get('tool') || '').trim();
+        initPresetRaw = (params.get('preset') || '').trim();
+        var rawAutorun = (params.get('autorun') || '').trim().toLowerCase();
+        initAutorun = (rawAutorun === '1' || rawAutorun === 'true');
+        if (rawTool) {
+          initToolIdx = findToolIndexByName(rawTool);
+        }
         if (params.get('tab') === 'optimizer') {
-          setMode('optimizer');
+          initTab = 'optimizer';
         } else if (params.get('tab') === 'config') {
-          setMode('config');
+          initTab = 'config';
         } else if (params.get('tab') === 'headers') {
-          setMode('headers');
+          initTab = 'headers';
         } else if (params.get('tab') === 'sprint') {
-          setMode('sprint');
+          initTab = 'sprint';
         }
       } catch (_e) {
         // Ignore URLSearchParams errors in restricted environments
       }
 
-      selectTool(0);
+      if (initToolIdx >= 0) {
+        var resolvedPreset = resolvePresetKind(TOOLS[initToolIdx], initPresetRaw);
+        setMode('runner', { skipUrlSync: true });
+        selectTool(initToolIdx, { presetKind: resolvedPreset, skipUrlSync: true });
+        if (initAutorun) {
+          runLiveMcp();
+        }
+      } else {
+        selectTool(0, { skipUrlSync: true });
+        setMode(initTab || 'runner', { skipUrlSync: true });
+      }
     })();
   </script>
 </body>

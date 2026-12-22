@@ -5016,6 +5016,149 @@ describe('Wave 40 — Glama Tool Disambiguation & Playground Markdown Audit Repo
     }
   });
 
+  it('public/playground.html includes Copy Shareable Link button, history.replaceState sync, and Tab 1 deep-link parsing preserving ?tab=', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('id="btn-copy-share-link"'));
+    assert.ok(html.includes('Copy Shareable Link'));
+    assert.ok(html.includes('Copied link!'));
+    assert.ok(html.includes('window.history.replaceState'));
+    assert.ok(html.includes('function getPresetQueryKey('));
+    assert.ok(html.includes('function resolvePresetKind('));
+    assert.ok(html.includes('function findToolIndexByName('));
+    assert.ok(html.includes('function buildToolShareUrl('));
+    assert.ok(html.includes("params.get('tool')"));
+    assert.ok(html.includes("params.get('preset')"));
+    assert.ok(html.includes("params.get('autorun')"));
+    assert.ok(html.includes("params.get('tab') === 'optimizer'"));
+    assert.ok(html.includes("params.get('tab') === 'config'"));
+    assert.ok(html.includes("params.get('tab') === 'headers'"));
+    assert.ok(html.includes("params.get('tab') === 'sprint'"));
+    assert.ok(html.includes('if (initAutorun) {\n          runLiveMcp();'));
+  });
+
+  it('playground deep-link helpers resolve tool names, preset keys, indices, and build shareable autorun URLs safely', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const toolsMatch = html.match(/(var TOOLS = \[[\s\S]*?\n      \];)/);
+    const helpersMatch = html.match(/(function getOriginBase\(\) \{[\s\S]*?\n      \})\n\n      function renderSelector\(\)/);
+    assert.ok(toolsMatch && helpersMatch, 'Could not extract TOOLS or deep-link helpers from playground.html');
+    const ctx = vm.createContext({ window: { location: { origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app' } }, URLSearchParams });
+    vm.runInContext(toolsMatch[1] + '\n' + helpersMatch[1], ctx);
+
+    assert.equal(ctx.TOOLS.length, 22);
+    const readinessIdx = ctx.findToolIndexByName('score_mcp_readiness');
+    assert.equal(readinessIdx, 21);
+    const readinessTool = ctx.TOOLS[readinessIdx];
+    assert.equal(ctx.resolvePresetKind(readinessTool, 'public_oauth_saas'), 'broken');
+    assert.equal(ctx.resolvePresetKind(readinessTool, 'hardened_reference'), 'clean');
+    assert.equal(ctx.resolvePresetKind(readinessTool, '1'), 'broken');
+    assert.equal(ctx.resolvePresetKind(readinessTool, '0'), 'clean');
+    assert.equal(ctx.resolvePresetKind(readinessTool, 'broken'), 'broken');
+    assert.equal(ctx.resolvePresetKind(readinessTool, 'unknown_preset'), 'clean');
+    assert.equal(ctx.getPresetQueryKey(readinessTool, 'broken'), 'public_oauth_saas');
+    assert.equal(ctx.getPresetQueryKey(readinessTool, 'clean'), 'hardened_reference');
+    assert.equal(
+      ctx.buildToolShareUrl(readinessTool, 'broken', 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', true),
+      'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=score_mcp_readiness&preset=public_oauth_saas&autorun=1'
+    );
+    assert.equal(
+      ctx.buildToolShareUrl(readinessTool, 'broken', 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', false),
+      'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=score_mcp_readiness&preset=public_oauth_saas'
+    );
+
+    const prmIdx = ctx.findToolIndexByName('generate_rfc9728_prm_bundle');
+    assert.ok(prmIdx >= 0);
+    assert.equal(ctx.getPresetQueryKey(ctx.TOOLS[prmIdx], 'clean'), 'auth0');
+    assert.equal(ctx.resolvePresetKind(ctx.TOOLS[prmIdx], 'custom'), 'broken');
+
+    assert.equal(ctx.findToolIndexByName('nonexistent_dangerous_tool'), -1);
+    assert.equal(ctx.findToolIndexByName(''), -1);
+  });
+
+  it('all 22 playground tools round-trip cleanly through buildToolShareUrl and resolvePresetKind', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const toolsMatch = html.match(/(var TOOLS = \[[\s\S]*?\n      \];)/);
+    const helpersMatch = html.match(/(function getOriginBase\(\) \{[\s\S]*?\n      \})\n\n      function renderSelector\(\)/);
+    assert.ok(toolsMatch && helpersMatch);
+    const ctx = vm.createContext({ window: { location: { origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app' } }, URLSearchParams });
+    vm.runInContext(toolsMatch[1] + '\n' + helpersMatch[1], ctx);
+
+    assert.equal(ctx.TOOLS.length, 22);
+    for (let i = 0; i < ctx.TOOLS.length; i += 1) {
+      const tool = ctx.TOOLS[i];
+      for (const kind of ['clean', 'broken']) {
+        const shareUrl = ctx.buildToolShareUrl(tool, kind, 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', true);
+        const parsed = new URL(shareUrl);
+        assert.equal(parsed.pathname, '/playground');
+        assert.equal(parsed.searchParams.get('tool'), tool.name);
+        assert.equal(parsed.searchParams.get('autorun'), '1');
+        assert.equal(ctx.findToolIndexByName(parsed.searchParams.get('tool')), i);
+        assert.equal(ctx.resolvePresetKind(tool, parsed.searchParams.get('preset')), kind);
+      }
+    }
+  });
+
+  it('syncTab1Url updates history.replaceState only when activeMode is runner and omits autorun', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const toolsMatch = html.match(/(var TOOLS = \[[\s\S]*?\n      \];)/);
+    const helpersMatch = html.match(/(function getOriginBase\(\) \{[\s\S]*?\n      \})\n\n      function renderSelector\(\)/);
+    assert.ok(toolsMatch && helpersMatch);
+    const calls = [];
+    const ctx = vm.createContext({
+      state: { activeMode: 'runner' },
+      window: {
+        location: { origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', pathname: '/playground', hash: '' },
+        history: { replaceState: (_s, _t, url) => calls.push(url) }
+      },
+      URLSearchParams
+    });
+    vm.runInContext(toolsMatch[1] + '\n' + helpersMatch[1], ctx);
+
+    ctx.syncTab1Url(21, 'broken');
+    assert.deepEqual(calls, ['/playground?tool=score_mcp_readiness&preset=public_oauth_saas']);
+
+    ctx.state.activeMode = 'headers';
+    ctx.syncTab1Url(21, 'clean');
+    assert.equal(calls.length, 1, 'syncTab1Url must not overwrite ?tab= URL while on non-runner tab');
+  });
+
+  it('buildMarkdownAuditReport includes exact shareable Reproduce in browser deep-link URL', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const mapMatch = html.match(/var TOOL_BROWSER_URLS = (\{[\s\S]*?\n      \});/);
+    const fnMatch = html.match(/(function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(mapMatch && fnMatch, 'Could not extract Markdown formatter from playground.html');
+    const ctx = vm.createContext({});
+    vm.runInContext('var TOOL_BROWSER_URLS = ' + mapMatch[1] + ';\n' + fnMatch[1], ctx);
+
+    const mdWithExplicit = ctx.buildMarkdownAuditReport(
+      { name: 'score_mcp_readiness', category: 'ops' },
+      { score: 61, band: 'NEEDS WORK' },
+      {
+        origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app',
+        endpoint: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+        presetKey: 'public_oauth_saas',
+        shareUrl: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=score_mcp_readiness&preset=public_oauth_saas&autorun=1',
+        timestamp: '2026-12-22T17:10:00.000Z',
+        httpStatus: 200,
+        latencyMs: 12
+      }
+    );
+    assert.ok(mdWithExplicit.includes('- **Reproduce in browser:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=score_mcp_readiness&preset=public_oauth_saas&autorun=1'));
+
+    const mdWithPresetFallback = ctx.buildMarkdownAuditReport(
+      { name: 'analyze_mcp_sse_migration', category: 'migration' },
+      null,
+      {
+        origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app',
+        endpoint: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+        presetKey: 'dual_bridge',
+        timestamp: '2026-12-22T17:10:00.000Z',
+        httpStatus: null,
+        latencyMs: null
+      }
+    );
+    assert.ok(mdWithPresetFallback.includes('- **Reproduce in browser:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tool=analyze_mcp_sse_migration&preset=dual_bridge&autorun=1'));
+  });
+
   it('server.json remains untouched at expected SHA-256 and v2.2.0', () => {
     const raw = fs.readFileSync(path.join(ROOT, 'server.json'));
     const parsed = JSON.parse(raw.toString('utf8'));
