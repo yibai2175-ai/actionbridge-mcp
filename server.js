@@ -1668,6 +1668,66 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'advise_mcp_client_registration',
+    description: 'Deterministic MCP OAuth 2.1 client registration advisor comparing CIMD (Client ID Metadata Documents), RFC 7591 DCR (Dynamic Client Registration), hybrid, and static pre-registration. Lints non-loopback http:// and wildcard redirect URIs, open DCR without rate limits or IAT, unsafe token_endpoint_auth_method, missing PKCE S256, IPv4-mapped IPv6 SSRF ([::ffff:a9fe:a9fe]) on CIMD client_id URLs, overbroad scopes, and non-HTTPS AS issuers. Returns score (0-100), rating (SECURE/REVIEW/HIGH RISK), mode, findings[], checks[], cimd_json, dcr_payload, as_metadata, guard_snippet (express/cloudflare/fastapi), and summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          enum: [
+            'public_saas_cimd',
+            'enterprise_auth0_dcr',
+            'cf_worker_hybrid',
+            'internal_entra_zero_dcr',
+            'misconfigured_open_dcr',
+            'custom'
+          ],
+          description: 'Client registration preset to evaluate, or "custom" with explicit fields.'
+        },
+        mode: {
+          type: 'string',
+          enum: ['cimd', 'dcr', 'hybrid', 'prereg'],
+          description: 'Registration strategy override: "cimd", "dcr", "hybrid", or "prereg".'
+        },
+        redirect_uris: {
+          type: 'array',
+          description: 'OAuth redirect URIs to validate (HTTPS or RFC 8252 loopback http://, no wildcards).',
+          items: { type: 'string' }
+        },
+        rate_limit_enabled: {
+          type: 'boolean',
+          description: 'Whether POST /register enforces per-IP rate limiting and TTL eviction for DCR.'
+        },
+        pkce_s256: {
+          type: 'boolean',
+          description: 'Whether PKCE S256 is strictly enforced (rejecting plain or missing challenges).'
+        },
+        token_endpoint_auth_method: {
+          type: 'string',
+          description: 'OAuth token_endpoint_auth_method (e.g. "none", "private_key_jwt", "client_secret_post").'
+        },
+        cimd_client_id_url: {
+          type: 'string',
+          description: 'CIMD client_id metadata document URL to validate for HTTPS, path, and SSRF safety (incl. [::ffff:a9fe:a9fe]).'
+        },
+        stack: {
+          type: 'string',
+          enum: ['express', 'cloudflare', 'fastapi'],
+          description: 'Target stack for the copyable guard_snippet: "express", "cloudflare", or "fastapi".'
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Advise MCP Client Registration (DCR vs CIMD)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -6162,6 +6222,925 @@ function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
   };
 }
 
+function adviseMcpClientRegistration({
+  preset,
+  mode,
+  redirect_uris,
+  rate_limit_enabled,
+  pkce_s256,
+  token_endpoint_auth_method,
+  cimd_client_id_url,
+  stack
+}) {
+  const ALLOWED_PRESETS = [
+    'public_saas_cimd',
+    'enterprise_auth0_dcr',
+    'cf_worker_hybrid',
+    'internal_entra_zero_dcr',
+    'misconfigured_open_dcr',
+    'custom'
+  ];
+  const ALLOWED_MODES = ['cimd', 'dcr', 'hybrid', 'prereg'];
+  const ALLOWED_STACKS = ['express', 'cloudflare', 'fastapi'];
+
+  const PRESETS = {
+    public_saas_cimd: {
+      label: 'Open Public SaaS MCP (CIMD)',
+      mode: 'cimd',
+      authMethod: 'none',
+      clientName: 'Acme AI MCP Client',
+      clientId: 'https://client.example.app/.well-known/oauth-client.json',
+      issuer: 'https://auth.example.com',
+      regRate: 0,
+      redirects: ['https://client.example.app/oauth/callback', 'http://127.0.0.1:8787/callback'],
+      scopes: ['mcp:read', 'items:write'],
+      contact: 'security@example.app',
+      pkce: true,
+      dcrRl: false,
+      dcrIat: false,
+      ssrf: true
+    },
+    enterprise_auth0_dcr: {
+      label: 'Enterprise Auth0 DCR',
+      mode: 'dcr',
+      authMethod: 'none',
+      clientName: 'Acme Enterprise Agent',
+      clientId: 'https://agent.acme.example.com/.well-known/oauth-client.json',
+      issuer: 'https://acme.us.auth0.com',
+      regRate: 10,
+      redirects: ['https://claude.ai/api/mcp/auth_callback', 'http://127.0.0.1:6274/oauth/callback'],
+      scopes: ['openid', 'offline_access', 'crm:read', 'tickets:write'],
+      contact: 'iam@acme.example.com',
+      pkce: true,
+      dcrRl: true,
+      dcrIat: true,
+      ssrf: true
+    },
+    cf_worker_hybrid: {
+      label: 'Cloudflare Worker Pre-Reg + DCR',
+      mode: 'hybrid',
+      authMethod: 'none',
+      clientName: 'Edge Worker MCP Client',
+      clientId: 'https://edge-client.example.dev/oauth-client.json',
+      issuer: 'https://auth.workers.example.dev',
+      regRate: 5,
+      redirects: ['https://edge-client.example.dev/callback', 'http://localhost:8788/callback'],
+      scopes: ['docs:read', 'search:query'],
+      contact: 'secops@example.dev',
+      pkce: true,
+      dcrRl: true,
+      dcrIat: false,
+      ssrf: true
+    },
+    internal_entra_zero_dcr: {
+      label: 'Internal Entra ID Zero-DCR',
+      mode: 'prereg',
+      authMethod: 'none',
+      clientName: 'Corp Internal MCP Desktop',
+      clientId: 'https://portal.corp.example.com/oauth-client.json',
+      issuer: 'https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0',
+      regRate: 0,
+      redirects: ['https://portal.corp.example.com/auth/callback', 'http://[::1]:8443/callback'],
+      scopes: ['api://internal-mcp.corp.example.com/mcp.read'],
+      contact: 'it-security@corp.example.com',
+      pkce: true,
+      dcrRl: false,
+      dcrIat: false,
+      ssrf: true
+    },
+    misconfigured_open_dcr: {
+      label: 'Misconfigured Open DCR',
+      mode: 'dcr',
+      authMethod: 'client_secret_post',
+      clientName: 'Unverified Open Agent',
+      clientId: 'http://[::ffff:a9fe:a9fe]/latest/meta-data/',
+      issuer: 'http://auth.insecure.example.com/',
+      regRate: 0,
+      redirects: ['http://evil-agent.example.com/callback', 'https://*.example.com/cb', 'https://app.example.com/*'],
+      scopes: ['*', 'admin:all'],
+      contact: '',
+      pkce: false,
+      dcrRl: false,
+      dcrIat: false,
+      ssrf: false
+    },
+    custom: {
+      label: 'Custom Registration Profile',
+      mode: 'cimd',
+      authMethod: 'none',
+      clientName: 'Custom MCP Client',
+      clientId: 'https://client.example.app/.well-known/oauth-client.json',
+      issuer: 'https://auth.example.com',
+      regRate: 10,
+      redirects: ['https://client.example.app/oauth/callback'],
+      scopes: ['mcp:read'],
+      contact: '',
+      pkce: true,
+      dcrRl: true,
+      dcrIat: false,
+      ssrf: true
+    }
+  };
+
+  const hasAnyInput = [
+    preset,
+    mode,
+    redirect_uris,
+    rate_limit_enabled,
+    pkce_s256,
+    token_endpoint_auth_method,
+    cimd_client_id_url
+  ].some((v) => v !== undefined && v !== null && String(v).trim() !== '');
+  if (!hasAnyInput) {
+    throw new Error('Provide preset or custom registration parameters (mode, redirect_uris, cimd_client_id_url, etc.).');
+  }
+
+  const hasPreset = preset !== undefined && preset !== null && String(preset).trim() !== '';
+  const resolvedPreset = hasPreset ? String(preset).trim().toLowerCase() : 'custom';
+  if (!ALLOWED_PRESETS.includes(resolvedPreset)) {
+    throw new Error(`Invalid preset "${preset}". Allowed values: ${ALLOWED_PRESETS.join(', ')}.`);
+  }
+
+  const resolvedStack = (stack !== undefined && stack !== null && String(stack).trim() !== '')
+    ? String(stack).trim().toLowerCase()
+    : 'express';
+  if (!ALLOWED_STACKS.includes(resolvedStack)) {
+    throw new Error(`Invalid stack "${stack}". Allowed values: ${ALLOWED_STACKS.join(', ')}.`);
+  }
+
+  const base = PRESETS[resolvedPreset];
+
+  let resolvedMode = base.mode;
+  if (mode !== undefined && mode !== null && String(mode).trim() !== '') {
+    resolvedMode = String(mode).trim().toLowerCase();
+    if (!ALLOWED_MODES.includes(resolvedMode)) {
+      throw new Error(`Invalid mode "${mode}". Allowed values: ${ALLOWED_MODES.join(', ')}.`);
+    }
+  }
+
+  let resolvedRedirects = [...base.redirects];
+  if (redirect_uris !== undefined && redirect_uris !== null) {
+    if (!Array.isArray(redirect_uris)) {
+      throw new Error('redirect_uris must be an array of URI strings.');
+    }
+    if (redirect_uris.length > 50) {
+      throw new Error('redirect_uris exceeds maximum length of 50 entries.');
+    }
+    resolvedRedirects = redirect_uris.map((entry, idx) => {
+      if (typeof entry !== 'string' || !entry.trim()) {
+        throw new Error(`redirect_uris[${idx}] must be a non-empty string.`);
+      }
+      if (entry.length > 500) {
+        throw new Error(`redirect_uris[${idx}] exceeds maximum length of 500 characters.`);
+      }
+      return entry.trim();
+    });
+  }
+
+  let resolvedRateLimit = base.dcrRl;
+  let resolvedRegRate = base.regRate;
+  if (rate_limit_enabled !== undefined && rate_limit_enabled !== null) {
+    if (typeof rate_limit_enabled !== 'boolean') {
+      throw new Error('rate_limit_enabled must be a boolean.');
+    }
+    resolvedRateLimit = rate_limit_enabled;
+    resolvedRegRate = rate_limit_enabled ? (base.regRate || 10) : 0;
+  }
+
+  let resolvedPkce = base.pkce;
+  if (pkce_s256 !== undefined && pkce_s256 !== null) {
+    if (typeof pkce_s256 !== 'boolean') {
+      throw new Error('pkce_s256 must be a boolean.');
+    }
+    resolvedPkce = pkce_s256;
+  }
+
+  let resolvedAuthMethod = base.authMethod;
+  if (token_endpoint_auth_method !== undefined && token_endpoint_auth_method !== null) {
+    if (typeof token_endpoint_auth_method !== 'string') {
+      throw new Error('token_endpoint_auth_method must be a string.');
+    }
+    const cleanMethod = token_endpoint_auth_method.trim();
+    if (!cleanMethod || cleanMethod.length > 60) {
+      throw new Error('token_endpoint_auth_method must be a non-empty string up to 60 characters.');
+    }
+    resolvedAuthMethod = cleanMethod;
+  }
+
+  let resolvedClientId = base.clientId;
+  if (cimd_client_id_url !== undefined && cimd_client_id_url !== null) {
+    if (typeof cimd_client_id_url !== 'string') {
+      throw new Error('cimd_client_id_url must be a string.');
+    }
+    const cleanCid = cimd_client_id_url.trim();
+    if (cleanCid.length > 500) {
+      throw new Error('cimd_client_id_url exceeds maximum length of 500 characters.');
+    }
+    resolvedClientId = cleanCid;
+  }
+
+  const isLoopbackHost = (host) => {
+    const h = String(host || '').toLowerCase();
+    return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
+  };
+
+  const isPrivateIpv4 = (ip) => {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+    const [a, b] = parts;
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  };
+
+  const isSuspiciousSsrfHost = (host) => {
+    const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (!h) return true;
+    if (h === 'localhost' || h === '::1' || h === '0.0.0.0' || h === '::') return true;
+    if (h.includes('metadata.google.internal')) return true;
+    const mappedHex = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16);
+      const lo = parseInt(mappedHex[2], 16);
+      const ipv4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+      return isPrivateIpv4(ipv4);
+    }
+    if (h.startsWith('::ffff:')) {
+      return isPrivateIpv4(h.slice(7));
+    }
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) {
+      return isPrivateIpv4(h);
+    }
+    if (/^(fc|fd|fe80)/i.test(h)) return true;
+    return false;
+  };
+
+  const safeIssuerOrigin = (raw) => {
+    try {
+      const u = new URL(String(raw || '').trim() || 'https://auth.example.com');
+      return u.origin + u.pathname.replace(/\/+$/, '');
+    } catch {
+      return 'https://auth.example.com';
+    }
+  };
+
+  const usesDcr = resolvedMode === 'dcr' || resolvedMode === 'hybrid';
+  const usesCimd = resolvedMode === 'cimd' || resolvedMode === 'hybrid';
+  const issuer = safeIssuerOrigin(base.issuer);
+  const findings = [];
+  const checks = [];
+  let score = 100;
+
+  const pushCheck = (id, label, level, code, title, detail) => {
+    checks.push({ id, label, status: level, detail });
+    findings.push({ level, code, title, detail });
+  };
+
+  // 1. Redirect URI transport security (non-loopback http://)
+  const badHttp = [];
+  const wildcards = [];
+  const malformed = [];
+  for (const uri of resolvedRedirects) {
+    if (uri.includes('*')) wildcards.push(uri);
+    try {
+      const u = new URL(uri.replace(/\*/g, 'x'));
+      if (u.protocol === 'http:' && !isLoopbackHost(u.hostname)) badHttp.push(uri);
+    } catch {
+      malformed.push(uri);
+    }
+  }
+
+  if (resolvedRedirects.length === 0) {
+    score -= 25;
+    pushCheck(
+      'redirect_transport',
+      'Redirect URI transport security',
+      'fail',
+      'MISSING_REDIRECT_URIS',
+      'No redirect_uris configured',
+      'At least one exact HTTPS callback URI (or RFC 8252 loopback URI) is required.'
+    );
+  } else if (badHttp.length > 0) {
+    score -= 28;
+    pushCheck(
+      'redirect_transport',
+      'Redirect URI transport security',
+      'fail',
+      'NON_LOOPBACK_HTTP_REDIRECT',
+      'Non-loopback http:// redirect URI detected',
+      `Unencrypted callbacks leak authorization codes: ${badHttp.join(', ')}. Only 127.0.0.1, [::1], and localhost may use http://.`
+    );
+  } else {
+    pushCheck(
+      'redirect_transport',
+      'Redirect URI transport security',
+      'pass',
+      'REDIRECT_TRANSPORT_OK',
+      'Redirect URI transport security (HTTPS / RFC 8252 loopback)',
+      `All ${resolvedRedirects.length} redirect URI(s) avoid plaintext non-loopback http://.`
+    );
+  }
+
+  // 2. Wildcard / malformed redirect URIs
+  if (wildcards.length > 0 || malformed.length > 0) {
+    score -= 28;
+    pushCheck(
+      'redirect_exact_match',
+      'Exact redirect URI matching',
+      'fail',
+      'WILDCARD_OR_MALFORMED_REDIRECT',
+      'Wildcard or malformed redirect URI detected',
+      `Disallowed patterns: ${wildcards.concat(malformed).join(', ')}. Exact string matching is mandatory in OAuth 2.1.`
+    );
+  } else if (resolvedRedirects.length > 0) {
+    pushCheck(
+      'redirect_exact_match',
+      'Exact redirect URI matching',
+      'pass',
+      'EXACT_REDIRECT_OK',
+      'Exact redirect URI matching (zero wildcards)',
+      'No wildcard hosts or paths found in redirect_uris.'
+    );
+  } else {
+    checks.push({
+      id: 'redirect_exact_match',
+      label: 'Exact redirect URI matching',
+      status: 'warn',
+      detail: 'Skipped wildcard check because no redirect_uris were supplied.'
+    });
+  }
+
+  // 3. DCR rate limiting & IAT
+  if (usesDcr) {
+    if (!resolvedRateLimit || resolvedRegRate === 0) {
+      score -= 22;
+      pushCheck(
+        'dcr_rate_limit',
+        'DCR rate limiting & abuse controls',
+        'fail',
+        'OPEN_DCR_NO_RATE_LIMIT',
+        'Open DCR without rate limiting or TTL eviction',
+        'POST /register is vulnerable to automated client spam and DB exhaustion. Enable rate limits (e.g. 5-10 req/min/IP) and stale-client TTL cleanup.'
+      );
+    } else {
+      pushCheck(
+        'dcr_rate_limit',
+        'DCR rate limiting & abuse controls',
+        'pass',
+        'DCR_RATE_LIMIT_OK',
+        'DCR rate limiting & TTL cleanup enabled',
+        `Capped at ${resolvedRegRate} registrations/min/IP with stale-client expiration.`
+      );
+    }
+    if (!base.dcrIat) {
+      score -= 10;
+      findings.push({
+        level: 'warn',
+        code: 'DCR_NO_IAT',
+        title: 'DCR lacks Initial Access Token (IAT) or bot gate',
+        detail: 'Unauthenticated DCR lets anyone register arbitrary client_name strings. Prefer CIMD or require an IAT / bot challenge.'
+      });
+    } else {
+      findings.push({
+        level: 'pass',
+        code: 'DCR_IAT_OK',
+        title: 'DCR protected by Initial Access Token / gate',
+        detail: 'Registration requests require authorization before persisting client records.'
+      });
+    }
+  } else {
+    pushCheck(
+      'dcr_rate_limit',
+      'DCR rate limiting & abuse controls',
+      'pass',
+      'NO_PUBLIC_DCR',
+      'No public DCR write endpoint exposed',
+      resolvedMode === 'cimd'
+        ? 'CIMD eliminates unauthenticated POST /register database spam.'
+        : 'Pre-registration prevents unauthorized dynamic client creation.'
+    );
+  }
+
+  // 4. token_endpoint_auth_method
+  if (resolvedAuthMethod === 'none') {
+    pushCheck(
+      'token_endpoint_auth_method',
+      'token_endpoint_auth_method hygiene',
+      'pass',
+      'AUTH_METHOD_NONE_OK',
+      'token_endpoint_auth_method set to "none"',
+      'Correct for public OAuth 2.1 MCP clients paired with mandatory PKCE S256.'
+    );
+  } else if (resolvedAuthMethod === 'private_key_jwt' && resolvedMode === 'prereg') {
+    pushCheck(
+      'token_endpoint_auth_method',
+      'token_endpoint_auth_method hygiene',
+      'pass',
+      'AUTH_METHOD_PKJWT_OK',
+      'Confidential pre-reg auth: private_key_jwt',
+      'Asymmetric client assertion is valid for pre-registered confidential MCP clients.'
+    );
+  } else if (resolvedAuthMethod === 'private_key_jwt') {
+    score -= 8;
+    pushCheck(
+      'token_endpoint_auth_method',
+      'token_endpoint_auth_method hygiene',
+      'warn',
+      'AUTH_METHOD_PKJWT_PUBLIC',
+      'private_key_jwt used with dynamic/CIMD public mode',
+      'Most interactive MCP clients are public clients expecting token_endpoint_auth_method: "none" + PKCE S256.'
+    );
+  } else {
+    score -= 20;
+    pushCheck(
+      'token_endpoint_auth_method',
+      'token_endpoint_auth_method hygiene',
+      'fail',
+      'UNSAFE_TOKEN_ENDPOINT_AUTH_METHOD',
+      'Unsafe or missing token_endpoint_auth_method',
+      `Current value "${resolvedAuthMethod || 'unset'}" risks shared-secret leakage or broken MCP client auth. Set "none" for public PKCE clients.`
+    );
+  }
+
+  // 5. Mandatory PKCE S256
+  if (!resolvedPkce) {
+    score -= 25;
+    pushCheck(
+      'pkce_s256',
+      'PKCE S256 enforcement',
+      'fail',
+      'PKCE_S256_DISABLED',
+      'PKCE S256 enforcement disabled',
+      'OAuth 2.1 requires code_challenge_methods_supported: ["S256"] and forbids plain or absent PKCE.'
+    );
+  } else {
+    pushCheck(
+      'pkce_s256',
+      'PKCE S256 enforcement',
+      'pass',
+      'PKCE_S256_OK',
+      'PKCE S256 enforced (plain rejected)',
+      'RFC 8414 publishes code_challenge_methods_supported: ["S256"] only.'
+    );
+  }
+
+  // 6. CIMD client_id URL & SSRF check (incl. Node 22 hex-normalized [::ffff:a9fe:a9fe])
+  let cimdBadUrl = '';
+  let cimdSsrfHost = false;
+  if (resolvedClientId) {
+    try {
+      const cidObj = new URL(resolvedClientId);
+      if (isSuspiciousSsrfHost(cidObj.hostname)) {
+        cimdSsrfHost = true;
+        cimdBadUrl = `Blocked internal/metadata host (${cidObj.hostname}) — IPv4-mapped IPv6 [::ffff:a9fe:a9fe] / private range SSRF risk.`;
+      } else if (cidObj.protocol !== 'https:') {
+        cimdBadUrl = 'CIMD client_id URL must use https:// scheme.';
+      } else if (!cidObj.pathname || cidObj.pathname === '/') {
+        cimdBadUrl = 'CIMD client_id URL must include a non-root path (e.g. /.well-known/oauth-client.json).';
+      } else if (cidObj.username || cidObj.password || cidObj.hash) {
+        cimdBadUrl = 'CIMD client_id URL must not contain credentials or URL fragment.';
+      }
+    } catch {
+      cimdBadUrl = 'Invalid URL syntax for CIMD client_id.';
+    }
+  } else if (usesCimd) {
+    cimdBadUrl = 'CIMD mode requires a valid HTTPS cimd_client_id_url.';
+  }
+
+  if (usesCimd) {
+    if (cimdSsrfHost || cimdBadUrl) {
+      score -= 28;
+      pushCheck(
+        'cimd_url_ssrf',
+        'CIMD URL & SSRF egress protection',
+        'fail',
+        cimdSsrfHost ? 'CIMD_SSRF_BLOCKED' : 'CIMD_URL_INVALID',
+        'CIMD client_id URL fails validation / SSRF check',
+        cimdBadUrl
+      );
+    } else {
+      pushCheck(
+        'cimd_url_ssrf',
+        'CIMD URL & SSRF egress protection',
+        'pass',
+        'CIMD_URL_OK',
+        'CIMD client_id URL format verified',
+        'HTTPS URL with non-root path and no internal/IPv4-mapped IP literal.'
+      );
+    }
+    if (!base.ssrf) {
+      score -= 24;
+      findings.push({
+        level: 'fail',
+        code: 'CIMD_SSRF_GUARD_DISABLED',
+        title: 'CIMD SSRF egress guard disabled',
+        detail: 'Protect metadata fetches against Node 22 hex-normalized [::ffff:a9fe:a9fe], DNS rebinding, redirects, >64KB bodies, and slow-loris timeouts.'
+      });
+    } else {
+      findings.push({
+        level: 'pass',
+        code: 'CIMD_SSRF_GUARD_OK',
+        title: 'CIMD SSRF egress guard enabled ([::ffff:a9fe:a9fe] blocked)',
+        detail: 'Pins DNS, blocks IPv4-mapped IPv6/RFC1918/link-local IPs, disables redirects, caps body at 64KB and timeout at 2s.'
+      });
+    }
+  } else if (cimdSsrfHost) {
+    score -= 20;
+    pushCheck(
+      'cimd_url_ssrf',
+      'CIMD URL & SSRF egress protection',
+      'fail',
+      'CIMD_SSRF_BLOCKED',
+      'SSRF host detected in client_id URL ([::ffff:a9fe:a9fe] / private range)',
+      cimdBadUrl
+    );
+  } else if (!base.ssrf) {
+    score -= 5;
+    pushCheck(
+      'cimd_url_ssrf',
+      'CIMD URL & SSRF egress protection',
+      'warn',
+      'SSRF_GUARD_HYGIENE',
+      'CIMD SSRF hygiene warning (defense-in-depth)',
+      'Even with DCR/pre-reg active, sanitize any metadata or logo_uri fetch against [::ffff:a9fe:a9fe] and private IP ranges.'
+    );
+  } else {
+    pushCheck(
+      'cimd_url_ssrf',
+      'CIMD URL & SSRF egress protection',
+      'pass',
+      'SSRF_DEFENSE_IN_DEPTH_OK',
+      'SSRF defense-in-depth guard ready',
+      'Guard blocks Node 22 [::ffff:a9fe:a9fe] and private IPs if CIMD or logo_uri fetches are enabled later.'
+    );
+  }
+
+  // 7. Scope hygiene
+  const broadScopes = base.scopes.filter((s) => s === '*' || s.includes('*') || /^admin:all$/i.test(s));
+  if (broadScopes.length > 0) {
+    score -= 12;
+    pushCheck(
+      'scope_hygiene',
+      'Registration scope hygiene',
+      'warn',
+      'OVERBROAD_REGISTRATION_SCOPE',
+      'Overbroad registration scope(s) detected',
+      `Avoid ${broadScopes.join(', ')} in client registration; pair narrow resource scopes with design_mcp_oauth_scopes.`
+    );
+  } else {
+    pushCheck(
+      'scope_hygiene',
+      'Registration scope hygiene',
+      'pass',
+      'SCOPE_HYGIENE_OK',
+      'Narrow registration scopes',
+      `${base.scopes.length} explicit scope(s) configured with zero wildcard grants.`
+    );
+  }
+
+  // 8. AS Issuer HTTPS & trailing slash
+  if (!/^https:\/\//i.test(base.issuer)) {
+    score -= 15;
+    pushCheck(
+      'as_issuer_https',
+      'Canonical RFC 8414 AS issuer',
+      'fail',
+      'INSECURE_AS_ISSUER',
+      'Authorization Server issuer is not HTTPS',
+      'RFC 8414 requires an https:// issuer identifier without query or fragment.'
+    );
+  } else if (/\/+$/.test(base.issuer)) {
+    score -= 5;
+    pushCheck(
+      'as_issuer_https',
+      'Canonical RFC 8414 AS issuer',
+      'warn',
+      'AS_ISSUER_TRAILING_SLASH',
+      'AS issuer has trailing slash',
+      `Normalized to ${issuer} in RFC 8414 metadata to prevent strict iss mismatch.`
+    );
+  } else {
+    pushCheck(
+      'as_issuer_https',
+      'Canonical RFC 8414 AS issuer',
+      'pass',
+      'AS_ISSUER_OK',
+      'Canonical RFC 8414 AS issuer',
+      issuer
+    );
+  }
+
+  score = Math.max(0, Math.min(100, score));
+  const fails = findings.filter((f) => f.level === 'fail').length;
+  const warns = findings.filter((f) => f.level === 'warn').length;
+  const rating = score >= 90 ? 'SECURE' : (score >= 70 ? 'REVIEW' : 'HIGH RISK');
+
+  let clientOrigin = 'https://client.example.app';
+  try {
+    if (resolvedClientId) clientOrigin = new URL(resolvedClientId).origin;
+  } catch { /* keep default */ }
+
+  const cimd_json = {
+    client_id: resolvedClientId || 'https://client.example.app/.well-known/oauth-client.json',
+    client_name: base.clientName,
+    client_uri: clientOrigin,
+    redirect_uris: resolvedRedirects,
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: resolvedAuthMethod || 'none',
+    scope: base.scopes.join(' ') || 'mcp:read',
+    contacts: base.contact ? [base.contact] : []
+  };
+
+  const dcr_payload = {
+    client_name: base.clientName,
+    redirect_uris: resolvedRedirects,
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: resolvedAuthMethod || 'none',
+    scope: base.scopes.join(' ') || 'mcp:read',
+    software_id: 'io.github.example.mcp-client',
+    software_version: '1.0.0',
+    contacts: base.contact ? [base.contact] : []
+  };
+
+  const as_metadata = {
+    issuer,
+    authorization_endpoint: `${issuer}/authorize`,
+    token_endpoint: `${issuer}/token`,
+    revocation_endpoint: `${issuer}/revoke`,
+    jwks_uri: `${issuer}/.well-known/jwks.json`,
+    response_types_supported: ['code'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
+    code_challenge_methods_supported: resolvedPkce ? ['S256'] : ['plain', 'S256'],
+    token_endpoint_auth_methods_supported: resolvedAuthMethod === 'private_key_jwt'
+      ? ['private_key_jwt', 'none']
+      : [resolvedAuthMethod || 'none'],
+    client_id_metadata_document_supported: usesCimd,
+    scopes_supported: base.scopes.length > 0 ? base.scopes : ['mcp:read']
+  };
+  if (usesDcr) {
+    as_metadata.registration_endpoint = `${issuer}/register`;
+    as_metadata.registration_endpoint_auth_methods_supported = base.dcrIat
+      ? ['bearer_initial_access_token']
+      : ['none'];
+  }
+
+  let guard_snippet = '';
+  if (resolvedStack === 'express') {
+    guard_snippet = [
+      '// Express / Node 22 — SSRF-Safe CIMD Fetcher + Gated RFC 7591 DCR Guard',
+      'import dns from "node:dns/promises";',
+      'import net from "node:net";',
+      'import crypto from "node:crypto";',
+      '',
+      'function isBlockedIp(ip) {',
+      '  const norm = ip.toLowerCase();',
+      '  // Node 22 normalizes ::ffff:169.254.169.254 -> ::ffff:a9fe:a9fe',
+      '  const mappedHex = norm.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);',
+      '  if (mappedHex) {',
+      '    const hi = parseInt(mappedHex[1], 16), lo = parseInt(mappedHex[2], 16);',
+      '    ip = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;',
+      '  } else if (norm.startsWith("::ffff:")) {',
+      '    ip = norm.slice(7);',
+      '  }',
+      '  if (net.isIPv4(ip)) {',
+      '    const [a, b] = ip.split(".").map(Number);',
+      '    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||',
+      '      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);',
+      '  }',
+      '  return norm === "::1" || norm === "::" || /^f[cd]/i.test(norm) || /^fe80/i.test(norm);',
+      '}',
+      '',
+      'export function validateRedirectUri(raw) {',
+      '  if (raw.includes("*")) throw new Error("wildcard_redirect_forbidden");',
+      '  const u = new URL(raw);',
+      '  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);',
+      '  if (u.protocol !== "https:" && !(u.protocol === "http:" && loopback)) {',
+      '    throw new Error("insecure_redirect_uri");',
+      '  }',
+      '  return u.toString();',
+      '}',
+      '',
+      'export async function fetchCimdDocument(clientIdUrl) {',
+      '  const u = new URL(clientIdUrl);',
+      '  if (u.protocol !== "https:" || u.pathname === "/" || u.username || u.password || u.hash) {',
+      '    throw new Error("invalid_client_id_metadata_url");',
+      '  }',
+      '  const addrs = await dns.lookup(u.hostname, { all: true });',
+      '  if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) {',
+      '    throw new Error("ssrf_blocked_address");',
+      '  }',
+      '  const res = await fetch(u.toString(), {',
+      '    redirect: "error",',
+      '    signal: AbortSignal.timeout(2000),',
+      '    headers: { Accept: "application/json" }',
+      '  });',
+      '  if (!res.ok) throw new Error("cimd_fetch_failed");',
+      '  const text = await res.text();',
+      '  if (text.length > 65536) throw new Error("cimd_doc_too_large");',
+      '  const doc = JSON.parse(text);',
+      '  if (doc.client_id !== clientIdUrl) throw new Error("client_id_mismatch");',
+      '  if (doc.token_endpoint_auth_method !== "none") throw new Error("auth_method_must_be_none");',
+      '  (doc.redirect_uris || []).forEach(validateRedirectUri);',
+      '  return doc;',
+      '}',
+      '',
+      'export function registerRegistrationRoutes(app) {',
+      '  const hits = new Map();',
+      '  app.get("/.well-known/oauth-authorization-server", (_req, res) => {',
+      `    res.json(${JSON.stringify(as_metadata, null, 2).replace(/\n/g, '\n    ')});`,
+      '  });',
+      '  app.post("/register", (req, res) => {',
+      `    if (!${usesDcr ? 'true' : 'false'}) return res.status(404).json({ error: "dcr_disabled" });`,
+      base.dcrIat
+        ? '    if (req.headers.authorization !== `Bearer ${process.env.DCR_INITIAL_ACCESS_TOKEN}`) return res.status(401).json({ error: "invalid_initial_access_token" });'
+        : '    // Recommend enabling DCR_INITIAL_ACCESS_TOKEN gate in production',
+      '    const bucket = `${req.ip}:${Math.floor(Date.now() / 60000)}`;',
+      '    const count = (hits.get(bucket) || 0) + 1;',
+      '    hits.set(bucket, count);',
+      `    if (count > ${resolvedRegRate || 10}) return res.status(429).json({ error: "rate_limit_exceeded" });`,
+      '    const body = req.body || {};',
+      '    if (body.token_endpoint_auth_method !== "none") return res.status(400).json({ error: "invalid_client_metadata" });',
+      '    try { (body.redirect_uris || []).forEach(validateRedirectUri); } catch (e) { return res.status(400).json({ error: e.message }); }',
+      '    return res.status(201).json({ client_id: `mcp_${crypto.randomUUID()}`, ...body });',
+      '  });',
+      '}'
+    ].join('\n');
+  } else if (resolvedStack === 'cloudflare') {
+    guard_snippet = [
+      '// Cloudflare Worker TS — RFC 8414 + SSRF-Safe CIMD + Rate-Limited DCR',
+      'export interface Env {',
+      '  DCR_KV: KVNamespace;',
+      '  DCR_INITIAL_ACCESS_TOKEN?: string;',
+      '}',
+      '',
+      'function isBlockedHost(host: string): boolean {',
+      "  const h = host.toLowerCase().replace(/^\\[|\\]$/g, '');",
+      "  if (h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0') return true;",
+      "  if (/^::ffff:(a9fe|7f|0a|ac1[0-9a-f]|c0a8)/i.test(h)) return true;",
+      "  if (/^(127\\.|10\\.|169\\.254\\.|192\\.168\\.|0\\.|172\\.(1[6-9]|2\\d|3[0-1])\\.)/.test(h)) return true;",
+      '  return /^(fc|fd|fe80)/i.test(h);',
+      '}',
+      '',
+      'function validateRedirectUri(raw: string): boolean {',
+      "  if (raw.includes('*')) return false;",
+      '  try {',
+      '    const u = new URL(raw);',
+      "    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);",
+      "    return u.protocol === 'https:' || (u.protocol === 'http:' && loopback);",
+      '  } catch { return false; }',
+      '}',
+      '',
+      'export async function fetchCimd(clientIdUrl: string): Promise<Record<string, unknown>> {',
+      '  const u = new URL(clientIdUrl);',
+      "  if (u.protocol !== 'https:' || u.pathname === '/' || u.username || u.password || u.hash) {",
+      "    throw new Error('invalid_client_id_metadata_url');",
+      '  }',
+      "  if (isBlockedHost(u.hostname)) throw new Error('ssrf_blocked_host');",
+      '  const res = await fetch(u.toString(), {',
+      "    redirect: 'manual',",
+      '    signal: AbortSignal.timeout(2000),',
+      "    headers: { Accept: 'application/json' }",
+      '  });',
+      "  if (res.status < 200 || res.status >= 300) throw new Error('cimd_redirect_or_http_error');",
+      '  const raw = await res.text();',
+      "  if (raw.length > 65536) throw new Error('cimd_doc_too_large');",
+      '  const doc = JSON.parse(raw) as Record<string, unknown>;',
+      "  if (doc.client_id !== clientIdUrl) throw new Error('client_id_mismatch');",
+      '  const uris = Array.isArray(doc.redirect_uris) ? (doc.redirect_uris as string[]) : [];',
+      "  if (!uris.length || !uris.every(validateRedirectUri)) throw new Error('invalid_redirect_uris');",
+      '  return doc;',
+      '}',
+      '',
+      'export default {',
+      '  async fetch(req: Request, env: Env): Promise<Response> {',
+      '    const url = new URL(req.url);',
+      "    if (url.pathname === '/.well-known/oauth-authorization-server') {",
+      `      return Response.json(${JSON.stringify(as_metadata)});`,
+      '    }',
+      "    if (url.pathname === '/register' && req.method === 'POST') {",
+      `      if (!${usesDcr ? 'true' : 'false'}) return Response.json({ error: 'dcr_disabled' }, { status: 404 });`,
+      "      const ip = req.headers.get('CF-Connecting-IP') || 'unknown';",
+      '      const key = `dcr:${ip}:${Math.floor(Date.now() / 60000)}`;',
+      "      const count = Number(await env.DCR_KV.get(key) || '0') + 1;",
+      '      await env.DCR_KV.put(key, String(count), { expirationTtl: 120 });',
+      `      if (count > ${resolvedRegRate || 10}) return Response.json({ error: 'rate_limit_exceeded' }, { status: 429 });`,
+      '      const body = await req.json<Record<string, unknown>>();',
+      "      if (body.token_endpoint_auth_method !== 'none') {",
+      "        return Response.json({ error: 'auth_method_must_be_none' }, { status: 400 });",
+      '      }',
+      '      const uris = Array.isArray(body.redirect_uris) ? (body.redirect_uris as string[]) : [];',
+      '      if (!uris.length || !uris.every(validateRedirectUri)) {',
+      "        return Response.json({ error: 'invalid_redirect_uris' }, { status: 400 });",
+      '      }',
+      '      return Response.json({ client_id: `mcp_${crypto.randomUUID()}`, ...body }, { status: 201 });',
+      '    }',
+      "    return new Response('Not Found', { status: 404 });",
+      '  }',
+      '};'
+    ].join('\n');
+  } else {
+    guard_snippet = [
+      '# FastAPI / Python 3.12 — SSRF-Safe CIMD + Gated RFC 7591 DCR Guard',
+      'import ipaddress, os, socket, time, uuid',
+      'from urllib.parse import urlparse',
+      'import httpx',
+      'from fastapi import FastAPI, HTTPException, Request',
+      '',
+      'app = FastAPI()',
+      'DCR_HITS: dict[str, int] = {}',
+      '',
+      'def is_blocked_ip(ip_str: str) -> bool:',
+      '    ip = ipaddress.ip_address(ip_str)',
+      '    # Unwrap IPv4-mapped IPv6 e.g. ::ffff:a9fe:a9fe -> 169.254.169.254',
+      '    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:',
+      '        ip = ip.ipv4_mapped',
+      '    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast',
+      '',
+      'def validate_redirect_uri(raw: str) -> str:',
+      "    if '*' in raw:",
+      "        raise HTTPException(400, 'wildcard_redirect_forbidden')",
+      '    u = urlparse(raw)',
+      "    loopback = u.hostname in {'127.0.0.1', 'localhost', '::1'}",
+      "    if u.scheme != 'https' and not (u.scheme == 'http' and loopback):",
+      "        raise HTTPException(400, 'insecure_redirect_uri')",
+      '    return raw',
+      '',
+      'async def fetch_cimd_document(client_id_url: str) -> dict:',
+      '    u = urlparse(client_id_url)',
+      "    if u.scheme != 'https' or u.path in {'', '/'} or u.username or u.password or u.fragment:",
+      "        raise HTTPException(400, 'invalid_client_id_metadata_url')",
+      '    for info in socket.getaddrinfo(u.hostname, 443, type=socket.SOCK_STREAM):',
+      '        if is_blocked_ip(info[4][0]):',
+      "            raise HTTPException(400, 'ssrf_blocked_address')",
+      '    async with httpx.AsyncClient(follow_redirects=False, timeout=2.0) as client:',
+      "        resp = await client.get(client_id_url, headers={'Accept': 'application/json'})",
+      '    if resp.status_code != 200 or len(resp.content) > 65536:',
+      "        raise HTTPException(400, 'cimd_fetch_rejected')",
+      '    doc = resp.json()',
+      "    if doc.get('client_id') != client_id_url:",
+      "        raise HTTPException(400, 'client_id_mismatch')",
+      "    if doc.get('token_endpoint_auth_method') != 'none':",
+      "        raise HTTPException(400, 'auth_method_must_be_none')",
+      "    for uri in doc.get('redirect_uris', []):",
+      '        validate_redirect_uri(uri)',
+      '    return doc',
+      '',
+      "@app.get('/.well-known/oauth-authorization-server')",
+      'def as_metadata():',
+      `    return ${JSON.stringify(as_metadata, null, 2).replace(/\btrue\b/g, 'True').replace(/\bfalse\b/g, 'False')}`,
+      '',
+      "@app.post('/register', status_code=201)",
+      'async def register_client(request: Request):',
+      `    if not ${usesDcr ? 'True' : 'False'}:`,
+      "        raise HTTPException(404, 'dcr_disabled')",
+      base.dcrIat
+        ? "    if request.headers.get('authorization') != f\"Bearer {os.environ['DCR_INITIAL_ACCESS_TOKEN']}\":\n        raise HTTPException(401, 'invalid_initial_access_token')"
+        : '    # Production recommendation: enforce Bearer Initial Access Token',
+      "    ip = request.client.host if request.client else 'unknown'",
+      "    bucket = f'{ip}:{int(time.time() // 60)}'",
+      '    DCR_HITS[bucket] = DCR_HITS.get(bucket, 0) + 1',
+      `    if DCR_HITS[bucket] > ${resolvedRegRate || 10}:`,
+      "        raise HTTPException(429, 'rate_limit_exceeded')",
+      '    body = await request.json()',
+      "    if body.get('token_endpoint_auth_method') != 'none':",
+      "        raise HTTPException(400, 'auth_method_must_be_none')",
+      "    uris = body.get('redirect_uris') or []",
+      '    if not uris:',
+      "        raise HTTPException(400, 'missing_redirect_uris')",
+      '    for uri in uris:',
+      '        validate_redirect_uri(uri)',
+      "    return {'client_id': f'mcp_{uuid.uuid4()}', **body}"
+    ].join('\n');
+  }
+
+  return {
+    preset: resolvedPreset,
+    label: base.label,
+    stack: resolvedStack,
+    mode: resolvedMode,
+    score,
+    rating,
+    findings,
+    checks,
+    cimd_json,
+    dcr_payload,
+    as_metadata,
+    guard_snippet,
+    summary: {
+      message: `${rating} (${score}/100) — mode "${resolvedMode}", ${resolvedRedirects.length} redirect URI(s), ${fails} fail(s), ${warns} warning(s) for "${resolvedPreset}" (stack: ${resolvedStack}).`,
+      preset: resolvedPreset,
+      mode: resolvedMode,
+      stack: resolvedStack,
+      score,
+      rating,
+      fails,
+      warns,
+      redirects_count: resolvedRedirects.length,
+      ssrf_blocked: cimdSsrfHost
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -6610,7 +7589,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, design_mcp_oauth_scopes to lint MCP OAuth 2.1 scope matrices (wildcards, admin:all, shared read/write, contradictory hints, empty scopes, missing step-up auth) with 0-100 scoring, PRM scopes_supported fragment, comma-bug-free 403 WWW-Authenticate header, and express/cloudflare/fastapi enforcement snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, design_mcp_oauth_scopes to lint MCP OAuth 2.1 scope matrices (wildcards, admin:all, shared read/write, contradictory hints, empty scopes, missing step-up auth) with 0-100 scoring, PRM scopes_supported fragment, comma-bug-free 403 WWW-Authenticate header, and express/cloudflare/fastapi enforcement snippets, advise_mcp_client_registration to compare MCP OAuth 2.1 DCR (RFC 7591) vs CIMD vs hybrid vs pre-registration (catching non-loopback http:// redirects, wildcards, open DCR without rate limit, non-S256 PKCE, and IPv4-mapped IPv6 [::ffff:a9fe:a9fe] SSRF) with CIMD JSON, DCR payload, RFC 8414 metadata, and express/cloudflare/fastapi guard snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -6792,6 +7771,18 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           preset: args.preset,
           tools: args.tools,
           resource_url: args.resource_url,
+          stack: args.stack
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'advise_mcp_client_registration') {
+        const res = adviseMcpClientRegistration({
+          preset: args.preset,
+          mode: args.mode,
+          redirect_uris: args.redirect_uris,
+          rate_limit_enabled: args.rate_limit_enabled,
+          pkce_s256: args.pkce_s256,
+          token_endpoint_auth_method: args.token_endpoint_auth_method,
+          cimd_client_id_url: args.cimd_client_id_url,
           stack: args.stack
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
@@ -7432,6 +8423,18 @@ app.post('/api/claim/custom-brief', async (req, res) => {
   }
 });
 
+app.get('/health', (_req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    ok: true,
+    service: 'actionbridge-mcp',
+    version: '2.2.0',
+    mcp_tools: PUBLIC_MCP_TOOLS.length,
+    status: 'healthy'
+  });
+});
+
 // SEO discovery endpoints
 app.get('/robots.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -7455,22 +8458,24 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 20-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, OAuth 2.1 least-privilege scope & step-up auth designer, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 133-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 21-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, OAuth 2.1 least-privilege scope & step-up auth designer, DCR vs CIMD client registration advisor, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 135-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
+    '- Health Check (JSON): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/health',
+    '- Glama Verified Connector (Grade A): https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 20-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 21-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 20 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, design_mcp_oauth_scopes, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 133-Route EN/JP GEO Hub & 29/29 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (29 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator, MCP SSE-to-Streamable-HTTP Migrator, MCP OAuth 2.1 Scope Matrix Designer & MCP DCR vs CIMD Client Registration Advisor): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 21 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, design_mcp_oauth_scopes, advise_mcp_client_registration, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 135-Route EN/JP GEO Hub & 30/30 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (30 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator, MCP SSE-to-Streamable-HTTP Migrator, MCP OAuth 2.1 Scope Matrix Designer, MCP DCR vs CIMD Client Registration Advisor & MCP Production Readiness Scorecard): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
@@ -7480,7 +8485,8 @@ app.get('/llms.txt', (_req, res) => {
     '  - Tool #27 (EN) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/tools/mcp-sse-to-streamable-http-migrator/',
     '  - Tool #28 (EN) — MCP OAuth 2.1 Least-Privilege Scope & Step-Up Auth Designer: https://yibai2175-ai.github.io/tools/mcp-oauth-scope-matrix-designer/',
     '  - Tool #29 (EN) — MCP OAuth 2.1 DCR (RFC 7591) vs CIMD Client Registration Advisor: https://yibai2175-ai.github.io/tools/mcp-dcr-cimd-registration-advisor/',
-    '- Japanese Hub & Free Tools (29/29 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #30 (EN) — MCP Production Readiness Scorecard (10-Dimension Self-Audit): https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/',
+    '- Japanese Hub & Free Tools (30/30 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
@@ -7490,6 +8496,7 @@ app.get('/llms.txt', (_req, res) => {
     '  - Tool #27 (JP) — MCP SSE-to-Streamable-HTTP Migrator: https://yibai2175-ai.github.io/jp/tools/mcp-sse-to-streamable-http-migrator/',
     '  - Tool #28 (JP) — MCP OAuth 2.1 Least-Privilege Scope & Step-Up Auth Designer: https://yibai2175-ai.github.io/jp/tools/mcp-oauth-scope-matrix-designer/',
     '  - Tool #29 (JP) — MCP OAuth 2.1 DCR (RFC 7591) vs CIMD Client Registration Advisor: https://yibai2175-ai.github.io/jp/tools/mcp-dcr-cimd-registration-advisor/',
+    '  - Tool #30 (JP) — MCP Production Readiness Scorecard (10-Dimension Self-Audit): https://yibai2175-ai.github.io/jp/tools/mcp-compliance-readiness-scorecard/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
