@@ -816,6 +816,97 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     }
   });
 
+  it('GET /showcase returns 200 with 3-tier buyer decision matrix and verified Gumroad URLs', async () => {
+    const res = await fetch(`${BASE_URL}/showcase`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('id="decision-matrix"'), 'showcase missing #decision-matrix section');
+    assert.ok(html.includes('3-Tier Buyer Decision Matrix'), 'showcase missing 3-Tier Buyer Decision Matrix heading');
+    assert.ok(html.includes('Pack 06 v6.0'), 'showcase missing Pack 06 tier');
+    assert.ok(html.includes('All-Access Bundle v5.0'), 'showcase missing All-Access Bundle tier');
+    assert.ok(html.includes('48h MCP Migration Sprint'), 'showcase missing 48h Sprint tier');
+    for (const slug of ['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr']) {
+      assert.ok(html.includes(`https://yibai4.gumroad.com/l/${slug}`), `showcase missing Gumroad link ${slug}`);
+    }
+  });
+
+  it('GET /showcase includes 1-click Copy Code controls for MCP19, BUNDLE45, and CALC14', async () => {
+    const res = await fetch(`${BASE_URL}/showcase`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    for (const code of ['MCP19', 'BUNDLE45', 'CALC14']) {
+      assert.ok(html.includes(`data-copy-code="${code}"`), `showcase missing data-copy-code="${code}" button`);
+    }
+    assert.ok(html.includes('Copy Code'), 'showcase missing Copy Code button text');
+    assert.ok(html.includes('Copied!'), 'showcase missing Copied! feedback string');
+    assert.ok(html.includes('navigator.clipboard.writeText'), 'showcase missing clipboard API copy handler');
+  });
+
+  it('GET /showcase includes 40-server benchmark proof badge and live report/generator links', async () => {
+    const res = await fetch(`${BASE_URL}/showcase`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('182/286 PASS'), 'showcase missing 182/286 PASS benchmark proof');
+    assert.ok(html.includes('3/40 Full 7/7'), 'showcase missing 3/40 Full 7/7 benchmark proof');
+    assert.ok(html.includes('https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/'), 'showcase missing 40-server benchmark report URL');
+    assert.ok(html.includes('https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/'), 'showcase missing CORS/308 middleware generator URL');
+  });
+
+  it('ALL public/* text assets contain zero Google Fonts references (recursive scan)', () => {
+    const pubDir = path.join(ROOT, 'public');
+    const textExt = new Set(['.html', '.css', '.js', '.mjs', '.json', '.txt', '.xml', '.svg']);
+    const scanned = [];
+    function walk(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (textExt.has(path.extname(entry.name).toLowerCase())) {
+          scanned.push(full);
+        }
+      }
+    }
+    walk(pubDir);
+    assert.ok(scanned.length >= 6, `Expected >=6 text files under public/, got ${scanned.length}`);
+    for (const filePath of scanned) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      const rel = path.relative(pubDir, filePath);
+      assert.equal(/fonts\.googleapis\.com/i.test(content), false, `public/${rel} contains fonts.googleapis.com`);
+      assert.equal(/fonts\.gstatic\.com/i.test(content), false, `public/${rel} contains fonts.gstatic.com`);
+    }
+  });
+
+  it('ALL public/*.html and public/*.css contain zero raw minmax(>=240px, ...) mobile overflow hazards', () => {
+    const pubDir = path.join(ROOT, 'public');
+    const files = fs.readdirSync(pubDir)
+      .filter((name) => name.endsWith('.html') || name.endsWith('.css'))
+      .map((name) => path.join(pubDir, name));
+    assert.ok(files.length >= 6, `Expected >=6 html/css files in public/, got ${files.length}`);
+    const rawMinmaxRe = /minmax\(\s*(\d+)px\s*,/gi;
+    const hazards = [];
+    for (const filePath of files) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      for (const match of content.matchAll(rawMinmaxRe)) {
+        const px = Number(match[1]);
+        if (px >= 240) {
+          hazards.push(`${path.basename(filePath)}: ${match[0]}`);
+        }
+      }
+    }
+    assert.deepEqual(hazards, [], `Found raw minmax(>=240px) overflow hazards: ${hazards.join('; ')}`);
+  });
+
+  it('OPSEC: ALL public/*.html and public/*.css contain zero raw CJK characters', () => {
+    const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+    const pubDir = path.join(ROOT, 'public');
+    const files = fs.readdirSync(pubDir).filter((name) => name.endsWith('.html') || name.endsWith('.css'));
+    assert.ok(files.length >= 6, `Expected >=6 html/css files in public/, got ${files.length}`);
+    for (const name of files) {
+      const content = fs.readFileSync(path.join(pubDir, name), 'utf8');
+      assert.equal(cjk.test(content), false, `public/${name} contains raw CJK characters`);
+    }
+  });
+
   it('SECURITY: /private_vault/ and unknown /api/ paths return HTTP 404 JSON', async () => {
     const vaultRes = await fetch(`${BASE_URL}/private_vault/Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip`);
     assert.equal(vaultRes.status, 404);
