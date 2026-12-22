@@ -1558,3 +1558,107 @@ describe('End-to-end fulfillment & /claim security tests', () => {
     }
   });
 });
+
+describe('OpenGraph & Twitter social card assets', () => {
+  const OG_ORIGIN = 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app';
+  const OG_ROUTES = [
+    { route: '/', img: 'og-home.png' },
+    { route: '/playground', img: 'og-playground.png' },
+    { route: '/lab', img: 'og-lab.png' },
+    { route: '/showcase', img: 'og-showcase.png' },
+    { route: '/claim', img: 'og-claim.png' }
+  ];
+
+  const countMeta = (html, attr, key) => {
+    const rx = new RegExp(`<meta\\s+[^>]*${attr}=["']${key}["'][^>]*>`, 'gi');
+    return [...html.matchAll(rx)].map((m) => m[0]);
+  };
+
+  it('all 5 HTML routes include exact deduplicated og:* and twitter:summary_large_image tags', async () => {
+    for (const { route, img } of OG_ROUTES) {
+      const res = await fetch(`${BASE_URL}${route}`);
+      assert.equal(res.status, 200, `Expected 200 for ${route}`);
+      const html = await res.text();
+      const expectedImgUrl = `${OG_ORIGIN}/og/${img}`;
+
+      for (const prop of ['og:type', 'og:site_name', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height']) {
+        const matches = countMeta(html, 'property', prop);
+        assert.equal(matches.length, 1, `${route} expected exact 1 ${prop} meta tag, got ${matches.length}`);
+      }
+      for (const name of ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
+        const matches = countMeta(html, 'name', name);
+        assert.equal(matches.length, 1, `${route} expected exact 1 ${name} meta tag, got ${matches.length}`);
+      }
+
+      assert.match(countMeta(html, 'property', 'og:image')[0], new RegExp(`content="${expectedImgUrl}"`));
+      assert.match(countMeta(html, 'property', 'og:image:width')[0], /content="1200"/);
+      assert.match(countMeta(html, 'property', 'og:image:height')[0], /content="630"/);
+      assert.match(countMeta(html, 'name', 'twitter:card')[0], /content="summary_large_image"/);
+      assert.match(countMeta(html, 'name', 'twitter:image')[0], new RegExp(`content="${expectedImgUrl}"`));
+      assert.match(countMeta(html, 'property', 'og:url')[0], new RegExp(`content="${OG_ORIGIN}${route}"`));
+    }
+  });
+
+  it('all 5 /og/og-*.png routes return HTTP 200, image/png, valid PNG magic bytes, and 1200x630 dimensions', async () => {
+    const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    for (const { img } of OG_ROUTES) {
+      const res = await fetch(`${BASE_URL}/og/${img}`);
+      assert.equal(res.status, 200, `Expected 200 for /og/${img}`);
+      assert.match(res.headers.get('content-type') || '', /^image\/png\b/i, `Expected image/png for /og/${img}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      assert.ok(buf.length > 10000, `Unexpectedly small PNG /og/${img}: ${buf.length} bytes`);
+      assert.deepEqual(buf.subarray(0, 8), pngMagic, `Invalid PNG magic bytes for /og/${img}`);
+      const width = buf.readUInt32BE(16);
+      const height = buf.readUInt32BE(20);
+      assert.equal(width, 1200, `Expected width 1200 for /og/${img}, got ${width}`);
+      assert.equal(height, 630, `Expected height 630 for /og/${img}, got ${height}`);
+    }
+  });
+
+  it('all 5 HTML routes have matching canonical hrefs and unique og:title & og:description values', async () => {
+    const titles = new Set();
+    const descs = new Set();
+    for (const { route } of OG_ROUTES) {
+      const res = await fetch(`${BASE_URL}${route}`);
+      assert.equal(res.status, 200, `Expected 200 for ${route}`);
+      const html = await res.text();
+      const canonical = html.match(/<link\s+[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']/i);
+      assert.ok(canonical, `Missing canonical link on ${route}`);
+      assert.equal(canonical[1], `${OG_ORIGIN}${route}`, `Canonical mismatch on ${route}`);
+
+      const titleMatch = countMeta(html, 'property', 'og:title')[0].match(/content="([^"]+)"/);
+      const descMatch = countMeta(html, 'property', 'og:description')[0].match(/content="([^"]+)"/);
+      assert.ok(titleMatch && titleMatch[1].length >= 20, `og:title too short on ${route}`);
+      assert.ok(descMatch && descMatch[1].length >= 40, `og:description too short on ${route}`);
+      assert.ok(!titles.has(titleMatch[1]), `Duplicate og:title on ${route}: ${titleMatch[1]}`);
+      assert.ok(!descs.has(descMatch[1]), `Duplicate og:description on ${route}`);
+      titles.add(titleMatch[1]);
+      descs.add(descMatch[1]);
+    }
+  });
+
+  it('trailing-slash HTML routes serve matching og:image and twitter:card=summary_large_image', async () => {
+    for (const { route, img } of OG_ROUTES.filter((r) => r.route !== '/')) {
+      const res = await fetch(`${BASE_URL}${route}/`);
+      assert.equal(res.status, 200, `Expected 200 for ${route}/`);
+      const html = await res.text();
+      assert.match(html, new RegExp(`property="og:image" content="${OG_ORIGIN}/og/${img}"`));
+      assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    }
+  });
+
+  it('public/og/ contains exact 5 expected PNG files with zero stray artifacts', () => {
+    const ogDir = path.join(ROOT, 'public', 'og');
+    assert.ok(fs.existsSync(ogDir), 'public/og/ directory missing');
+    const files = fs.readdirSync(ogDir).sort();
+    const expected = OG_ROUTES.map((r) => r.img).sort();
+    assert.deepEqual(files, expected, `Unexpected files in public/og/: ${files.join(', ')}`);
+  });
+
+  it('unknown /og/*.png asset cleanly returns HTTP 404', async () => {
+    const res = await fetch(`${BASE_URL}/og/og-does-not-exist.png`);
+    assert.equal(res.status, 404, `Expected 404 for unknown OG asset, got ${res.status}`);
+  });
+});
+
+

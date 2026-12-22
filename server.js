@@ -3626,6 +3626,10 @@ app.use('/demos', (_req, res) => {
   res.status(404).json({ error: 'Demo asset not found' });
 });
 
+app.use('/og', (_req, res) => {
+  res.status(404).json({ error: 'OpenGraph asset not found' });
+});
+
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API route not found' });
 });
