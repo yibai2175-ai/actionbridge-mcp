@@ -1429,6 +1429,35 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'generate_rfc9728_prm_bundle',
+    description: 'Deterministically lint an MCP resource URL, authorization server issuer URL (or IdP preset), and scopes across 7 canonical RFC 9728 checks, then generate a compliant /.well-known/oauth-protected-resource JSON document, comma-bug-free WWW-Authenticate header, and runnable middleware snippet (Express/Node 22, Cloudflare Worker TS, or FastAPI). Returns { score, total, verdict, canonical_resource, prm_url, prm_json, www_authenticate_header, checks[], warnings[], snippet, summary }. Zero network/LLM calls.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resource_url: { type: 'string', description: 'Canonical MCP endpoint URL (HTTPS, no trailing slash on path, no query or fragment, e.g. https://mcp.example.com/mcp).' },
+        issuer_url: { type: 'string', description: 'OAuth 2.1 / OIDC issuer URL (HTTPS). Optional when idp_preset is auth0, workos, entra, or okta.' },
+        idp_preset: { type: 'string', enum: ['auth0', 'workos', 'entra', 'okta', 'custom'], description: 'Optional IdP preset for issuer/docs/scopes defaults.' },
+        scopes: {
+          anyOf: [
+            { type: 'array', items: { type: 'string' } },
+            { type: 'string' }
+          ],
+          description: 'OAuth scopes as an array of strings or space/comma-separated string (defaults from idp_preset when omitted).'
+        },
+        stack: { type: 'string', enum: ['express', 'cloudflare', 'fastapi'], description: 'Target runtime snippet to generate (default: express).' }
+      },
+      required: ['resource_url'],
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Generate RFC 9728 PRM Bundle & Header',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -2966,6 +2995,415 @@ function scanMcpToolPoisoning({ tools_list_json }) {
   };
 }
 
+const RFC9728_IDP_PRESETS = {
+  auth0: {
+    issuer: 'https://your-tenant.us.auth0.com/',
+    docs: 'https://auth0.com/docs/secure/tokens/access-tokens/validate-access-tokens',
+    scopes: ['mcp:tools:read', 'mcp:tools:call', 'openid', 'profile']
+  },
+  workos: {
+    issuer: 'https://your-app.authkit.app',
+    docs: 'https://workos.com/docs/authkit/mcp',
+    scopes: ['mcp:tools:read', 'mcp:tools:call', 'openid', 'profile']
+  },
+  entra: {
+    issuer: 'https://login.microsoftonline.com/<tenant-id>/v2.0',
+    docs: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc',
+    scopes: ['openid', 'profile']
+  },
+  okta: {
+    issuer: 'https://your-org.okta.com/oauth2/default',
+    docs: 'https://developer.okta.com/docs/guides/customize-authz-server/',
+    scopes: ['mcp:tools:read', 'mcp:tools:call', 'openid', 'profile']
+  },
+  custom: {
+    issuer: '',
+    docs: '',
+    scopes: ['mcp:tools:read', 'mcp:tools:call']
+  }
+};
+
+function generateRfc9728PrmBundle({ resource_url, issuer_url, idp_preset, scopes, stack }) {
+  if (typeof resource_url !== 'string' || !resource_url.trim()) {
+    throw new Error('resource_url is required and must be a non-empty string.');
+  }
+  const rawResource = resource_url.trim();
+  if (rawResource.length > 2000) {
+    throw new Error('resource_url exceeds maximum length of 2000 characters.');
+  }
+
+  let resolvedPreset = 'custom';
+  if (idp_preset !== undefined && idp_preset !== null && String(idp_preset).trim() !== '') {
+    const candidate = String(idp_preset).trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(RFC9728_IDP_PRESETS, candidate)) {
+      throw new Error(`Invalid idp_preset "${idp_preset}". Must be one of: auth0, workos, entra, okta, custom.`);
+    }
+    resolvedPreset = candidate;
+  }
+  const preset = RFC9728_IDP_PRESETS[resolvedPreset];
+
+  let resolvedStack = 'express';
+  if (stack !== undefined && stack !== null && String(stack).trim() !== '') {
+    const candidate = String(stack).trim().toLowerCase();
+    if (!['express', 'cloudflare', 'fastapi'].includes(candidate)) {
+      throw new Error(`Invalid stack "${stack}". Must be one of: express, cloudflare, fastapi.`);
+    }
+    resolvedStack = candidate;
+  }
+
+  if (issuer_url !== undefined && issuer_url !== null && typeof issuer_url !== 'string') {
+    throw new Error('issuer_url must be a string when provided.');
+  }
+  const rawIssuerInput = typeof issuer_url === 'string' ? issuer_url.trim() : '';
+  if (rawIssuerInput.length > 2000) {
+    throw new Error('issuer_url exceeds maximum length of 2000 characters.');
+  }
+  if (!rawIssuerInput && resolvedPreset === 'custom') {
+    throw new Error('issuer_url is required when idp_preset is omitted or "custom".');
+  }
+  const rawIssuer = rawIssuerInput || preset.issuer;
+
+  let rawScopes = [];
+  if (scopes === undefined || scopes === null) {
+    rawScopes = preset.scopes.slice();
+  } else if (Array.isArray(scopes)) {
+    for (const item of scopes) {
+      if (typeof item !== 'string') {
+        throw new Error('scopes array elements must be strings.');
+      }
+      const trimmed = item.trim();
+      if (trimmed) rawScopes.push(trimmed);
+    }
+  } else if (typeof scopes === 'string') {
+    rawScopes = scopes
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else {
+    throw new Error('scopes must be an array of strings or a whitespace/comma-separated string.');
+  }
+  const normalizedScopes = [];
+  const seenScopes = new Set();
+  for (const s of rawScopes) {
+    if (!seenScopes.has(s)) {
+      seenScopes.add(s);
+      normalizedScopes.push(s);
+    }
+  }
+
+  const warnings = [];
+  let parsedResource = null;
+  let resourceParseErr = null;
+  if (/\s/.test(rawResource)) {
+    resourceParseErr = 'contains whitespace';
+  } else {
+    try {
+      parsedResource = new URL(rawResource);
+    } catch (err) {
+      resourceParseErr = err.message;
+    }
+  }
+
+  let parsedIssuer = null;
+  let issuerParseErr = null;
+  if (/\s/.test(rawIssuer)) {
+    issuerParseErr = 'contains whitespace';
+  } else {
+    try {
+      parsedIssuer = new URL(rawIssuer);
+    } catch (err) {
+      issuerParseErr = err.message;
+    }
+  }
+
+  // Check 1: Valid HTTPS resource_url
+  const c1Pass = Boolean(parsedResource && parsedResource.protocol === 'https:' && parsedResource.hostname);
+  if (parsedResource && parsedResource.protocol === 'http:') {
+    warnings.push('resource_url uses http:// — upgrade to https:// for RFC 9728 / OAuth 2.1 compliance.');
+  }
+
+  // Check 2: No trailing slash on path
+  const rawPathname = parsedResource ? parsedResource.pathname : '';
+  const hasTrailingSlashPath = Boolean(parsedResource && rawPathname.length > 1 && rawPathname.endsWith('/'));
+  const hasRootTrailingSlash = Boolean(parsedResource && rawPathname === '/' && rawResource.endsWith('/'));
+  const c2Pass = Boolean(parsedResource && !hasTrailingSlashPath);
+  if (hasTrailingSlashPath) {
+    warnings.push(`resource_url path "${rawPathname}" has a trailing slash; canonical MCP paths must strip it (e.g. "${rawPathname.replace(/\/+$/, '')}").`);
+  } else if (hasRootTrailingSlash) {
+    warnings.push('Root resource_url has a trailing slash; canonicalized without trailing slash.');
+  }
+
+  // Check 3: No query or fragment
+  const hasQueryOrFragment = Boolean(
+    rawResource.includes('?') ||
+    rawResource.includes('#') ||
+    (parsedResource && (parsedResource.search || parsedResource.hash))
+  );
+  const c3Pass = Boolean(parsedResource && !hasQueryOrFragment);
+  if (hasQueryOrFragment) {
+    warnings.push('resource_url contains a query string or fragment; strip ?query and #fragment per RFC 9728 / RFC 8707.');
+  }
+
+  // Check 4: Valid HTTPS issuer_url (or IdP preset resolved)
+  const c4Pass = Boolean(parsedIssuer && parsedIssuer.protocol === 'https:' && parsedIssuer.hostname);
+  if (parsedIssuer && parsedIssuer.protocol === 'http:') {
+    warnings.push('issuer_url uses http:// — OAuth 2.1 authorization server issuers must use https://.');
+  }
+  if (rawIssuer.includes('<tenant-id>')) {
+    warnings.push('Replace the <tenant-id> placeholder in issuer_url with your Entra ID directory GUID before deploying.');
+  }
+
+  // Check 5: Non-empty scopes array/string
+  const c5Pass = normalizedScopes.length > 0;
+  if (!c5Pass) {
+    warnings.push('scopes_supported is empty; specify least-privilege scopes such as mcp:tools:read and mcp:tools:call.');
+  }
+
+  // Canonical resource & PRM URL computation
+  let canonical_resource = '';
+  let canonPath = '';
+  let prm_url = '';
+  let prmPath = '';
+  if (parsedResource && parsedResource.hostname) {
+    const canonOrigin = `https://${parsedResource.host}`;
+    canonPath = (parsedResource.pathname || '/').replace(/\/+$/, '');
+    canonical_resource = `${canonOrigin}${canonPath}`;
+    prmPath = `/.well-known/oauth-protected-resource${canonPath}`;
+    prm_url = `${canonOrigin}${prmPath}`;
+  }
+
+  // Check 6: Canonical PRM endpoint URL /.well-known/oauth-protected-resource<resource_path>
+  const expectedPrmPattern = /^https:\/\/[^/?#\s]+\/\.well-known\/oauth-protected-resource(\/[^?#\s]*[^/?#\s])?$/;
+  const c6Pass = Boolean(
+    c1Pass &&
+    c2Pass &&
+    c3Pass &&
+    prm_url &&
+    expectedPrmPattern.test(prm_url) &&
+    !prm_url.includes('oauth-protected-resource//')
+  );
+
+  // Check 7: Comma-bug-free WWW-Authenticate: Bearer resource_metadata="<prm_url>" header
+  const www_authenticate_header = prm_url
+    ? `WWW-Authenticate: Bearer resource_metadata="${prm_url}"`
+    : 'WWW-Authenticate: Bearer resource_metadata="https://your-mcp-server.example.com/.well-known/oauth-protected-resource/mcp"';
+  const hasCommaBug = /Bearer\s*,/i.test(www_authenticate_header);
+  const c7Pass = Boolean(
+    !hasCommaBug &&
+    /^WWW-Authenticate: Bearer resource_metadata="https:\/\/[^"]+"$/.test(www_authenticate_header)
+  );
+
+  const checks = [
+    {
+      id: 'https_resource_url',
+      title: 'Valid HTTPS resource_url',
+      passed: c1Pass,
+      status: c1Pass ? 'pass' : 'fail',
+      detail: c1Pass
+        ? `resource_url uses HTTPS (${parsedResource.origin}).`
+        : (resourceParseErr ? `Invalid resource_url: ${resourceParseErr}.` : `Expected https:// scheme, got "${parsedResource.protocol}".`),
+      fixHint: 'Use an absolute https:// URL for your MCP resource endpoint.'
+    },
+    {
+      id: 'no_trailing_slash',
+      title: 'No trailing slash on resource path',
+      passed: c2Pass,
+      status: c2Pass ? 'pass' : 'fail',
+      detail: c2Pass
+        ? (canonPath ? `Canonical path "${canonPath}" has no trailing slash.` : 'Root resource path has no trailing path segment.')
+        : (parsedResource ? `Path "${rawPathname}" ends with a trailing slash.` : 'Cannot validate path on invalid resource_url.'),
+      fixHint: 'Remove the trailing slash from the MCP path and return HTTP 308 from /mcp/ to /mcp.'
+    },
+    {
+      id: 'no_query_or_fragment',
+      title: 'No query string or fragment on resource_url',
+      passed: c3Pass,
+      status: c3Pass ? 'pass' : 'fail',
+      detail: c3Pass
+        ? 'resource_url has no ?query or #fragment components.'
+        : (parsedResource ? 'resource_url contains a ?query or #fragment component.' : 'Cannot validate query/fragment on invalid resource_url.'),
+      fixHint: 'Strip all ?query parameters and #fragment identifiers from the canonical RFC 9728 resource identifier.'
+    },
+    {
+      id: 'https_issuer_url',
+      title: 'Valid HTTPS issuer_url',
+      passed: c4Pass,
+      status: c4Pass ? 'pass' : 'fail',
+      detail: c4Pass
+        ? `Resolved HTTPS issuer (${rawIssuerInput ? 'explicit' : `preset: ${resolvedPreset}`}).`
+        : (issuerParseErr ? `Invalid issuer_url: ${issuerParseErr}.` : `Expected https:// issuer scheme, got "${parsedIssuer.protocol}".`),
+      fixHint: 'Provide a valid https:// OAuth 2.1 / OIDC issuer URL (or choose auth0/workos/entra/okta preset).'
+    },
+    {
+      id: 'non_empty_scopes',
+      title: 'Non-empty scopes_supported',
+      passed: c5Pass,
+      status: c5Pass ? 'pass' : 'fail',
+      detail: c5Pass
+        ? `${normalizedScopes.length} scope(s): ${normalizedScopes.join(', ')}.`
+        : 'scopes_supported resolved to an empty list.',
+      fixHint: 'Pass a non-empty scopes array or string (e.g. ["mcp:tools:read", "mcp:tools:call"]).'
+    },
+    {
+      id: 'canonical_prm_url',
+      title: 'Canonical RFC 9728 PRM endpoint URL',
+      passed: c6Pass,
+      status: c6Pass ? 'pass' : 'fail',
+      detail: c6Pass
+        ? `Canonical PRM URL: ${prm_url}.`
+        : (prm_url ? `Input resource_url required canonicalization to derive ${prm_url}.` : 'Could not derive canonical PRM URL from resource_url.'),
+      fixHint: 'Serve PRM at /.well-known/oauth-protected-resource<resource_path> over HTTPS with no trailing slash.'
+    },
+    {
+      id: 'www_authenticate_no_comma_bug',
+      title: 'Comma-bug-free WWW-Authenticate header',
+      passed: c7Pass,
+      status: c7Pass ? 'pass' : 'fail',
+      detail: c7Pass
+        ? `Emitted canonical header with single space after Bearer (no "Bearer," comma bug).`
+        : 'Generated WWW-Authenticate header failed canonical syntax check.',
+      fixHint: 'Use `WWW-Authenticate: Bearer resource_metadata="<prm_url>"` with no comma after Bearer.'
+    }
+  ];
+
+  const score = checks.filter((c) => c.passed).length;
+  const total = checks.length;
+  const verdict = score === total ? 'PASS' : (score >= 4 ? 'WARN' : 'FAIL');
+
+  const prm_json = {
+    resource: canonical_resource || rawResource,
+    authorization_servers: rawIssuer ? [rawIssuer] : [],
+    bearer_methods_supported: ['header'],
+    scopes_supported: normalizedScopes
+  };
+  if (preset.docs) {
+    prm_json.resource_documentation = preset.docs;
+  }
+
+  const prmJsonText = JSON.stringify(prm_json, null, 2);
+  const routePath = prmPath || '/.well-known/oauth-protected-resource/mcp';
+  const safeHeaderVal = prm_url
+    ? `Bearer resource_metadata="${prm_url}"`
+    : 'Bearer resource_metadata="https://your-mcp-server.example.com/.well-known/oauth-protected-resource/mcp"';
+
+  let snippet;
+  if (resolvedStack === 'cloudflare') {
+    snippet = [
+      `// Cloudflare Worker TypeScript — RFC 9728 PRM (${routePath})`,
+      `const PRM_DOC = ${prmJsonText};`,
+      `const WWW_AUTH = ${JSON.stringify(safeHeaderVal)};`,
+      '',
+      'export default {',
+      '  async fetch(request: Request): Promise<Response> {',
+      '    const url = new URL(request.url);',
+      `    if (url.pathname === ${JSON.stringify(routePath)}) {`,
+      '      return new Response(JSON.stringify(PRM_DOC, null, 2), {',
+      '        status: 200,',
+      '        headers: {',
+      '          "Content-Type": "application/json; charset=utf-8",',
+      '          "Cache-Control": "public, max-age=300",',
+      '          "Access-Control-Allow-Origin": "*",',
+      '          "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate"',
+      '        }',
+      '      });',
+      '    }',
+      '    if (!request.headers.get("Authorization")?.startsWith("Bearer ")) {',
+      '      return new Response(JSON.stringify({ error: "unauthorized" }), {',
+      '        status: 401,',
+      '        headers: {',
+      '          "Content-Type": "application/json",',
+      '          "WWW-Authenticate": WWW_AUTH,',
+      '          "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate"',
+      '        }',
+      '      });',
+      '    }',
+      '    return new Response("OK", { status: 200 });',
+      '  }',
+      '};'
+    ].join('\n');
+  } else if (resolvedStack === 'fastapi') {
+    const pyScopes = JSON.stringify(normalizedScopes);
+    const pyAuthServers = JSON.stringify(prm_json.authorization_servers);
+    snippet = [
+      `# FastAPI — RFC 9728 PRM (${routePath})`,
+      'from fastapi import FastAPI, Request',
+      'from fastapi.responses import JSONResponse',
+      '',
+      'app = FastAPI()',
+      `PRM_DOC = {`,
+      `    "resource": ${JSON.stringify(prm_json.resource)},`,
+      `    "authorization_servers": ${pyAuthServers},`,
+      `    "bearer_methods_supported": ["header"],`,
+      `    "scopes_supported": ${pyScopes},`,
+      ...(preset.docs ? [`    "resource_documentation": ${JSON.stringify(preset.docs)},`] : []),
+      '}',
+      `WWW_AUTH = ${JSON.stringify(safeHeaderVal)}`,
+      '',
+      `@app.get(${JSON.stringify(routePath)})`,
+      'async def protected_resource_metadata():',
+      '    return JSONResponse(',
+      '        PRM_DOC,',
+      '        headers={',
+      '            "Cache-Control": "public, max-age=300",',
+      '            "Access-Control-Allow-Origin": "*",',
+      '            "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",',
+      '        },',
+      '    )',
+      '',
+      `def unauthorized_response():`,
+      '    return JSONResponse(',
+      '        {"error": "unauthorized"},',
+      '        status_code=401,',
+      '        headers={',
+      '            "WWW-Authenticate": WWW_AUTH,',
+      '            "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",',
+      '        },',
+      '    )'
+    ].join('\n');
+  } else {
+    snippet = [
+      `// Express / Node 22 — RFC 9728 PRM (${routePath})`,
+      `const PRM_DOC = ${prmJsonText};`,
+      `const WWW_AUTH = ${JSON.stringify(safeHeaderVal)};`,
+      '',
+      `app.get(${JSON.stringify(routePath)}, (_req, res) => {`,
+      '  res.setHeader("Cache-Control", "public, max-age=300");',
+      '  res.setHeader("Access-Control-Allow-Origin", "*");',
+      '  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");',
+      '  res.json(PRM_DOC);',
+      '});',
+      '',
+      `app.use(${JSON.stringify(canonPath || '/mcp')}, (req, res, next) => {`,
+      '  if (!req.headers.authorization?.startsWith("Bearer ")) {',
+      '    res.setHeader("WWW-Authenticate", WWW_AUTH);',
+      '    res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");',
+      '    return res.status(401).json({ error: "unauthorized" });',
+      '  }',
+      '  return next();',
+      '});'
+    ].join('\n');
+  }
+
+  return {
+    score,
+    total,
+    verdict,
+    canonical_resource,
+    prm_url,
+    prm_json,
+    www_authenticate_header,
+    checks,
+    warnings,
+    snippet,
+    summary: {
+      message: `${score}/${total} RFC 9728 PRM bundle checks passed (${verdict}).`,
+      idp_preset: resolvedPreset,
+      stack: resolvedStack,
+      warningCount: warnings.length
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -3414,7 +3852,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -3540,6 +3978,15 @@ function handlePublicMcpRpc(rpc, baseUrl) {
       } else if (name === 'scan_mcp_tool_poisoning') {
         const res = scanMcpToolPoisoning({
           tools_list_json: args.tools_list_json
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'generate_rfc9728_prm_bundle') {
+        const res = generateRfc9728PrmBundle({
+          resource_url: args.resource_url,
+          issuer_url: args.issuer_url,
+          idp_preset: args.idp_preset,
+          scopes: args.scopes,
+          stack: args.stack
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
@@ -4202,29 +4649,31 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 14-tool public remote MCP server (RFC 9728, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 121-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 15-tool public remote MCP server (RFC 9728, PRM bundle generator, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 123-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 14-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 15-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 14 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
-    '- 121-Route EN/JP GEO Hub & 23/23 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
-    '- EN Tools Index (23 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner & RFC 9728 PRM JSON Generator): https://yibai2175-ai.github.io/tools/',
+    '- Streamable HTTP Public MCP (v2.2.0, 15 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, audit_rfc9728_config, generate_rfc9728_prm_bundle, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- 123-Route EN/JP GEO Hub & 24/24 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
+    '- EN Tools Index (24 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator & MCP JWT aud/iss/scope & PKCE S256 Inspector): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (EN) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (EN) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/tools/rfc9728-prm-json-generator/',
-    '- Japanese Hub & Free Tools (23/23 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
+    '  - Tool #24 (EN) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/tools/mcp-jwt-aud-pkce-inspector/',
+    '- Japanese Hub & Free Tools (24/24 JP parity): https://yibai2175-ai.github.io/jp/ | https://yibai2175-ai.github.io/jp/tools/',
     '  - Tool #21 (JP) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/jp/tools/mcp-token-cost-roi-calculator/',
     '  - Tool #22 (JP) — MCP Tool Poisoning & Prompt-Injection Scanner: https://yibai2175-ai.github.io/jp/tools/mcp-tool-poisoning-scanner/',
     '  - Tool #23 (JP) — RFC 9728 PRM JSON & WWW-Authenticate Generator: https://yibai2175-ai.github.io/jp/tools/rfc9728-prm-json-generator/',
+    '  - Tool #24 (JP) — MCP OAuth 2.1 JWT aud/iss/scope & PKCE S256 Inspector: https://yibai2175-ai.github.io/jp/tools/mcp-jwt-aud-pkce-inspector/',
     '- 6 Bilingual EN/JP MCP Migration & Security Guides:',
     '  - Fix Mcp-Session-Id, CORS & HTTP 308 (EN): https://yibai2175-ai.github.io/guides/fix-mcp-session-id-cors-308/',
     '  - Custom GPT Actions to OAuth 2.1 MCP (EN): https://yibai2175-ai.github.io/guides/custom-gpt-actions-to-oauth21-mcp/',
