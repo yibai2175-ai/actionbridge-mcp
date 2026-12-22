@@ -1728,6 +1728,52 @@ const PUBLIC_MCP_TOOLS = [
       idempotentHint: true,
       openWorldHint: false
     }
+  },
+  {
+    name: 'score_mcp_readiness',
+    description: 'Deterministic 10-dimension MCP production readiness scorecard (1:1 parity with Tool #30). Evaluates RFC 9728 PRM discovery, RFC 8707 aud exact match, PKCE S256, least-privilege scopes & 403 insufficient_scope, DCR/CIMD registration safety, CORS & Access-Control-Expose-Headers: Mcp-Session-Id, 308 trailing-slash handling, tool-poisoning & IPv6 SSRF protection, schema token budget hygiene, and Streamable HTTP vs legacy SSE. Returns weighted score (0-100 or null if all N/A), band (PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A), counts, prioritized remediation_roadmap[] linked to live EN tools (#21-#29), and summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          enum: [
+            'mvp_local',
+            'public_oauth_saas',
+            'legacy_sse_upgrade',
+            'enterprise_high_compliance',
+            'hardened_reference',
+            'custom'
+          ],
+          description: 'Reference compliance profile preset, or "custom" with explicit dimensions.'
+        },
+        dimensions: {
+          type: 'object',
+          description: 'Optional status overrides keyed by dimension ID (prm, aud, pkce, scopes, dcr, cors, slash, poison, budget, transport) with values "pass", "partial", "fail", or "na".',
+          properties: {
+            prm: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            aud: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            pkce: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            scopes: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            dcr: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            cors: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            slash: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            poison: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            budget: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
+            transport: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] }
+          },
+          additionalProperties: false
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: {
+      title: 'Score MCP Production Readiness (10 Dimensions)',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    }
   }
 ];
 
@@ -7141,6 +7187,320 @@ function adviseMcpClientRegistration({
   };
 }
 
+function scoreMcpReadiness({ preset, dimensions } = {}) {
+  const BASE_PAGES_URL = 'https://yibai2175-ai.github.io';
+  const DIMENSIONS = [
+    {
+      id: 'prm',
+      num: '01',
+      title: 'RFC 9728 PRM Discovery',
+      weight: 12,
+      criteria: 'Serves /.well-known/oauth-protected-resource with canonical resource URL and comma-bug-free 401 WWW-Authenticate: Bearer resource_metadata="...".',
+      fix: 'Generate valid PRM JSON and header syntax; verify no trailing-slash mismatch or extra comma after Bearer.',
+      tool_num: '#23',
+      tool_name: 'RFC 9728 PRM Generator',
+      tool_url: `${BASE_PAGES_URL}/tools/rfc9728-prm-json-generator/`
+    },
+    {
+      id: 'aud',
+      num: '02',
+      title: 'RFC 8707 aud Exact Match',
+      weight: 12,
+      criteria: 'Validates JWT aud exactly equals the canonical MCP resource URI and rejects token passthrough from unrelated APIs.',
+      fix: 'Verify strict aud/iss comparison against your canonical MCP URI without wildcard or trailing-slash leniency.',
+      tool_num: '#24',
+      tool_name: 'JWT aud & PKCE Inspector',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-jwt-aud-pkce-inspector/`
+    },
+    {
+      id: 'pkce',
+      num: '03',
+      title: 'PKCE S256 Enforcement',
+      weight: 10,
+      criteria: 'Requires PKCE code_challenge_method=S256 on OAuth 2.1 authorization flows and disables plain downgrade.',
+      fix: 'Publish code_challenge_methods_supported: ["S256"] only and verify verifier/challenge derivation.',
+      tool_num: '#24',
+      tool_name: 'JWT aud & PKCE Inspector',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-jwt-aud-pkce-inspector/`
+    },
+    {
+      id: 'scopes',
+      num: '04',
+      title: 'Least-Privilege Scopes & 403 insufficient_scope',
+      weight: 10,
+      criteria: 'Separates readOnlyHint and destructiveHint tools across narrow scopes (no * or admin:all) with step-up HTTP 403 WWW-Authenticate.',
+      fix: 'Split broad read/write scopes per tool class and emit RFC 6750/9728 step-up 403 headers on missing scope.',
+      tool_num: '#28',
+      tool_name: 'OAuth Scope Designer',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-oauth-scope-matrix-designer/`
+    },
+    {
+      id: 'dcr',
+      num: '05',
+      title: 'DCR / CIMD Registration Safety',
+      weight: 10,
+      criteria: 'Uses CIMD or IAT/rate-limited RFC 7591 DCR, exact HTTPS redirect URIs (no wildcards), and token_endpoint_auth_method: "none" for public clients.',
+      fix: 'Remove wildcard/non-loopback http:// redirects, gate DCR writes with rate limits/TTL, and pin SSRF checks on CIMD fetch.',
+      tool_num: '#29',
+      tool_name: 'DCR vs CIMD Advisor',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-dcr-cimd-registration-advisor/`
+    },
+    {
+      id: 'cors',
+      num: '06',
+      title: 'CORS & Access-Control-Expose-Headers: Mcp-Session-Id',
+      weight: 12,
+      criteria: 'Handles OPTIONS preflight cleanly (204) and exposes Mcp-Session-Id in Access-Control-Expose-Headers for browser MCP clients.',
+      fix: 'Return OPTIONS 204 before auth middleware and explicitly include Mcp-Session-Id in Access-Control-Expose-Headers.',
+      tool_num: '#26',
+      tool_name: 'CORS & 308 Simulator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-error-cors-redirect-simulator/`
+    },
+    {
+      id: 'slash',
+      num: '07',
+      title: '308 Trailing-Slash Canonical Handling',
+      weight: 8,
+      criteria: 'Handles /mcp and /mcp/ consistently using HTTP 308 (preserving POST method and body) or serving both directly with zero 307/301 downgrades.',
+      fix: 'Replace 301/302/307 redirects on /mcp/ with 308 Permanent Redirect over HTTPS or route both paths cleanly.',
+      tool_num: '#26',
+      tool_name: 'CORS & 308 Simulator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-error-cors-redirect-simulator/`
+    },
+    {
+      id: 'poison',
+      num: '08',
+      title: 'Tool-Poisoning & IPv6 SSRF Protection',
+      weight: 12,
+      criteria: 'Scans tools/list descriptions for prompt injection and invisible Unicode; blocks private/link-local IPs including Node 22 [::ffff:a9fe:a9fe].',
+      fix: 'Run tools/list poisoning scan, add destructiveHint/dry_run guards, and validate resolved IP bytes before outbound fetches.',
+      tool_num: '#22',
+      tool_name: 'Tool-Poisoning Scanner',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-tool-poisoning-scanner/`
+    },
+    {
+      id: 'budget',
+      num: '09',
+      title: 'Schema Token Budget Hygiene',
+      weight: 6,
+      criteria: 'Keeps tools/list schemas concise and bounded to avoid excessive context-window consumption on every client turn.',
+      fix: 'Measure tools/list token overhead, trim redundant prose descriptions, and remove unused optional properties.',
+      tool_num: '#21',
+      tool_name: 'Token Cost & ROI Calculator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-token-cost-roi-calculator/`
+    },
+    {
+      id: 'transport',
+      num: '10',
+      title: 'Streamable HTTP vs Legacy SSE',
+      weight: 8,
+      criteria: 'Uses unified Streamable HTTP (POST/GET/DELETE /mcp, MCP-Protocol-Version) rather than deprecated 2024-11-05 HTTP+SSE (/sse + /messages).',
+      fix: 'Migrate /sse + /messages endpoints (or local stdio-only wrappers) to unified Streamable HTTP /mcp transport.',
+      tool_num: '#27',
+      tool_name: 'SSE -> Streamable HTTP Migrator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-sse-to-streamable-http-migrator/`,
+      alt_tool_num: '#25',
+      alt_tool_name: 'stdio -> HTTP Migrator',
+      alt_tool_url: `${BASE_PAGES_URL}/tools/mcp-stdio-to-streamable-http-migrator/`
+    }
+  ];
+
+  const PRESETS = {
+    mvp_local: {
+      label: 'MVP Local Prototype',
+      statuses: {
+        prm: 'na', aud: 'na', pkce: 'na', scopes: 'na', dcr: 'na',
+        cors: 'fail', slash: 'fail', poison: 'partial', budget: 'pass', transport: 'fail'
+      }
+    },
+    public_oauth_saas: {
+      label: 'Public OAuth SaaS MCP',
+      statuses: {
+        prm: 'pass', aud: 'pass', pkce: 'pass', scopes: 'partial', dcr: 'partial',
+        cors: 'fail', slash: 'fail', poison: 'partial', budget: 'partial', transport: 'pass'
+      }
+    },
+    legacy_sse_upgrade: {
+      label: 'Legacy SSE Upgrade',
+      statuses: {
+        prm: 'fail', aud: 'fail', pkce: 'partial', scopes: 'partial', dcr: 'fail',
+        cors: 'fail', slash: 'fail', poison: 'partial', budget: 'pass', transport: 'fail'
+      }
+    },
+    enterprise_high_compliance: {
+      label: 'Enterprise High-Compliance MCP',
+      statuses: {
+        prm: 'pass', aud: 'pass', pkce: 'pass', scopes: 'pass', dcr: 'pass',
+        cors: 'pass', slash: 'partial', poison: 'pass', budget: 'partial', transport: 'pass'
+      }
+    },
+    hardened_reference: {
+      label: 'Hardened Reference (100/100)',
+      statuses: {
+        prm: 'pass', aud: 'pass', pkce: 'pass', scopes: 'pass', dcr: 'pass',
+        cors: 'pass', slash: 'pass', poison: 'pass', budget: 'pass', transport: 'pass'
+      }
+    }
+  };
+
+  const ALLOWED_PRESETS = [...Object.keys(PRESETS), 'custom'];
+  const ALLOWED_DIM_IDS = new Set(DIMENSIONS.map((d) => d.id));
+  const STATUS_FACTOR = { pass: 1, partial: 0.5, fail: 0, na: null };
+
+  const hasPreset = preset !== undefined;
+  const hasDimensions = dimensions !== undefined;
+
+  if (!hasPreset && !hasDimensions) {
+    throw new Error('Provide either preset or dimensions object.');
+  }
+
+  let resolvedPreset = 'custom';
+  if (hasPreset) {
+    if (typeof preset !== 'string' || !ALLOWED_PRESETS.includes(preset)) {
+      throw new Error(`Invalid preset. Allowed: ${ALLOWED_PRESETS.join(', ')}.`);
+    }
+    resolvedPreset = preset;
+  }
+
+  let overrideMap = {};
+  if (hasDimensions) {
+    if (!dimensions || typeof dimensions !== 'object' || Array.isArray(dimensions)) {
+      throw new Error('dimensions must be a plain object mapping dimension IDs to "pass", "partial", "fail", or "na".');
+    }
+    const keys = Object.keys(dimensions);
+    if (resolvedPreset === 'custom' && keys.length === 0) {
+      throw new Error('dimensions cannot be empty when preset is "custom" or omitted.');
+    }
+    for (const k of keys) {
+      if (!ALLOWED_DIM_IDS.has(k)) {
+        throw new Error(`Unknown dimension "${k}". Allowed: ${[...ALLOWED_DIM_IDS].join(', ')}.`);
+      }
+      const val = dimensions[k];
+      if (typeof val !== 'string' || !Object.prototype.hasOwnProperty.call(STATUS_FACTOR, val)) {
+        throw new Error(`Invalid status "${String(val)}" for dimension "${k}". Allowed: pass, partial, fail, na.`);
+      }
+      overrideMap[k] = val;
+    }
+  } else if (resolvedPreset === 'custom') {
+    throw new Error('dimensions object is required when preset is "custom".');
+  }
+
+  const baseStatuses = PRESETS[resolvedPreset] ? { ...PRESETS[resolvedPreset].statuses } : {};
+  const mergedStatuses = {};
+  for (const d of DIMENSIONS) {
+    mergedStatuses[d.id] = Object.prototype.hasOwnProperty.call(overrideMap, d.id)
+      ? overrideMap[d.id]
+      : (baseStatuses[d.id] || 'fail');
+  }
+
+  let applicableWeight = 0;
+  let earnedWeight = 0;
+  const counts = { pass: 0, partial: 0, fail: 0, na: 0 };
+  const dimensionRows = [];
+  const remediationRoadmap = [];
+
+  for (const d of DIMENSIONS) {
+    const status = mergedStatuses[d.id];
+    counts[status] += 1;
+    const factor = STATUS_FACTOR[status];
+    const earned = factor === null ? 0 : d.weight * factor;
+    if (factor !== null) {
+      applicableWeight += d.weight;
+      earnedWeight += earned;
+    }
+    const row = {
+      id: d.id,
+      num: d.num,
+      title: d.title,
+      weight: d.weight,
+      status,
+      earned,
+      max: factor === null ? 0 : d.weight,
+      criteria: d.criteria,
+      tool_num: d.tool_num,
+      tool_name: d.tool_name,
+      tool_url: d.tool_url
+    };
+    if (d.alt_tool_url && resolvedPreset === 'mvp_local') {
+      row.alt_tool_num = d.alt_tool_num;
+      row.alt_tool_name = d.alt_tool_name;
+      row.alt_tool_url = d.alt_tool_url;
+    }
+    dimensionRows.push(row);
+
+    if (status === 'fail' || status === 'partial') {
+      const item = {
+        id: d.id,
+        num: d.num,
+        title: d.title,
+        status,
+        priority: status === 'fail' ? 1 : 2,
+        priority_label: status === 'fail' ? 'P1 FAIL' : 'P2 PARTIAL',
+        gain: status === 'fail' ? d.weight : d.weight * 0.5,
+        fix: d.fix,
+        tool_num: d.tool_num,
+        tool_name: d.tool_name,
+        tool_url: d.tool_url
+      };
+      if (d.alt_tool_url && resolvedPreset === 'mvp_local') {
+        item.alt_tool_num = d.alt_tool_num;
+        item.alt_tool_name = d.alt_tool_name;
+        item.alt_tool_url = d.alt_tool_url;
+      }
+      remediationRoadmap.push(item);
+    }
+  }
+
+  remediationRoadmap.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    return b.gain - a.gain;
+  });
+
+  const score = applicableWeight === 0 ? null : Math.round((earnedWeight / applicableWeight) * 100);
+  let band = 'N/A';
+  let summaryMessage = 'All 10 dimensions are marked N/A. Mark applicable dimensions to compute a readiness score.';
+
+  if (score !== null) {
+    if (score >= 95 && counts.fail === 0) {
+      band = 'PRODUCTION READY';
+      summaryMessage = counts.partial === 0
+        ? 'All applicable compliance checks pass. Ready for production launch gate.'
+        : 'Strong compliance posture with minor partial items remaining.';
+    } else if (score >= 50) {
+      band = 'NEEDS WORK';
+      summaryMessage = counts.fail === 0
+        ? `Zero critical Fail items, with ${counts.partial} Partial dimension(s) remaining.`
+        : `Key gaps remain in ${counts.fail} Fail and ${counts.partial} Partial dimension(s). Follow the prioritized roadmap.`;
+    } else {
+      band = 'HIGH RISK';
+      summaryMessage = `Multiple critical MCP compliance controls are failing (${counts.fail} Fail, ${counts.partial} Partial). Resolve P1 items before exposing publicly.`;
+    }
+  }
+
+  const presetLabel = PRESETS[resolvedPreset] ? PRESETS[resolvedPreset].label : 'Custom';
+  return {
+    preset: resolvedPreset,
+    preset_label: presetLabel,
+    score,
+    band,
+    earned_weight: earnedWeight,
+    applicable_weight: applicableWeight,
+    counts,
+    dimensions: dimensionRows,
+    remediation_roadmap: remediationRoadmap,
+    summary: {
+      message: `${band}${score === null ? '' : ` (${score}/100)`} — ${summaryMessage}`,
+      preset: resolvedPreset,
+      score,
+      band,
+      counts,
+      open_items: remediationRoadmap.length,
+      p1_fails: counts.fail,
+      p2_partials: counts.partial
+    }
+  };
+}
+
 function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const rawTools = typeof toolsJson === 'string' ? toolsJson.trim() : '';
   const rawCfg = typeof mcpConfigJson === 'string' ? mcpConfigJson.trim() : '';
@@ -7589,7 +7949,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, design_mcp_oauth_scopes to lint MCP OAuth 2.1 scope matrices (wildcards, admin:all, shared read/write, contradictory hints, empty scopes, missing step-up auth) with 0-100 scoring, PRM scopes_supported fragment, comma-bug-free 403 WWW-Authenticate header, and express/cloudflare/fastapi enforcement snippets, advise_mcp_client_registration to compare MCP OAuth 2.1 DCR (RFC 7591) vs CIMD vs hybrid vs pre-registration (catching non-loopback http:// redirects, wildcards, open DCR without rate limit, non-S256 PKCE, and IPv4-mapped IPv6 [::ffff:a9fe:a9fe] SSRF) with CIMD JSON, DCR payload, RFC 8414 metadata, and express/cloudflare/fastapi guard snippets, audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
+          instructions: 'Use diagnose_openapi_mcp_migration for OpenAPI/GPT/Gem audits, convert_gpt_prompt_to_skill_md to generate SKILL.md + .mcp.json, convert_mcp_stdio_to_http to migrate local stdio mcpServers JSON into Streamable HTTP configs with secret/URL checks and IdP+stack snippets, simulate_mcp_transport_error to diagnose HTTP 307/301/302 downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors, and SSE proxy buffering with express/cloudflare/fastapi/nginx fixes, analyze_mcp_sse_migration to run 9-check legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) breaking-change risk scoring with protocol diffs and typescript/fastapi/nginx migration snippets, design_mcp_oauth_scopes to lint MCP OAuth 2.1 scope matrices (wildcards, admin:all, shared read/write, contradictory hints, empty scopes, missing step-up auth) with 0-100 scoring, PRM scopes_supported fragment, comma-bug-free 403 WWW-Authenticate header, and express/cloudflare/fastapi enforcement snippets, advise_mcp_client_registration to compare MCP OAuth 2.1 DCR (RFC 7591) vs CIMD vs hybrid vs pre-registration (catching non-loopback http:// redirects, wildcards, open DCR without rate limit, non-S256 PKCE, and IPv4-mapped IPv6 [::ffff:a9fe:a9fe] SSRF) with CIMD JSON, DCR payload, RFC 8414 metadata, and express/cloudflare/fastapi guard snippets, score_mcp_readiness for a weighted 10-dimension MCP production readiness scorecard (0-100, PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A) with prioritized remediation roadmap linking to free EN tools (#21-#29), audit_rfc9728_config for RFC 9728/PKCE S256 checks, generate_rfc9728_prm_bundle for 7-point RFC 9728 PRM JSON, WWW-Authenticate header & middleware snippet generation, inspect_mcp_jwt_pkce for offline JWT Base64URL decode, 6-point RFC 8707 aud/iss/exp/nbf/scope audit & SHA-256 PKCE S256 verification, audit_mcp_http_headers for 7-check curl -i HTTP header & PRM audits, audit_mcp_tool_security for 10-check tool-poisoning/SSRF audits, scan_mcp_tool_poisoning for 6-check tools/list poisoning & A-F grading, audit_mcp_token_budget for 8-check schema token-bloat audits, diagnose_mcp_client_config for 9-check .mcp.json client config diagnostics, diff_mcp_tool_schemas for breaking-change/drift/injection diffs, generate_mcp_migration_plan for roadmaps, audit_physics_latex to inspect LaTeX equations, autofix_physics_latex for deterministic repairs, audit_si_units_latex for 8-check SI unit hygiene, and audit_bibtex_citations for BibTeX/DOI/.tex cross-ref audits.'
         }
       }
     };
@@ -7784,6 +8144,12 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           token_endpoint_auth_method: args.token_endpoint_auth_method,
           cimd_client_id_url: args.cimd_client_id_url,
           stack: args.stack
+        });
+        out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
+      } else if (name === 'score_mcp_readiness') {
+        const res = scoreMcpReadiness({
+          preset: args.preset,
+          dimensions: args.dimensions
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
@@ -8458,22 +8824,22 @@ app.get('/llms.txt', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send([
     '# ActionBridge Labs x Yibai Studio',
-    '> ActionBridge MCP v2.2.0 — 21-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, OAuth 2.1 least-privilege scope & step-up auth designer, DCR vs CIMD client registration advisor, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 135-route EN/JP GEO Hub, and 12-SKU storefront.',
+    '> ActionBridge MCP v2.2.0 — 22-tool public remote MCP server (RFC 9728, PRM bundle generator, stdio-to-Streamable-HTTP converter, transport error simulator, SSE-to-Streamable-HTTP migration analyzer, OAuth 2.1 least-privilege scope & step-up auth designer, DCR vs CIMD client registration advisor, 10-dimension production readiness scorecard, JWT/RFC 8707 & PKCE S256 inspector, HTTP header & PRM auditor, security, tool-poisoning scanner, token budget, config doctor, schema diff, SKILL.md, LaTeX, SI-unit & BibTeX auditor), 24-model 60fps STEM Lab v6.5, 18 MIT repos, 135-route EN/JP GEO Hub, and 12-SKU storefront.',
     '',
     '## Live Endpoints',
     '- Workbench: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/',
     '- Health Check (JSON): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/health',
     '- Glama Verified Connector (Grade A): https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp',
     '- Interactive Lab v6.5 (24 models, featured visual jump bar, ?model=&theme= permalink sync, 1-click Copy Model Link & governing LaTeX copy): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab',
-    '- Live 21-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
+    '- Live 22-Tool /mcp Playground (5 tabs: Runner, Token Optimizer, Client Config Builder, Offline curl -i Header & PRM Auditor, 48h Migration Scope & Deliverables Builder): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground',
     '  - Tab 2 — Client-Side tools/list Token Optimizer: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=optimizer',
     '  - Tab 3 — Quick MCP Client Config Builder: https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=config',
     '  - Tab 4 — Offline curl -i Header & PRM Auditor (100% browser-local, 7 checks, 3-framework patches): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=headers',
     '  - Tab 5 — 48h Migration Scope & Deliverables Builder (100% client-side, 20-file manifest, USD/JPY, Markdown brief): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground?tab=sprint',
     '- 1080p Showcase (12-SKU catalog, 3-tier decision matrix & interactive Bundle Savings & Currency Estimator USD/JPY): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase',
     '- Order Claim Vault (8-ZIP self-serve directory + 2 Done-For-You 48h briefs): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim',
-    '- Streamable HTTP Public MCP (v2.2.0, 21 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
-    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, design_mcp_oauth_scopes, advise_mcp_client_registration, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
+    '- Streamable HTTP Public MCP (v2.2.0, 22 read-only tools): https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp',
+    '  Tools: diagnose_openapi_mcp_migration, convert_gpt_prompt_to_skill_md, convert_mcp_stdio_to_http, simulate_mcp_transport_error, analyze_mcp_sse_migration, design_mcp_oauth_scopes, advise_mcp_client_registration, score_mcp_readiness, audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers, audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diagnose_mcp_client_config, diff_mcp_tool_schemas, generate_mcp_migration_plan, audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations',
     '- 135-Route EN/JP GEO Hub & 30/30 EN/JP Interactive Browser Tools: https://yibai2175-ai.github.io/',
     '- EN Tools Index (30 tools incl. Token Cost ROI Calculator, Tool Poisoning Scanner, RFC 9728 PRM JSON Generator, MCP JWT aud/iss/scope & PKCE S256 Inspector, MCP stdio-to-Streamable-HTTP Migrator, MCP Error / CORS / 308 Redirect Simulator, MCP SSE-to-Streamable-HTTP Migrator, MCP OAuth 2.1 Scope Matrix Designer, MCP DCR vs CIMD Client Registration Advisor & MCP Production Readiness Scorecard): https://yibai2175-ai.github.io/tools/',
     '  - Tool #21 (EN) — MCP tools/list Token Cost & Migration ROI Calculator: https://yibai2175-ai.github.io/tools/mcp-token-cost-roi-calculator/',

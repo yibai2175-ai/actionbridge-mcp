@@ -47,7 +47,8 @@ const EXPECTED_TOOLS = [
   'simulate_mcp_transport_error',
   'analyze_mcp_sse_migration',
   'design_mcp_oauth_scopes',
-  'advise_mcp_client_registration'
+  'advise_mcp_client_registration',
+  'score_mcp_readiness'
 ];
 
 const EXPECTED_DOWNLOADABLE_FILES = {
@@ -335,7 +336,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const data = await res.json();
     assert.equal(data.version, '2.2.0');
     assert.equal(Array.isArray(data.tools), true);
-    assert.equal(data.tools.length, 21);
+    assert.equal(data.tools.length, 22);
   });
 
   it('canonicalizes trailing-slash /mcp/ with HTTP 308 without redirecting /mcp/:slug', async () => {
@@ -573,7 +574,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const res = await fetch(`${BASE_URL}/playground/`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('Live 21-Tool'), '/playground/ missing expected heading');
+    assert.ok(html.includes('Live 22-Tool'), '/playground/ missing expected heading');
   });
 
   it('playground.html defines exact 16 TOOLS with clean and broken presets matching EXPECTED_TOOLS', () => {
@@ -581,7 +582,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found in public/playground.html');
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     assert.deepEqual(Array.from(tools, (t) => t.name).sort(), [...EXPECTED_TOOLS].sort());
     for (const t of tools) {
       assert.ok(t.presets?.clean?.args && typeof t.presets.clean.args === 'object', `${t.name} missing clean preset`);
@@ -663,8 +664,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       if (t.presets?.clean?.args) presetCount += 1;
       if (t.presets?.broken?.args) presetCount += 1;
     }
-    assert.equal(tools.length, 21, 'Expected 21 tool definitions');
-    assert.equal(presetCount, 42, 'Expected exactly 42 presets (21 clean + 21 broken)');
+    assert.equal(tools.length, 22, 'Expected 22 tool definitions');
+    assert.equal(presetCount, 44, 'Expected exactly 44 presets (22 clean + 22 broken)');
 
     assert.ok(
       html.includes('2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7'),
@@ -761,7 +762,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       simulate_mcp_transport_error: { scenario: 'redirect_307_downgrade', stack: 'express' },
       analyze_mcp_sse_migration: { preset: 'express_sse', stack: 'typescript' },
       design_mcp_oauth_scopes: { preset: 'saas_billing', stack: 'express' },
-      advise_mcp_client_registration: { preset: 'public_saas_cimd', stack: 'express' }
+      advise_mcp_client_registration: { preset: 'public_saas_cimd', stack: 'express' },
+      score_mcp_readiness: { preset: 'public_oauth_saas' }
     };
     assert.deepEqual(Object.keys(smokeArgs).sort(), [...EXPECTED_TOOLS].sort());
     let reqId = 500;
@@ -851,7 +853,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(html.includes('id="mode-tab-optimizer"'), 'Missing #mode-tab-optimizer tab');
     assert.ok(html.includes('id="panel-mode-runner"'), 'Missing #panel-mode-runner panel');
     assert.ok(html.includes('id="panel-mode-optimizer"'), 'Missing #panel-mode-optimizer panel');
-    assert.ok(html.includes('Live 21-Tool /mcp JSON-RPC Runner'), 'Missing Runner tab label');
+    assert.ok(html.includes('Live 22-Tool /mcp JSON-RPC Runner'), 'Missing Runner tab label');
     assert.ok(html.includes('Instant tools/list Token Optimizer'), 'Missing Token Optimizer tab label');
     assert.ok(html.includes('id="btn-opt-sample"'), 'Missing #btn-opt-sample button');
     assert.ok(html.includes('Load Bloated Enterprise Sample'), 'Missing Load Bloated Enterprise Sample label');
@@ -2529,7 +2531,7 @@ describe('Wave 30 — 16 Public /mcp Tools (audit_mcp_http_headers, scan_mcp_too
   it('POST /mcp tools/list returns exact 16 tools with readOnlyHint/idempotentHint/openWorldHint annotations', async () => {
     const rpc = await callMcp('tools/list', {}, 3001);
     const tools = rpc.result?.tools || [];
-    assert.equal(tools.length, 21, `Expected 21 tools, got ${tools.length}`);
+    assert.equal(tools.length, 22, `Expected 22 tools, got ${tools.length}`);
     assert.deepEqual(tools.map((t) => t.name).sort(), [...EXPECTED_TOOLS].sort());
     for (const t of tools) {
       assert.equal(t.annotations?.readOnlyHint, true, `${t.name} must set readOnlyHint: true`);
@@ -2717,14 +2719,14 @@ describe('Wave 30 — 16 Public /mcp Tools (audit_mcp_http_headers, scan_mcp_too
 
   it('Playground Tab 1 exposes 16 tools / 32 presets with Clean & Broken presets for Tools #13, #14 & #15', () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'), 'Tab 1 subheading missing 16 Live Endpoints');
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'), 'Tab 1 subheading missing 16 Live Endpoints');
     assert.equal(html.includes('12 Live Endpoints'), false, 'Tab 1 subheading still says 12 Live Endpoints');
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found');
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const totalPresets = tools.reduce((acc, t) => acc + (t.presets?.clean?.args ? 1 : 0) + (t.presets?.broken?.args ? 1 : 0), 0);
-    assert.equal(totalPresets, 42);
+    assert.equal(totalPresets, 44);
     const t13 = tools.find((t) => t.name === 'audit_mcp_http_headers');
     const t14 = tools.find((t) => t.name === 'scan_mcp_tool_poisoning');
     const t15 = tools.find((t) => t.name === 'generate_rfc9728_prm_bundle');
@@ -2739,9 +2741,9 @@ describe('Wave 30 — 16 Public /mcp Tools (audit_mcp_http_headers, scan_mcp_too
   it('/llms.txt syncs 16 public /mcp tools, 25/25 EN/JP tools, and 125 Pages routes incl. Tool #23 & #24 EN/JP', async () => {
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'generate_rfc9728_prm_bundle',
       'audit_mcp_http_headers',
       'scan_mcp_tool_poisoning',
@@ -2919,8 +2921,8 @@ describe('Wave 31 — Tool #15 generate_rfc9728_prm_bundle (7-point RFC 9728 lin
     const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } }, 3114);
     assert.ok(String(init.result?.instructions || '').includes('generate_rfc9728_prm_bundle'), 'initialize.instructions missing Tool #15');
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-    assert.ok(readme.includes('21 read-only tools'), 'README.md missing 16 read-only tools');
-    assert.ok(readme.includes('21-Tool Server'), 'README.md missing 16-Tool Server');
+    assert.ok(readme.includes('22 read-only tools'), 'README.md missing 16 read-only tools');
+    assert.ok(readme.includes('22-Tool Server'), 'README.md missing 16-Tool Server');
     assert.equal(readme.includes('14 read-only tools'), false, 'README.md still says 14 read-only tools');
     assert.equal(readme.includes('14-Tool Server'), false, 'README.md still says 14-Tool Server');
   });
@@ -3212,7 +3214,7 @@ describe('Wave 32 — Tool #16 inspect_mcp_jwt_pkce (offline JWT decode, 6-point
 
   it('Playground Tab 1 exposes inspect_mcp_jwt_pkce with Clean (Auth0 + PKCE S256) and Broken (Trailing-Slash aud + Bad PKCE) presets', () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'));
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
     assert.equal(html.includes('15 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found');
@@ -3228,9 +3230,9 @@ describe('Wave 32 — Tool #16 inspect_mcp_jwt_pkce (offline JWT decode, 6-point
     assert.ok(String(init.result?.instructions || '').includes('inspect_mcp_jwt_pkce'), 'initialize.instructions missing Tool #16');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'inspect_mcp_jwt_pkce',
       '135-route',
       '135-Route',
@@ -3242,7 +3244,7 @@ describe('Wave 32 — Tool #16 inspect_mcp_jwt_pkce (offline JWT decode, 6-point
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('inspect_mcp_jwt_pkce'), 'README.md missing inspect_mcp_jwt_pkce');
-    assert.ok(readme.includes('Exposes **21** deterministic read-only tools'), 'README.md missing updated 16-tool list');
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'), 'README.md missing updated 16-tool list');
     assert.equal(readme.includes('15 read-only tools'), false);
     assert.equal(readme.includes('15-Tool Server'), false);
   });
@@ -3260,7 +3262,7 @@ describe('Wave 33 — Tool #17 convert_mcp_stdio_to_http (stdio-to-HTTP converte
   it('tools/list exposes convert_mcp_stdio_to_http with readOnlyHint/idempotentHint annotations and required config_json', async () => {
     const list = await callMcp('tools/list', {}, 3301);
     const tools = list.result?.tools || [];
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const t = tools.find((x) => x.name === 'convert_mcp_stdio_to_http');
     assert.ok(t, 'convert_mcp_stdio_to_http missing from tools/list');
     assert.equal(t.annotations?.readOnlyHint, true);
@@ -3454,14 +3456,14 @@ describe('Wave 33 — Tool #17 convert_mcp_stdio_to_http (stdio-to-HTTP converte
 
   it('Playground Tab 1 exposes 17 tools / 34 presets incl. Clean & Risky presets for convert_mcp_stdio_to_http', () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'));
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
     assert.equal(html.includes('18 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match, 'TOOLS array not found');
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const totalPresets = tools.reduce((acc, t) => acc + (t.presets?.clean?.args ? 1 : 0) + (t.presets?.broken?.args ? 1 : 0), 0);
-    assert.equal(totalPresets, 42);
+    assert.equal(totalPresets, 44);
     const t17 = tools.find((t) => t.name === 'convert_mcp_stdio_to_http');
     assert.ok(t17, 'convert_mcp_stdio_to_http missing from Playground TOOLS');
     assert.equal(t17.presets?.clean?.label, 'Postgres npx -> Auth0 Express');
@@ -3491,9 +3493,9 @@ describe('Wave 33 — Tool #17 convert_mcp_stdio_to_http (stdio-to-HTTP converte
     assert.ok(String(init.result?.instructions || '').includes('convert_mcp_stdio_to_http'), 'initialize.instructions missing Tool #17');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'convert_mcp_stdio_to_http',
       '135-route',
       '135-Route',
@@ -3505,13 +3507,13 @@ describe('Wave 33 — Tool #17 convert_mcp_stdio_to_http (stdio-to-HTTP converte
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('convert_mcp_stdio_to_http'));
-    assert.ok(readme.includes('Exposes **21** deterministic read-only tools'));
-    assert.ok(readme.includes('21-Tool Server'));
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'));
+    assert.ok(readme.includes('22-Tool Server'));
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('21 public MCP tools'));
-    assert.ok(indexHtml.includes('Live 21-Tool /mcp Playground'));
+    assert.ok(indexHtml.includes('22 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
     const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
-    assert.ok(claimHtml.includes('Try 21-Tool Playground'));
+    assert.ok(claimHtml.includes('Try 22-Tool Playground'));
   });
 
   it('public/showcase.html regular-price sum is $135 (not stale $125) and contains zero banned slugs', () => {
@@ -3533,7 +3535,7 @@ describe('Wave 34 — Tool #18 simulate_mcp_transport_error (transport root-caus
   it('tools/list includes Tool #18 simulate_mcp_transport_error with read-only annotations (exact 18 tools)', async () => {
     const res = await callMcp('tools/list', {}, 3401);
     const tools = res.result?.tools || [];
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const t18 = tools.find((t) => t.name === 'simulate_mcp_transport_error');
     assert.ok(t18, 'simulate_mcp_transport_error missing from tools/list');
     assert.equal(t18.annotations?.readOnlyHint, true);
@@ -3740,18 +3742,18 @@ describe('Wave 34 — Tool #18 simulate_mcp_transport_error (transport root-caus
 
   it('Playground Tab 1 exposes 18 tools / 36 presets incl. both simulate_mcp_transport_error presets', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'));
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
     assert.equal(html.includes('18 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match);
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     let presetCount = 0;
     for (const t of tools) {
       if (t.presets?.clean?.args) presetCount += 1;
       if (t.presets?.broken?.args) presetCount += 1;
     }
-    assert.equal(presetCount, 42);
+    assert.equal(presetCount, 44);
     const t18 = tools.find((t) => t.name === 'simulate_mcp_transport_error');
     assert.ok(t18, 'simulate_mcp_transport_error missing from Playground TOOLS');
     assert.equal(t18.presets?.clean?.label, '307 Downgrade -> Express');
@@ -3775,9 +3777,9 @@ describe('Wave 34 — Tool #18 simulate_mcp_transport_error (transport root-caus
     assert.ok(String(init.result?.instructions || '').includes('simulate_mcp_transport_error'), 'initialize.instructions missing Tool #18');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'simulate_mcp_transport_error',
       '135-route',
       '135-Route',
@@ -3789,14 +3791,14 @@ describe('Wave 34 — Tool #18 simulate_mcp_transport_error (transport root-caus
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('simulate_mcp_transport_error'));
-    assert.ok(readme.includes('Exposes **21** deterministic read-only tools'));
-    assert.ok(readme.includes('21-Tool Server'));
-    assert.ok(readme.includes('21 read-only tools'));
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'));
+    assert.ok(readme.includes('22-Tool Server'));
+    assert.ok(readme.includes('22 read-only tools'));
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('21 public MCP tools'));
-    assert.ok(indexHtml.includes('Live 21-Tool /mcp Playground'));
+    assert.ok(indexHtml.includes('22 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
     const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
-    assert.ok(claimHtml.includes('Try 21-Tool Playground'));
+    assert.ok(claimHtml.includes('Try 22-Tool Playground'));
     assert.equal(llms.includes('pack06-production-mcp-oauth21-kit'), false);
     assert.equal(readme.includes('pack06-production-mcp-oauth21-kit'), false);
   });
@@ -3817,7 +3819,7 @@ describe('Wave 35 — Tool #19 analyze_mcp_sse_migration (9-check SSE->Streamabl
   it('tools/list includes Tool #19 analyze_mcp_sse_migration with read-only annotations (exact 19 tools)', async () => {
     const rpc = await callMcp('tools/list', {}, 3501);
     const tools = rpc.result?.tools || [];
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const t19 = tools.find((t) => t.name === 'analyze_mcp_sse_migration');
     assert.ok(t19, 'analyze_mcp_sse_migration missing from tools/list');
     assert.equal(t19.annotations?.readOnlyHint, true);
@@ -4006,18 +4008,18 @@ describe('Wave 35 — Tool #19 analyze_mcp_sse_migration (9-check SSE->Streamabl
 
   it('Playground Tab 1 exposes 19 tools / 38 presets incl. both analyze_mcp_sse_migration presets', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'));
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
     assert.equal(html.includes('18 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match);
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     let presetCount = 0;
     for (const t of tools) {
       if (t.presets?.clean?.args) presetCount += 1;
       if (t.presets?.broken?.args) presetCount += 1;
     }
-    assert.equal(presetCount, 42);
+    assert.equal(presetCount, 44);
     const t19 = tools.find((t) => t.name === 'analyze_mcp_sse_migration');
     assert.ok(t19, 'analyze_mcp_sse_migration missing from Playground TOOLS');
     assert.equal(t19.presets?.clean?.label, 'Express SSEServerTransport -> TypeScript');
@@ -4041,9 +4043,9 @@ describe('Wave 35 — Tool #19 analyze_mcp_sse_migration (9-check SSE->Streamabl
     assert.ok(String(init.result?.instructions || '').includes('analyze_mcp_sse_migration'), 'initialize.instructions missing Tool #19');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'analyze_mcp_sse_migration',
       '135-route',
       '135-Route',
@@ -4055,14 +4057,14 @@ describe('Wave 35 — Tool #19 analyze_mcp_sse_migration (9-check SSE->Streamabl
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('analyze_mcp_sse_migration'));
-    assert.ok(readme.includes('Exposes **21** deterministic read-only tools'));
-    assert.ok(readme.includes('21-Tool Server'));
-    assert.ok(readme.includes('21 read-only tools'));
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'));
+    assert.ok(readme.includes('22-Tool Server'));
+    assert.ok(readme.includes('22 read-only tools'));
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('21 public MCP tools'));
-    assert.ok(indexHtml.includes('Live 21-Tool /mcp Playground'));
+    assert.ok(indexHtml.includes('22 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
     const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
-    assert.ok(claimHtml.includes('Try 21-Tool Playground'));
+    assert.ok(claimHtml.includes('Try 22-Tool Playground'));
     assert.equal(llms.includes('pack06-production-mcp-oauth21-kit'), false);
     assert.equal(readme.includes('pack06-production-mcp-oauth21-kit'), false);
   });
@@ -4085,7 +4087,7 @@ describe('Wave 36 — Tool #20 design_mcp_oauth_scopes (OAuth 2.1 least-privileg
   it('tools/list includes Tool #20 design_mcp_oauth_scopes with read-only annotations (exact 20 tools)', async () => {
     const rpc = await callMcp('tools/list', {}, 3601);
     const tools = rpc.result?.tools || [];
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const t20 = tools.find((t) => t.name === 'design_mcp_oauth_scopes');
     assert.ok(t20, 'design_mcp_oauth_scopes missing from tools/list');
     assert.equal(t20.annotations?.readOnlyHint, true);
@@ -4258,18 +4260,18 @@ describe('Wave 36 — Tool #20 design_mcp_oauth_scopes (OAuth 2.1 least-privileg
 
   it('Playground Tab 1 exposes 20 tools / 40 presets incl. both design_mcp_oauth_scopes presets', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'));
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
     assert.equal(html.includes('19 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match);
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     let presetCount = 0;
     for (const t of tools) {
       if (t.presets?.clean?.args) presetCount += 1;
       if (t.presets?.broken?.args) presetCount += 1;
     }
-    assert.equal(presetCount, 42);
+    assert.equal(presetCount, 44);
     const t20 = tools.find((t) => t.name === 'design_mcp_oauth_scopes');
     assert.ok(t20, 'design_mcp_oauth_scopes missing from Playground TOOLS');
     assert.equal(t20.presets?.clean?.label, 'SaaS Billing 100/100 -> Express');
@@ -4293,9 +4295,9 @@ describe('Wave 36 — Tool #20 design_mcp_oauth_scopes (OAuth 2.1 least-privileg
     assert.ok(String(init.result?.instructions || '').includes('design_mcp_oauth_scopes'), 'initialize.instructions missing Tool #20');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'design_mcp_oauth_scopes',
       '135-route',
       '135-Route',
@@ -4307,14 +4309,14 @@ describe('Wave 36 — Tool #20 design_mcp_oauth_scopes (OAuth 2.1 least-privileg
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('design_mcp_oauth_scopes'));
-    assert.ok(readme.includes('Exposes **21** deterministic read-only tools'));
-    assert.ok(readme.includes('21-Tool Server'));
-    assert.ok(readme.includes('21 read-only tools'));
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'));
+    assert.ok(readme.includes('22-Tool Server'));
+    assert.ok(readme.includes('22 read-only tools'));
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('21 public MCP tools'));
-    assert.ok(indexHtml.includes('Live 21-Tool /mcp Playground'));
+    assert.ok(indexHtml.includes('22 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
     const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
-    assert.ok(claimHtml.includes('Try 21-Tool Playground'));
+    assert.ok(claimHtml.includes('Try 22-Tool Playground'));
     assert.equal(llms.includes('pack06-production-mcp-oauth21-kit'), false);
     assert.equal(readme.includes('pack06-production-mcp-oauth21-kit'), false);
   });
@@ -4333,7 +4335,7 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     };
   }
 
-  it('GET /health returns HTTP 200 application/json with mcp_tools: 21 (not HTML)', async () => {
+  it('GET /health returns HTTP 200 application/json with mcp_tools: 22 (not HTML)', async () => {
     const res = await fetch(`${BASE_URL}/health`);
     assert.equal(res.status, 200);
     const ctype = res.headers.get('content-type') || '';
@@ -4343,7 +4345,7 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
       ok: true,
       service: 'actionbridge-mcp',
       version: '2.2.0',
-      mcp_tools: 21,
+      mcp_tools: 22,
       status: 'healthy'
     });
   });
@@ -4360,10 +4362,10 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     assert.equal(html.includes('20/20 EN/JP Browser Tools'), false);
   });
 
-  it('tools/list includes Tool #21 advise_mcp_client_registration with read-only annotations (exact 21 tools)', async () => {
+  it('tools/list includes Tool #21 advise_mcp_client_registration with read-only annotations (exact 22 tools)', async () => {
     const rpc = await callMcp('tools/list', {}, 3701);
     const tools = rpc.result?.tools || [];
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     const t21 = tools.find((t) => t.name === 'advise_mcp_client_registration');
     assert.ok(t21, 'advise_mcp_client_registration missing from tools/list');
     assert.equal(t21.annotations?.readOnlyHint, true);
@@ -4514,20 +4516,20 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     }
   });
 
-  it('Playground Tab 1 exposes 21 tools / 42 presets incl. both advise_mcp_client_registration presets', async () => {
+  it('Playground Tab 1 exposes 22 tools / 44 presets incl. both advise_mcp_client_registration presets', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
-    assert.ok(html.includes('Select Tool (21 Live Endpoints on POST /mcp)'));
-    assert.equal(html.includes('20 Live Endpoints'), false);
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
+    assert.equal(html.includes('21 Live Endpoints'), false);
     const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
     assert.ok(match);
     const tools = vm.runInNewContext(match[1]);
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     let presetCount = 0;
     for (const t of tools) {
       if (t.presets?.clean?.args) presetCount += 1;
       if (t.presets?.broken?.args) presetCount += 1;
     }
-    assert.equal(presetCount, 42);
+    assert.equal(presetCount, 44);
     const t21 = tools.find((t) => t.name === 'advise_mcp_client_registration');
     assert.ok(t21, 'advise_mcp_client_registration missing from Playground TOOLS');
     assert.equal(t21.presets?.clean?.label, 'Public SaaS CIMD 100/100 -> Express');
@@ -4551,9 +4553,9 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     assert.ok(String(init.result?.instructions || '').includes('advise_mcp_client_registration'), 'initialize.instructions missing Tool #21');
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
     for (const needle of [
-      '21-tool',
-      'Live 21-Tool /mcp Playground',
-      '21 read-only tools',
+      '22-tool',
+      'Live 22-Tool /mcp Playground',
+      '22 read-only tools',
       'advise_mcp_client_registration',
       '135-route',
       '135-Route',
@@ -4566,17 +4568,17 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     }
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.includes('advise_mcp_client_registration'));
-    assert.ok(readme.includes('Exposes **21** deterministic read-only tools'));
-    assert.ok(readme.includes('21-Tool Server'));
-    assert.ok(readme.includes('21 read-only tools'));
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'));
+    assert.ok(readme.includes('22-Tool Server'));
+    assert.ok(readme.includes('22 read-only tools'));
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('21 public MCP tools'));
-    assert.ok(indexHtml.includes('Live 21-Tool /mcp Playground'));
+    assert.ok(indexHtml.includes('22 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
     assert.ok(indexHtml.includes('https://glama.ai/mcp/connectors/io.github.yibai2175-ai/actionbridge-mcp'));
     assert.ok(indexHtml.includes('Glama Verified Connector (Grade A)'));
     assert.ok(indexHtml.includes('30/30 EN/JP Tools'));
     const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
-    assert.ok(claimHtml.includes('Try 21-Tool Playground'));
+    assert.ok(claimHtml.includes('Try 22-Tool Playground'));
     assert.equal(llms.includes('pack06-production-mcp-oauth21-kit'), false);
     assert.equal(readme.includes('pack06-production-mcp-oauth21-kit'), false);
   });
@@ -4585,5 +4587,254 @@ describe('Wave 37 — GET /health JSON, Glama Grade A backlink, 30/30 footer & T
     const out = fs.readFileSync(path.join(ROOT, 'server.json'), 'utf8');
     assert.ok(out.includes('"name": "io.github.yibai2175-ai/actionbridge-mcp"'));
     assert.ok(out.includes('"version": "2.2.0"'));
+  });
+});
+
+describe('Wave 38 — Tool #22 score_mcp_readiness, /health mcp_tools: 22, Playground 22/44 & Hype Sweep', () => {
+  const callScore = async (args, id = 3800) => {
+    const rpc = await callMcp('tools/call', { name: 'score_mcp_readiness', arguments: args }, id);
+    const isError = Boolean(rpc.result?.isError);
+    const text = rpc.result?.content?.[0]?.text || '';
+    let data = null;
+    if (!isError) {
+      data = JSON.parse(text);
+    }
+    return { rpc, isError, text, data };
+  };
+
+  it('GET /health returns HTTP 200 application/json with mcp_tools: 22', async () => {
+    const res = await fetch(`${BASE_URL}/health`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /application\/json/i);
+    assert.deepEqual(await res.json(), {
+      ok: true,
+      service: 'actionbridge-mcp',
+      version: '2.2.0',
+      mcp_tools: 22,
+      status: 'healthy'
+    });
+  });
+
+  it('tools/list returns exact 22 tools incl. score_mcp_readiness with read-only annotations', async () => {
+    const rpc = await callMcp('tools/list', {}, 3801);
+    const tools = rpc.result?.tools || [];
+    assert.equal(tools.length, 22);
+    const t22 = tools.find((t) => t.name === 'score_mcp_readiness');
+    assert.ok(t22, 'score_mcp_readiness missing from tools/list');
+    assert.equal(t22.annotations?.readOnlyHint, true);
+    assert.equal(t22.annotations?.destructiveHint, false);
+    assert.equal(t22.annotations?.idempotentHint, true);
+    assert.equal(t22.annotations?.openWorldHint, false);
+    assert.equal(t22.inputSchema?.additionalProperties, false);
+    assert.equal(t22.inputSchema?.properties?.dimensions?.additionalProperties, false);
+  });
+
+  it('preset public_oauth_saas returns exact 61 NEEDS WORK with prioritized remediation roadmap', async () => {
+    const { isError, data } = await callScore({ preset: 'public_oauth_saas' }, 3802);
+    assert.equal(isError, false);
+    assert.equal(data.score, 61);
+    assert.equal(data.band, 'NEEDS WORK');
+    assert.equal(data.earned_weight, 61);
+    assert.equal(data.applicable_weight, 100);
+    assert.deepEqual(data.counts, { pass: 4, partial: 4, fail: 2, na: 0 });
+    assert.equal(data.dimensions.length, 10);
+    assert.equal(data.remediation_roadmap.length, 6);
+    assert.deepEqual(data.remediation_roadmap.slice(0, 2).map((r) => r.id), ['cors', 'slash']);
+    assert.equal(data.remediation_roadmap[0].priority_label, 'P1 FAIL');
+    assert.equal(data.remediation_roadmap[0].gain, 12);
+    assert.equal(data.remediation_roadmap[2].priority_label, 'P2 PARTIAL');
+    assert.equal(data.summary.open_items, 6);
+    assert.equal(data.summary.p1_fails, 2);
+    assert.equal(data.summary.p2_partials, 4);
+  });
+
+  it('preset hardened_reference returns exact 100 PRODUCTION READY with 0 open items', async () => {
+    const { isError, data } = await callScore({ preset: 'hardened_reference' }, 3803);
+    assert.equal(isError, false);
+    assert.equal(data.score, 100);
+    assert.equal(data.band, 'PRODUCTION READY');
+    assert.deepEqual(data.counts, { pass: 10, partial: 0, fail: 0, na: 0 });
+    assert.equal(data.remediation_roadmap.length, 0);
+    assert.equal(data.summary.open_items, 0);
+  });
+
+  it('preset mvp_local returns exact 26 HIGH RISK with 5 N/A dimensions and #25 alt tool link', async () => {
+    const { isError, data } = await callScore({ preset: 'mvp_local' }, 3804);
+    assert.equal(isError, false);
+    assert.equal(data.score, 26);
+    assert.equal(data.band, 'HIGH RISK');
+    assert.equal(data.earned_weight, 12);
+    assert.equal(data.applicable_weight, 46);
+    assert.deepEqual(data.counts, { pass: 1, partial: 1, fail: 3, na: 5 });
+    const transportItem = data.remediation_roadmap.find((r) => r.id === 'transport');
+    assert.ok(transportItem);
+    assert.equal(transportItem.tool_num, '#27');
+    assert.equal(transportItem.alt_tool_num, '#25');
+    assert.equal(transportItem.alt_tool_url, 'https://yibai2175-ai.github.io/tools/mcp-stdio-to-streamable-http-migrator/');
+  });
+
+  it('preset legacy_sse_upgrade returns exact 22 HIGH RISK', async () => {
+    const { isError, data } = await callScore({ preset: 'legacy_sse_upgrade' }, 3805);
+    assert.equal(isError, false);
+    assert.equal(data.score, 22);
+    assert.equal(data.band, 'HIGH RISK');
+    assert.deepEqual(data.counts, { pass: 1, partial: 3, fail: 6, na: 0 });
+    assert.equal(data.remediation_roadmap.length, 9);
+  });
+
+  it('preset enterprise_high_compliance returns exact 93 NEEDS WORK with 0 fails', async () => {
+    const { isError, data } = await callScore({ preset: 'enterprise_high_compliance' }, 3806);
+    assert.equal(isError, false);
+    assert.equal(data.score, 93);
+    assert.equal(data.band, 'NEEDS WORK');
+    assert.deepEqual(data.counts, { pass: 8, partial: 2, fail: 0, na: 0 });
+    assert.equal(data.summary.p1_fails, 0);
+    assert.equal(data.summary.p2_partials, 2);
+  });
+
+  it('every remediation_roadmap item links to a live EN tool #21-#29 URL', async () => {
+    const { isError, data } = await callScore({ preset: 'legacy_sse_upgrade' }, 3807);
+    assert.equal(isError, false);
+    for (const item of data.remediation_roadmap) {
+      assert.match(item.tool_num, /^#2[1-9]$/);
+      assert.match(item.tool_url, /^https:\/\/yibai2175-ai\.github\.io\/tools\/.+\/$/);
+    }
+  });
+
+  it('supports custom dimensions map with and without preset: "custom"', async () => {
+    const dims = {
+      prm: 'pass', aud: 'pass', pkce: 'pass', scopes: 'pass', dcr: 'pass',
+      cors: 'pass', slash: 'pass', poison: 'pass', budget: 'pass', transport: 'partial'
+    };
+    const r1 = await callScore({ preset: 'custom', dimensions: dims }, 3808);
+    assert.equal(r1.isError, false);
+    assert.equal(r1.data.score, 96);
+    assert.equal(r1.data.band, 'PRODUCTION READY');
+    assert.deepEqual(r1.data.counts, { pass: 9, partial: 1, fail: 0, na: 0 });
+
+    const r2 = await callScore({ dimensions: { prm: 'pass', aud: 'pass' } }, 3809);
+    assert.equal(r2.isError, false);
+    assert.equal(r2.data.preset, 'custom');
+    assert.equal(r2.data.score, 24);
+    assert.equal(r2.data.band, 'HIGH RISK');
+    assert.deepEqual(r2.data.counts, { pass: 2, partial: 0, fail: 8, na: 0 });
+  });
+
+  it('supports preset + partial dimension overrides cleanly', async () => {
+    const { isError, data } = await callScore({
+      preset: 'hardened_reference',
+      dimensions: { cors: 'fail' }
+    }, 3810);
+    assert.equal(isError, false);
+    assert.equal(data.score, 88);
+    assert.equal(data.band, 'NEEDS WORK');
+    assert.deepEqual(data.counts, { pass: 9, partial: 0, fail: 1, na: 0 });
+    assert.equal(data.remediation_roadmap[0].id, 'cors');
+  });
+
+  it('returns score: null and band: "N/A" when all 10 dimensions are na (no NaN)', async () => {
+    const allNa = {
+      prm: 'na', aud: 'na', pkce: 'na', scopes: 'na', dcr: 'na',
+      cors: 'na', slash: 'na', poison: 'na', budget: 'na', transport: 'na'
+    };
+    const { isError, data } = await callScore({ preset: 'custom', dimensions: allNa }, 3811);
+    assert.equal(isError, false);
+    assert.equal(data.score, null);
+    assert.equal(data.band, 'N/A');
+    assert.equal(data.applicable_weight, 0);
+    assert.equal(data.earned_weight, 0);
+    assert.deepEqual(data.counts, { pass: 0, partial: 0, fail: 0, na: 10 });
+    assert.equal(data.remediation_roadmap.length, 0);
+    assert.equal(Number.isNaN(data.score), false);
+  });
+
+  it('returns clean isError: true on invalid presets, missing custom dimensions, unknown keys, or bad values', async () => {
+    const badCases = [
+      {},
+      { preset: 'nonexistent' },
+      { preset: 'custom' },
+      { preset: 'custom', dimensions: {} },
+      { dimensions: 'pass' },
+      { dimensions: ['pass'] },
+      { dimensions: { unknown_dim: 'pass' } },
+      { dimensions: { prm: 'maybe' } },
+      { preset: 'hardened_reference', dimensions: { cors: 1 } }
+    ];
+    for (let i = 0; i < badCases.length; i += 1) {
+      const { isError } = await callScore(badCases[i], 3820 + i);
+      assert.equal(isError, true, `Expected isError: true for ${JSON.stringify(badCases[i])}`);
+    }
+  });
+
+  it('Playground Tab 1 exposes 22 tools / 44 presets incl. both score_mcp_readiness presets', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    assert.ok(html.includes('Select Tool (22 Live Endpoints on POST /mcp)'));
+    assert.equal(html.includes('21 Live Endpoints'), false);
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match);
+    const tools = vm.runInNewContext(match[1]);
+    assert.equal(tools.length, 22);
+    let presetCount = 0;
+    for (const t of tools) {
+      if (t.presets?.clean?.args) presetCount += 1;
+      if (t.presets?.broken?.args) presetCount += 1;
+    }
+    assert.equal(presetCount, 44);
+    const t22 = tools.find((t) => t.name === 'score_mcp_readiness');
+    assert.ok(t22, 'score_mcp_readiness missing from Playground TOOLS');
+    assert.equal(t22.presets?.clean?.label, 'Hardened Reference 100/100');
+    assert.equal(t22.presets?.broken?.label, 'Public OAuth SaaS 61/100');
+
+    const p1 = await callScore(t22.presets.clean.args, 3830);
+    assert.equal(p1.isError, false);
+    assert.equal(p1.data.score, 100);
+    assert.equal(p1.data.band, 'PRODUCTION READY');
+
+    const p2 = await callScore(t22.presets.broken.args, 3831);
+    assert.equal(p2.isError, false);
+    assert.equal(p2.data.score, 61);
+    assert.equal(p2.data.band, 'NEEDS WORK');
+  });
+
+  it('initialize.instructions, /llms.txt, README.md, index.html & claim.html are synced to 22 tools', async () => {
+    const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } }, 3832);
+    assert.ok(String(init.result?.instructions || '').includes('score_mcp_readiness'));
+    const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
+    for (const needle of ['22-tool', 'Live 22-Tool /mcp Playground', '22 read-only tools', 'score_mcp_readiness']) {
+      assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
+    }
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    assert.ok(readme.includes('score_mcp_readiness'));
+    assert.ok(readme.includes('Exposes **22** deterministic read-only tools'));
+    assert.ok(readme.includes('22-Tool Server'));
+    assert.ok(readme.includes('22 read-only tools'));
+    assert.ok(readme.includes('SEO & GEO Hub (135 routes)'));
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    assert.ok(indexHtml.includes('22 public MCP tools'));
+    assert.ok(indexHtml.includes('Live 22-Tool /mcp Playground'));
+    assert.equal(indexHtml.includes('21 public MCP tools'), false);
+    const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
+    assert.ok(claimHtml.includes('Try 22-Tool Playground'));
+    assert.equal(claimHtml.includes('Try 21-Tool Playground'), false);
+  });
+
+  it('public HTML files and README.md contain zero banned slugs, zero $125/$106 pricing, and zero hype words', () => {
+    const files = ['README.md', 'public/index.html', 'public/playground.html', 'public/showcase.html', 'public/claim.html', 'public/lab.html'];
+    const bannedSlug = /pack06-production-mcp-oauth21-kit/i;
+    const stalePrice = /\$(?:125|106)\b/;
+    const hypeRe = /\b(revolutionary|game-changing|groundbreaking|unbeatable|bulletproof|10x|100x|world-class|best-in-class|cutting-edge|state-of-the-art|mind-blowing|zero-effort|supercharge|turbocharge|skyrocket|miracle|flawless|invincible|unbreakable|instantaneously)\b/i;
+    for (const rel of files) {
+      const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.equal(bannedSlug.test(content), false, `${rel} contains banned 404 slug`);
+      assert.equal(stalePrice.test(content), false, `${rel} contains stale $125/$106 pricing`);
+      assert.equal(hypeRe.test(content), false, `${rel} contains hype wording`);
+    }
+  });
+
+  it('server.json remains valid and unchanged at v2.2.0', () => {
+    const raw = fs.readFileSync(path.join(ROOT, 'server.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    assert.equal(parsed.name, 'io.github.yibai2175-ai/actionbridge-mcp');
+    assert.equal(parsed.version, '2.2.0');
   });
 });

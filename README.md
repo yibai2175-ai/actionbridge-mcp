@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
 [![RFC 9728 Probe](https://img.shields.io/badge/RFC%209728%20Probe-7%2F7%20PASS-0b6343.svg)](https://github.com/yibai2175-ai/mcp-rfc9728-probe)
 
-Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 24-Model 60fps Interactive STEM Lab v6.5**, **9-Check 3-State Physics LaTeX Linter**, and **1080p Broadcast Showcase**.
+Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 24-Model 60fps Interactive STEM Lab v6.5**, **9-Check 3-State Physics LaTeX Linter**, and **1080p Video Showcase**.
 
 - **Live Web Workbench (Cloud Run):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
 - **Interactive 60fps STEM Lab v6.5 & LaTeX Linter (`/lab`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
@@ -17,7 +17,7 @@ Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-co
 
 ```text
 mcp-rfc9728-probe --public-mcp https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
-Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 21 read-only tools)
+Result: 7/7 RFC 9728 probe PASS (canonical /mcp · trailing-slash 308 redirect · JSON-RPC 2.0 initialize & tools/list · 22 read-only tools)
 ```
 
 > **2026 52-Server Live Benchmark: 3/52 (5.8%) Full 7/7 RFC 9728 PASS — ActionBridge MCP 7/7** (228/379 applicable checks PASS; 44/52 missing `Mcp-Session-Id` expose, 30/52 failed trailing-slash safety, 28/52 failed CORS preflight) — [Read the Benchmark Report](https://yibai2175-ai.github.io/reports/mcp-2026-compliance-benchmark/) · [CORS &amp; 308 Middleware Generator](https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/) · [Live `/mcp` Playground](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground) · [Showcase (`/showcase`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase) · [Claim Order (`/claim`)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim) · [Pack 06 v6.0 ($19 w/ `MCP19`)](https://yibai4.gumroad.com/l/wzhtph)
@@ -97,7 +97,7 @@ The live Cloud Run deployment also hosts the **Interactive STEM Lab v6.5** ([`pu
 
 ## Live 12-Product Storefront & Companion Repositories
 
-All 12 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcase`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase)** and verified instantaneously via **[`/claim`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim)**:
+All 12 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcase`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase)** and verified directly via **[`/claim`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim)**:
 
 | Product | Details & Promo Code | Gumroad Link |
 | :--- | :--- | :--- |
@@ -122,11 +122,11 @@ Registered under **`io.github.yibai2175-ai/actionbridge-mcp`** (zero API key req
 claude mcp add --transport http actionbridge https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
 ```
 
-Exposes **21** deterministic read-only tools: `diagnose_openapi_mcp_migration`, `convert_gpt_prompt_to_skill_md`, **`convert_mcp_stdio_to_http`**, **`simulate_mcp_transport_error`**, **`analyze_mcp_sse_migration`**, **`design_mcp_oauth_scopes`**, **`advise_mcp_client_registration`**, `audit_rfc9728_config`, `generate_rfc9728_prm_bundle`, **`inspect_mcp_jwt_pkce`**, `audit_mcp_http_headers`, `audit_mcp_tool_security`, `scan_mcp_tool_poisoning`, `audit_mcp_token_budget`, `diagnose_mcp_client_config`, **`diff_mcp_tool_schemas`**, `generate_mcp_migration_plan`, `audit_physics_latex`, `autofix_physics_latex`, `audit_si_units_latex`, and **`audit_bibtex_citations`**. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
+Exposes **22** deterministic read-only tools: `diagnose_openapi_mcp_migration`, `convert_gpt_prompt_to_skill_md`, **`convert_mcp_stdio_to_http`**, **`simulate_mcp_transport_error`**, **`analyze_mcp_sse_migration`**, **`design_mcp_oauth_scopes`**, **`advise_mcp_client_registration`**, **`score_mcp_readiness`**, `audit_rfc9728_config`, `generate_rfc9728_prm_bundle`, **`inspect_mcp_jwt_pkce`**, `audit_mcp_http_headers`, `audit_mcp_tool_security`, `scan_mcp_tool_poisoning`, `audit_mcp_token_budget`, `diagnose_mcp_client_config`, **`diff_mcp_tool_schemas`**, `generate_mcp_migration_plan`, `audit_physics_latex`, `autofix_physics_latex`, `audit_si_units_latex`, and **`audit_bibtex_citations`**. See [`server.json`](server.json), [`glama.json`](glama.json), and [`.mcp.json`](.mcp.json).
 
 ### Companion Open-Source Repositories (18 MIT Repos)
 
-- **ActionBridge MCP Workbench & 21-Tool Server (`v2.2.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
+- **ActionBridge MCP Workbench & 22-Tool Server (`v2.2.0`):** [`yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)
 - **MCP 10-Check Security & Tool-Poisoning Audit CLI (`v1.0.0`):** [`yibai2175-ai/mcp-security-audit`](https://github.com/yibai2175-ai/mcp-security-audit)
 - **OpenAPI 3.x → Zod/TypeScript MCP CLI & Action (`v1.0.0`):** [`yibai2175-ai/openapi-to-mcp-ts`](https://github.com/yibai2175-ai/openapi-to-mcp-ts)
 - **Custom GPT / Gemini Gem → `SKILL.md` Converter CLI (`v1.0.0`):** [`yibai2175-ai/custom-gpt-to-skill-md`](https://github.com/yibai2175-ai/custom-gpt-to-skill-md)
@@ -175,5 +175,5 @@ npm start       # Starts Express server (127.0.0.1:8080 locally, 0.0.0.0:$PORT o
   - **Interactive Lab v6.5:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab
   - **1080p Showcase:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase
   - **Order Claim Vault:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim
-  - **SEO & GEO Hub (50 routes):** https://yibai2175-ai.github.io/guides/
+  - **SEO & GEO Hub (135 routes):** https://yibai2175-ai.github.io/guides/
   - **AI Discovery (`/llms.txt`):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt
