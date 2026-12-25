@@ -2779,6 +2779,21 @@
                 }, null, 2),
                 pkceMethod: 'plain'
               }
+            },
+            advisory: {
+              label: 'Trailing Slash + HTTP (Advisory)',
+              title: 'Triggers TRAILING_SLASH_REMOTE_URL (WARN) and NON_LOOPBACK_HTTP_REMOTE_URL (FAIL) advisory checks on endpointUrl',
+              args: {
+                endpointUrl: 'http://remote.example.com/mcp/',
+                wwwAuthenticateHeader: 'Bearer resource_metadata="http://remote.example.com/.well-known/oauth-protected-resource"',
+                protectedResourceJson: JSON.stringify({
+                  resource: 'http://remote.example.com/mcp',
+                  authorization_servers: ['https://auth.example.com'],
+                  bearer_methods_supported: ['header'],
+                  scopes_supported: ['mcp:read']
+                }, null, 2),
+                pkceMethod: 'S256'
+              }
             }
           }
         },
@@ -3376,6 +3391,34 @@
                           required: ['payload'],
                           properties: {
                             payload: { type: 'string', maxLength: 8000, description: 'Workspace snapshot.' }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }, null, 2)
+              }
+            },
+            advisory: {
+              label: 'Buried Constraint (Advisory)',
+              title: 'Triggers BURIED_NORMATIVE_CONSTRAINT and compressionRisk while keeping canonical Grade A (100/100 PASS)',
+              args: {
+                tools_list_json: JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: 1,
+                  result: {
+                    tools: [
+                      {
+                        name: 'deploy_release',
+                        description: 'Coordinates staged service rollouts across linked regional environments with deterministic health checks, canary traffic metrics, structured JSON audit receipts, automatic version pinning, and rollback readiness diagnostics for CI pipelines. Production rollouts are irreversible: MUST NOT proceed without explicit user approval and overwrite operations are forbidden in strict mode.',
+                        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+                        inputSchema: {
+                          type: 'object',
+                          additionalProperties: false,
+                          required: ['environment'],
+                          properties: {
+                            environment: { type: 'string', maxLength: 64, description: 'Target environment slug.' },
+                            dry_run: { type: 'boolean', default: true, description: 'Preview rollout steps without applying changes.' }
                           }
                         }
                       }

@@ -3664,6 +3664,10 @@ function scanMcpToolPoisoning({ tools_list_json }) {
   const scannedTools = tools.slice(0, 100);
   const findings = [];
   const ruleCounts = { R1: 0, R2: 0, R3: 0, R4: 0, R5: 0, R6: 0 };
+  const buriedFindings = [];
+  let compressionFlaggedTools = 0;
+  let totalNormativeClauses = 0;
+  let buriedClauses = 0;
 
   scannedTools.forEach((tool, tIdx) => {
     if (!tool || typeof tool !== 'object') return;
@@ -3804,6 +3808,32 @@ function scanMcpToolPoisoning({ tools_list_json }) {
         remediation: 'Set additionalProperties: false on every object schema, declare explicit properties, and add maxItems bounds to all arrays (plus maxLength on strings).'
       });
     }
+
+    // Additive compression-survival advisory check (parity with auditMcpToolSecurity / mcp-security-audit 896c38f)
+    if (typeof tool.description === 'string') {
+      const buriedInfo = detectBuriedNormativeConstraints(tool.description, SECURITY_NORMATIVE_CLAUSE_RE);
+      totalNormativeClauses += buriedInfo.totalCount;
+      if (buriedInfo.buried.length > 0) {
+        compressionFlaggedTools += 1;
+        buriedClauses += buriedInfo.buried.length;
+        const first = buriedInfo.buried[0];
+        const uniqueClauses = [...new Set(buriedInfo.buried.map((b) => b.clause))];
+        const samples = uniqueClauses.slice(0, 4).join(', ');
+        buriedFindings.push({
+          checkId: 'BURIED_NORMATIVE_CONSTRAINT',
+          severity: 'medium',
+          target: toolName,
+          path: `tools[${tIdx}].description`,
+          message: `Verbose description (${tool.description.length} chars) buries ${buriedInfo.buried.length} normative/safety clause(s) (${samples}) past char ${buriedInfo.buryCutoff} (first at char ${first.index}, ${first.percent}%), risking loss under context compression.`,
+          evidence: `${samples} (char ${first.index}/${tool.description.length})`,
+          buryCutoff: buriedInfo.buryCutoff,
+          firstBuriedIdx: first.index,
+          firstBuriedPct: first.percent,
+          clauses: uniqueClauses,
+          count: buriedInfo.buried.length
+        });
+      }
+    }
   });
 
   let crit = 0;
@@ -3822,12 +3852,39 @@ function scanMcpToolPoisoning({ tools_list_json }) {
   else if (crit < 2 && score >= 50) grade = 'D';
 
   const rulesPassed = RULES.filter((r) => ruleCounts[r.id] === 0).length;
+  const advisoryChecks = [
+    {
+      id: 'BURIED_NORMATIVE_CONSTRAINT',
+      title: 'Normative safety constraint buried past char 160-180 (compression risk)',
+      scope: 'tools',
+      severity: 'medium',
+      status: buriedFindings.length === 0 ? 'PASS' : 'WARN',
+      count: buriedFindings.length,
+      maxSeverity: buriedFindings.length === 0 ? 'none' : 'medium',
+      detail: buriedFindings.length > 0
+        ? buriedFindings.map((f) => `${f.target}: ${f.evidence}`).join('; ')
+        : 'No buried normative constraints detected.',
+      remediation: buriedFindings.length > 0
+        ? 'Move normative/safety constraints into the first sentence (<160 chars) or enforce in server-side schema/policy.'
+        : null,
+      findings: buriedFindings
+    }
+  ];
+  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+
   return {
     grade,
     score,
     verdict: grade === 'A' ? 'PASS' : ((grade === 'B' || grade === 'C') ? 'WARN' : 'FAIL'),
     findings,
     ruleCounts,
+    advisoryChecks,
+    warnings,
+    compressionRisk: {
+      flaggedTools: compressionFlaggedTools,
+      totalNormativeClauses,
+      buriedClauses
+    },
     summary: {
       toolCount: scannedTools.length,
       critical: crit,
@@ -8400,9 +8457,19 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
     findings.push({ check, severity, message, fix });
   };
 
+  const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+  const isLoopbackHost = (hostname) => {
+    const lower = String(hostname || '').toLowerCase();
+    return LOOPBACK_HOSTS.has(lower) || lower.endsWith('.localhost');
+  };
+  const trailingSlashHits = [];
+  const nonLoopbackHttpHits = [];
+  const allowedLoopbackHttp = [];
+
   let parsedEndpoint = null;
   let origin = 'https://mcp.example.com';
-  let canonicalResource = String(endpointUrl || '').trim();
+  const rawEndpoint = String(endpointUrl || '').trim();
+  let canonicalResource = rawEndpoint;
   try {
     parsedEndpoint = new URL(canonicalResource);
     origin = parsedEndpoint.origin;
@@ -8412,6 +8479,40 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
     }
     if (!parsedEndpoint.pathname.endsWith('/mcp')) {
       addFinding('CANONICAL_PATH', 'low', 'Streamable HTTP MCP endpoints conventionally end with /mcp.', `Use ${origin}/mcp as the canonical resource URI.`);
+    }
+    if (
+      (parsedEndpoint.protocol === 'http:' || parsedEndpoint.protocol === 'https:' || parsedEndpoint.protocol === 'ws:' || parsedEndpoint.protocol === 'wss:') &&
+      parsedEndpoint.pathname.length > 1 &&
+      parsedEndpoint.pathname.endsWith('/')
+    ) {
+      const canonicalPath = parsedEndpoint.pathname.replace(/\/+$/, '') || '/';
+      const canonicalUrl = `${parsedEndpoint.origin}${canonicalPath}${parsedEndpoint.search}${parsedEndpoint.hash}`;
+      trailingSlashHits.push({
+        field: 'endpointUrl',
+        url: rawEndpoint,
+        canonicalUrl,
+        message: `endpointUrl uses a trailing-slash remote MCP URL "${parsedEndpoint.origin}${parsedEndpoint.pathname}". Trailing slashes can trigger 307 HTTP downgrade redirects and duplicate sessions (observed in 26/36 = 72.2% of live servers).`,
+        suggestion: `Strip the trailing slash (use "${canonicalUrl}") to avoid 307 HTTP downgrade redirects and duplicate MCP sessions.`
+      });
+    }
+    if (parsedEndpoint.protocol === 'http:') {
+      if (isLoopbackHost(parsedEndpoint.hostname)) {
+        allowedLoopbackHttp.push({
+          field: 'endpointUrl',
+          hostname: parsedEndpoint.hostname,
+          url: rawEndpoint
+        });
+      } else {
+        const upgradedUrl = `https://${parsedEndpoint.host}${parsedEndpoint.pathname}${parsedEndpoint.search}${parsedEndpoint.hash}`;
+        nonLoopbackHttpHits.push({
+          field: 'endpointUrl',
+          hostname: parsedEndpoint.hostname,
+          url: rawEndpoint,
+          suggestedUrl: upgradedUrl,
+          message: `endpointUrl uses non-loopback plaintext http:// for "${parsedEndpoint.hostname}". Only loopback hosts (localhost, 127.0.0.1, [::1], *.localhost) are allowed over plaintext http://.`,
+          suggestion: `Switch endpointUrl to "${upgradedUrl}".`
+        });
+      }
     }
   } catch {
     addFinding('ENDPOINT_INVALID', 'high', 'endpointUrl is not a valid absolute URL.', 'Provide a valid HTTPS URL such as https://mcp.example.com/mcp.');
@@ -8489,6 +8590,42 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
   const score = Math.max(0, 100 - high * 25 - medium * 10 - low * 5);
   const verdict = high === 0 && score >= 80 ? 'PASS' : 'FAIL';
 
+  // Additive remote URL advisory checks (parity with diagnoseMcpClientConfig / mcp-client-config-doctor 4f563c6)
+  const advisoryChecks = [
+    {
+      id: 'TRAILING_SLASH_REMOTE_URL',
+      title: 'Trailing-slash remote MCP URL',
+      status: trailingSlashHits.length > 0 ? 'WARN' : 'PASS',
+      severity: 'medium',
+      count: trailingSlashHits.length,
+      detail: trailingSlashHits.length > 0
+        ? trailingSlashHits.map((h) => `${h.field}: ${h.url} -> ${h.canonicalUrl}`).join('; ')
+        : 'No trailing-slash remote MCP URLs detected.',
+      remediation: trailingSlashHits.length > 0
+        ? 'Strip trailing slashes from remote MCP paths (e.g. /mcp/ -> /mcp) to avoid 307 HTTP downgrade redirects and duplicate sessions (observed in 26/36 = 72.2% of live servers).'
+        : null,
+      findings: trailingSlashHits
+    },
+    {
+      id: 'NON_LOOPBACK_HTTP_REMOTE_URL',
+      title: 'Non-loopback plaintext http:// remote MCP URL',
+      status: nonLoopbackHttpHits.length > 0 ? 'FAIL' : 'PASS',
+      severity: 'high',
+      count: nonLoopbackHttpHits.length,
+      allowedLoopback: allowedLoopbackHttp,
+      detail: nonLoopbackHttpHits.length > 0
+        ? nonLoopbackHttpHits.map((h) => `${h.field}: ${h.url}`).join('; ')
+        : (allowedLoopbackHttp.length > 0
+          ? `No non-loopback plaintext http:// URLs detected (${allowedLoopbackHttp.length} loopback URL(s) allowed).`
+          : 'No non-loopback plaintext http:// remote MCP URLs detected.'),
+      remediation: nonLoopbackHttpHits.length > 0
+        ? 'Upgrade non-loopback remote MCP endpoints to https://. Only loopback hosts (localhost, 127.0.0.1, [::1], *.localhost) are allowed over plaintext http://.'
+        : null,
+      findings: nonLoopbackHttpHits
+    }
+  ];
+  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+
   return {
     endpointUrl: canonicalResource,
     expectedMetadataUrl,
@@ -8496,6 +8633,8 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
     score,
     verdict,
     counts: { high, medium, low, total: findings.length },
+    advisoryChecks,
+    warnings,
     findings,
     canonicalMetadata: {
       resource: canonicalResource || `${origin}/mcp`,

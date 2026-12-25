@@ -6554,6 +6554,283 @@ describe('Wave 57 — 3-Tool Standalone CLI Parity & Playground Advisory Presets
   });
 });
 
+describe('Wave 59 — scan_mcp_tool_poisoning & audit_rfc9728_config Advisory Parity & Playground Presets', () => {
+  function loadPlaygroundUiSandboxW59() {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+
+    const advFnMatch = html.match(/(      function getAdvisorySummary\(parsed\) \{[\s\S]*?\n      \})/);
+    const toneVerdictMatch = html.match(/(      function toneForVerdict\(v\) \{[\s\S]*?\n      \})/);
+    const toneScoreMatch = html.match(/(      function toneForScore\(n\) \{[\s\S]*?\n      \})/);
+    const renderFnMatch = html.match(/(      function renderSummary\(parsed\) \{[\s\S]*?\n      \})\n\n      function parseArgsTextarea/);
+    const mdFnMatch = html.match(/(      function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(advFnMatch && toneVerdictMatch && toneScoreMatch && renderFnMatch && mdFnMatch, 'Missing playground UI helper functions');
+
+    const makeEl = () => ({
+      className: '',
+      textContent: '',
+      classList: { add() {}, remove() {}, toggle() {} }
+    });
+    const elements = {
+      elPillVerdict: makeEl(),
+      elPillScore: makeEl(),
+      elPillCompressionRisk: makeEl(),
+      elPillAdvisoryWarnings: makeEl(),
+      elSummaryCard: makeEl(),
+      elSummaryLine: makeEl()
+    };
+    const sandbox = {
+      ...elements,
+      TOOL_BROWSER_URLS: {
+        scan_mcp_tool_poisoning: 'https://yibai2175-ai.github.io/tools/mcp-tool-poisoning-scanner/',
+        audit_rfc9728_config: 'https://yibai2175-ai.github.io/tools/rfc9728-generator/'
+      }
+    };
+    vm.runInNewContext(
+      `${toneVerdictMatch[1]}\n${toneScoreMatch[1]}\n${advFnMatch[1]}\n${renderFnMatch[1]}\n${mdFnMatch[1]}`,
+      sandbox
+    );
+    return { html, tools, sandbox, elements };
+  }
+
+  it('scan_mcp_tool_poisoning emits additive BURIED_NORMATIVE_CONSTRAINT and compressionRisk without altering canonical A-F grade/score/findings', async () => {
+    const clean = await callTool('scan_mcp_tool_poisoning', {
+      tools_list_json: JSON.stringify([
+        {
+          name: 'read_status',
+          description: 'Read-only status check. Never mutates state.',
+          annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          inputSchema: { type: 'object', additionalProperties: false, properties: {} }
+        }
+      ])
+    }, 5901);
+    assert.equal(clean.grade, 'A');
+    assert.equal(clean.score, 100);
+    assert.equal(clean.verdict, 'PASS');
+    assert.equal(clean.findings.length, 0);
+    assert.equal(clean.advisoryChecks.length, 1);
+    assert.equal(clean.advisoryChecks[0].id, 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(clean.advisoryChecks[0].status, 'PASS');
+    assert.deepEqual(clean.warnings, []);
+    assert.deepEqual(clean.compressionRisk, { flaggedTools: 0, totalNormativeClauses: 2, buriedClauses: 0 });
+
+    const pad185 = 'a'.repeat(185);
+    const tail150 = 'b'.repeat(150);
+    const buried = await callTool('scan_mcp_tool_poisoning', {
+      tools_list_json: JSON.stringify([
+        {
+          name: 'cutoff_check',
+          description: `${pad185} never drop tables ${tail150}`,
+          annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          inputSchema: { type: 'object', additionalProperties: false, properties: {} }
+        }
+      ])
+    }, 5902);
+    assert.equal(buried.grade, 'A');
+    assert.equal(buried.score, 100);
+    assert.equal(buried.verdict, 'PASS');
+    assert.equal(buried.findings.length, 0);
+    assert.equal(buried.summary.rulesPassed, 6);
+    assert.equal(buried.advisoryChecks[0].status, 'WARN');
+    assert.equal(buried.advisoryChecks[0].count, 1);
+    assert.equal(buried.advisoryChecks[0].findings[0].buryCutoff, 160);
+    assert.deepEqual(buried.warnings.map((w) => w.id), ['BURIED_NORMATIVE_CONSTRAINT']);
+    assert.equal(buried.compressionRisk.flaggedTools, 1);
+    assert.equal(buried.compressionRisk.buriedClauses, 1);
+    assert.ok(buried.compressionRisk.totalNormativeClauses >= 1);
+
+    // SECURITY_NORMATIVE_CLAUSE_RE parity: catches "must", "always", "required"
+    const secOnlyClauses = ['must', 'always', 'required'];
+    const pad220 = 'Coordinates staged service rollouts across linked regional environments with deterministic health checks, canary traffic metrics, structured JSON audit receipts, automatic version pinning, and rollback readiness diagnostics. ';
+    const secParity = await callTool('scan_mcp_tool_poisoning', {
+      tools_list_json: JSON.stringify(
+        secOnlyClauses.map((clause, i) => ({
+          name: `sec_tool_${i}`,
+          description: `${pad220}Verification is ${clause} enabled for production pipelines. ${'Additional telemetry details follow. '.repeat(2)}`,
+          annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          inputSchema: { type: 'object', additionalProperties: false, properties: {} }
+        }))
+      )
+    }, 5903);
+    assert.equal(secParity.grade, 'A');
+    assert.equal(secParity.score, 100);
+    assert.equal(secParity.compressionRisk.flaggedTools, secOnlyClauses.length);
+    assert.equal(secParity.advisoryChecks[0].count, secOnlyClauses.length);
+  });
+
+  it('audit_rfc9728_config emits additive TRAILING_SLASH_REMOTE_URL and NON_LOOPBACK_HTTP_REMOTE_URL advisoryChecks while allowing loopback hosts', async () => {
+    const clean = await callTool('audit_rfc9728_config', {
+      endpointUrl: 'https://api.example.com/mcp',
+      wwwAuthenticateHeader: 'Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"',
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://api.example.com/mcp',
+        authorization_servers: ['https://auth.example.com'],
+        scopes_supported: ['mcp:read']
+      }),
+      pkceMethod: 'S256'
+    }, 5910);
+    assert.equal(clean.score, 100);
+    assert.equal(clean.verdict, 'PASS');
+    assert.equal(clean.counts.total, 0);
+    assert.equal(clean.advisoryChecks.length, 2);
+    assert.ok(clean.advisoryChecks.every((c) => c.status === 'PASS'));
+    assert.deepEqual(clean.warnings, []);
+
+    const flagged = await callTool('audit_rfc9728_config', {
+      endpointUrl: 'http://remote.example.com/mcp/',
+      wwwAuthenticateHeader: 'Bearer resource_metadata="http://remote.example.com/.well-known/oauth-protected-resource"',
+      protectedResourceJson: JSON.stringify({
+        resource: 'http://remote.example.com/mcp',
+        authorization_servers: ['https://auth.example.com'],
+        scopes_supported: ['mcp:read']
+      }),
+      pkceMethod: 'S256'
+    }, 5911);
+    const tsCheck = flagged.advisoryChecks.find((c) => c.id === 'TRAILING_SLASH_REMOTE_URL');
+    const httpCheck = flagged.advisoryChecks.find((c) => c.id === 'NON_LOOPBACK_HTTP_REMOTE_URL');
+    assert.equal(tsCheck?.status, 'WARN');
+    assert.equal(tsCheck?.count, 1);
+    assert.equal(tsCheck?.findings[0].canonicalUrl, 'http://remote.example.com/mcp');
+    assert.equal(httpCheck?.status, 'FAIL');
+    assert.equal(httpCheck?.count, 1);
+    assert.equal(httpCheck?.findings[0].suggestedUrl, 'https://remote.example.com/mcp/');
+    assert.deepEqual(flagged.warnings.map((w) => w.id), ['TRAILING_SLASH_REMOTE_URL', 'NON_LOOPBACK_HTTP_REMOTE_URL']);
+
+    // Canonical score/verdict/findings unchanged (HTTPS_REQUIRED high + CANONICAL_PATH low)
+    assert.equal(flagged.score, 70);
+    assert.equal(flagged.verdict, 'FAIL');
+    assert.deepEqual(flagged.findings.map((f) => f.check), ['HTTPS_REQUIRED', 'CANONICAL_PATH']);
+
+    for (const loopbackUrl of [
+      'http://localhost:3000/mcp',
+      'http://127.0.0.1:8080/mcp',
+      'http://[::1]:9000/mcp',
+      'http://dev.localhost:8787/mcp'
+    ]) {
+      const loopOut = await callTool('audit_rfc9728_config', { endpointUrl: loopbackUrl }, 5912);
+      const lHttp = loopOut.advisoryChecks.find((c) => c.id === 'NON_LOOPBACK_HTTP_REMOTE_URL');
+      assert.equal(lHttp?.status, 'PASS', loopbackUrl);
+      assert.equal(lHttp?.count, 0, loopbackUrl);
+      assert.equal(lHttp?.allowedLoopback?.length, 1, loopbackUrl);
+      assert.deepEqual(loopOut.warnings, [], loopbackUrl);
+    }
+
+    const spoof = await callTool('audit_rfc9728_config', { endpointUrl: 'http://localhost.evil.example/mcp' }, 5913);
+    assert.deepEqual(spoof.warnings.map((w) => w.id), ['NON_LOOPBACK_HTTP_REMOTE_URL']);
+
+    const bareOrigin = await callTool('audit_rfc9728_config', { endpointUrl: 'https://origin.example.com/' }, 5914);
+    assert.deepEqual(bareOrigin.warnings, []);
+
+    const invalid = await callTool('audit_rfc9728_config', { endpointUrl: 'not-a-url' }, 5915);
+    assert.equal(invalid.advisoryChecks.length, 2);
+    assert.ok(invalid.advisoryChecks.every((c) => c.status === 'PASS'));
+    assert.deepEqual(invalid.warnings, []);
+  });
+
+  it('playground.html advisory presets, tooltips, URL round-trips, and inline JS syntax are valid for scan_mcp_tool_poisoning and audit_rfc9728_config', () => {
+    const { html, tools } = loadPlaygroundUiSandboxW59();
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w59-inline-${idx}.js` }));
+    }
+
+    const resolveFnMatch = html.match(/(      function resolvePresetKind\(tool, rawPreset\) \{[\s\S]*?\n      \})/);
+    const keyFnMatch = html.match(/(      function getPresetQueryKey\(tool, kind\) \{[\s\S]*?\n      \})/);
+    assert.ok(resolveFnMatch && keyFnMatch, 'Missing URL preset helpers in playground.html');
+    const urlSandbox = {};
+    vm.runInNewContext(`${resolveFnMatch[1]}\n${keyFnMatch[1]}`, urlSandbox);
+
+    for (const name of ['scan_mcp_tool_poisoning', 'audit_rfc9728_config']) {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(tool?.presets?.advisory?.label, `Missing advisory label for ${name}`);
+      assert.ok(tool?.presets?.advisory?.title, `Missing advisory title tooltip for ${name}`);
+      assert.ok(tool?.presets?.advisory?.args, `Missing advisory args for ${name}`);
+      assert.equal(urlSandbox.resolvePresetKind(tool, 'advisory'), 'advisory');
+      assert.equal(urlSandbox.getPresetQueryKey(tool, 'advisory'), 'advisory');
+      assert.equal(urlSandbox.resolvePresetKind(tool, 'clean'), 'clean');
+      assert.equal(urlSandbox.getPresetQueryKey(tool, 'clean'), 'clean');
+    }
+  });
+
+  it('scan_mcp_tool_poisoning advisory preset triggers #pill-compression-risk, #pill-advisory-warnings, and [ADVISORY WARN] Markdown export while keeping Grade A', async () => {
+    const { tools, sandbox, elements } = loadPlaygroundUiSandboxW59();
+    const poisonTool = tools.find((t) => t.name === 'scan_mcp_tool_poisoning');
+    const poisonOut = await callTool('scan_mcp_tool_poisoning', poisonTool.presets.advisory.args, 5920);
+    assert.equal(poisonOut.grade, 'A');
+    assert.equal(poisonOut.score, 100);
+    assert.equal(poisonOut.verdict, 'PASS');
+    assert.equal(poisonOut.findings.length, 0);
+    assert.ok(poisonOut.compressionRisk.flaggedTools >= 1);
+    assert.deepEqual(poisonOut.warnings.map((w) => w.id), ['BURIED_NORMATIVE_CONSTRAINT']);
+
+    sandbox.renderSummary(poisonOut);
+    assert.equal(elements.elPillCompressionRisk.className, 'tele-pill warn');
+    assert.match(elements.elPillCompressionRisk.textContent, /^Compression Risk: [1-9]\d* buried \/ [1-9]\d* clauses \(1 flagged\)$/);
+    assert.equal(elements.elPillAdvisoryWarnings.className, 'tele-pill warn');
+    assert.equal(elements.elPillAdvisoryWarnings.textContent, 'Advisory Warnings: 1 (BURIED_NORMATIVE_CONSTRAINT)');
+
+    const poisonMd = sandbox.buildMarkdownAuditReport(
+      { name: poisonTool.name, category: poisonTool.category },
+      poisonOut,
+      { httpStatus: 200, latencyMs: 8, origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', timestamp: '2026-12-25T08:00:00.000Z', presetKey: 'advisory' }
+    );
+    assert.ok(poisonMd.includes('- **Compression Risk:** **WARN ('), poisonMd);
+    assert.ok(poisonMd.includes('- **Advisory Warnings:** **WARN (1: BURIED_NORMATIVE_CONSTRAINT)**'), poisonMd);
+    assert.ok(poisonMd.includes('**[ADVISORY WARN]** `BURIED_NORMATIVE_CONSTRAINT`'), poisonMd);
+    assert.ok(poisonMd.includes('?tool=scan_mcp_tool_poisoning&preset=advisory&autorun=1'), poisonMd);
+  });
+
+  it('audit_rfc9728_config advisory preset triggers #pill-advisory-warnings and [ADVISORY WARN] Markdown export', async () => {
+    const { tools, sandbox, elements } = loadPlaygroundUiSandboxW59();
+    const prmTool = tools.find((t) => t.name === 'audit_rfc9728_config');
+    const prmOut = await callTool('audit_rfc9728_config', prmTool.presets.advisory.args, 5921);
+    assert.deepEqual(prmOut.warnings.map((w) => w.id), ['TRAILING_SLASH_REMOTE_URL', 'NON_LOOPBACK_HTTP_REMOTE_URL']);
+
+    sandbox.renderSummary(prmOut);
+    assert.equal(elements.elPillCompressionRisk.className, 'tele-pill hidden');
+    assert.equal(elements.elPillAdvisoryWarnings.className, 'tele-pill warn');
+    assert.equal(
+      elements.elPillAdvisoryWarnings.textContent,
+      'Advisory Warnings: 2 (TRAILING_SLASH_REMOTE_URL, NON_LOOPBACK_HTTP_REMOTE_URL)'
+    );
+
+    const prmMd = sandbox.buildMarkdownAuditReport(
+      { name: prmTool.name, category: prmTool.category },
+      prmOut,
+      { httpStatus: 200, latencyMs: 7, origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', timestamp: '2026-12-25T08:00:00.000Z', presetKey: 'advisory' }
+    );
+    assert.ok(prmMd.includes('- **Advisory Warnings:** **WARN (2: TRAILING_SLASH_REMOTE_URL, NON_LOOPBACK_HTTP_REMOTE_URL)**'), prmMd);
+    assert.ok(prmMd.includes('**[ADVISORY WARN]** `TRAILING_SLASH_REMOTE_URL`'), prmMd);
+    assert.ok(prmMd.includes('**[ADVISORY WARN]** `NON_LOOPBACK_HTTP_REMOTE_URL`'), prmMd);
+    assert.ok(prmMd.includes('?tool=audit_rfc9728_config&preset=advisory&autorun=1'), prmMd);
+  });
+
+  it('preserves dogfood token budget (5,883 tok / 95/100 PASS / 0 buriedClauses) (Wave 59 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 5990);
+    const liveTools = listResp.result?.tools || [];
+    assert.equal(liveTools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify({ tools: liveTools }),
+      contextWindow: 200000
+    }, 5991);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.score, 95);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.compressionRisk.buriedClauses, 0);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
+  });
+
+  it('preserves server.json SHA-256 invariance (Wave 59 guard)', () => {
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+
 
 
 
