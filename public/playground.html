@@ -3444,7 +3444,7 @@
           name: 'generate_rfc9728_prm_bundle',
           category: 'RFC 9728',
           catKey: 'auth',
-          description: 'Run 7-point canonical RFC 9728 lint on resource_url, issuer_url (or IdP preset), and scopes, then emit PRM JSON, comma-bug-free WWW-Authenticate header, and runnable Express/Cloudflare/FastAPI middleware snippet.',
+          description: 'Run 7-point canonical RFC 9728 lint on resource_url, issuer_url (or IdP preset), and scopes, then emit PRM JSON, comma-bug-free WWW-Authenticate header, runnable Express/Cloudflare/FastAPI middleware snippet, and additive non-scoring advisoryChecks/advisoryWarnings (SSRF_METADATA_TARGET).',
           params: [
             { name: 'resource_url', required: true, type: 'string', desc: 'Canonical HTTPS MCP endpoint URL (no trailing slash, query, or fragment).' },
             { name: 'issuer_url', required: false, type: 'string', desc: 'HTTPS OAuth 2.1 / OIDC issuer URL (optional with auth0/workos/entra/okta preset).' },
@@ -3471,6 +3471,15 @@
                 idp_preset: 'custom',
                 scopes: [],
                 stack: 'cloudflare'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning while keeping existing checks/score/warnings unchanged',
+              args: {
+                resource_url: 'http://169.254.169.254/mcp',
+                idp_preset: 'auth0',
+                stack: 'express'
               }
             }
           }
@@ -3658,7 +3667,7 @@
           name: 'design_mcp_oauth_scopes',
           category: 'OAuth Scopes',
           catKey: 'security',
-          description: 'Deterministic MCP OAuth 2.1 least-privilege scope matrix & step-up auth linter. Flags wildcards (*), admin:all, shared read/write scopes, contradictory readOnlyHint/destructiveHint, empty scopes, and missing step-up auth. Returns score (0-100), rating (STRONG/MODERATE/WEAK/CRITICAL), scopes_supported[], prm_scopes_fragment, comma-bug-free step_up_403_header, findings[], and enforcement_snippet (express/cloudflare/fastapi).',
+          description: 'Deterministic MCP OAuth 2.1 least-privilege scope matrix & step-up auth linter. Flags wildcards (*), admin:all, shared read/write scopes, contradictory readOnlyHint/destructiveHint, empty scopes, and missing step-up auth. Returns score (0-100), rating (STRONG/MODERATE/WEAK/CRITICAL), scopes_supported[], prm_scopes_fragment, comma-bug-free step_up_403_header, findings[], additive non-scoring advisoryChecks/advisoryWarnings (SSRF_METADATA_TARGET), and enforcement_snippet (express/cloudflare/fastapi).',
           params: [
             { name: 'preset', required: false, type: 'string', desc: 'Preset: saas_billing, github_ops, db_rw, healthcare_pii, multitenant_admin, or custom.' },
             { name: 'tools', required: false, type: 'array', desc: 'Custom tool array ({ name, scopes, readOnlyHint?, destructiveHint?, stepUp? }).' },
@@ -3678,6 +3687,15 @@
               args: {
                 preset: 'multitenant_admin',
                 stack: 'fastapi'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning without altering core least-privilege score/rating',
+              args: {
+                preset: 'saas_billing',
+                resource_url: 'http://169.254.169.254/mcp',
+                stack: 'express'
               }
             }
           }

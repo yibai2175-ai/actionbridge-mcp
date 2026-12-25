@@ -3327,7 +3327,9 @@ function classifySsrfCategory(reason) {
 function evaluateSsrfMetadataTargetAdvisory({
   rmUrls = [],
   prmResource = null,
+  prmUrl = null,
   prmAuthorizationServers = [],
+  prmResourceDocumentation = null,
   redirectLocations = [],
   targetUrl = null,
   baseUrl = null
@@ -3364,10 +3366,16 @@ function evaluateSsrfMetadataTargetAdvisory({
   if (prmResource) {
     inspectSurface('PRM.resource', prmResource, null);
   }
+  if (prmUrl) {
+    inspectSurface('PRM.url', prmUrl, null);
+  }
   if (Array.isArray(prmAuthorizationServers)) {
     for (let i = 0; i < prmAuthorizationServers.length; i += 1) {
       inspectSurface(`PRM.authorization_servers[${i}]`, prmAuthorizationServers[i], null);
     }
+  }
+  if (prmResourceDocumentation) {
+    inspectSurface('PRM.resource_documentation', prmResourceDocumentation, null);
   }
   for (const loc of redirectLocations) {
     inspectSurface('Location', loc, baseUrl);
@@ -4642,6 +4650,16 @@ function generateRfc9728PrmBundle({ resource_url, issuer_url, idp_preset, scopes
     ].join('\n');
   }
 
+  // Additive non-scoring advisory checks (do not alter score, total, verdict, checks, or existing warnings)
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({
+    prmResource: canonical_resource || prm_json.resource || null,
+    prmUrl: prm_url || null,
+    prmAuthorizationServers: prm_json.authorization_servers,
+    prmResourceDocumentation: prm_json.resource_documentation || null
+  });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
   return {
     score,
     total,
@@ -4652,6 +4670,8 @@ function generateRfc9728PrmBundle({ resource_url, issuer_url, idp_preset, scopes
     www_authenticate_header,
     checks,
     warnings,
+    advisoryChecks,
+    advisoryWarnings,
     snippet,
     summary: {
       message: `${score}/${total} RFC 9728 PRM bundle checks passed (${verdict}).`,
@@ -7427,7 +7447,7 @@ function analyzeMcpSseMigration({
   };
 }
 
-function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
+function designMcpOauthScopes({ preset, tools, resource_url, stack, authorization_server }) {
   const ALLOWED_PRESETS = [
     'saas_billing',
     'github_ops',
@@ -7632,7 +7652,17 @@ function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
   try {
     resUrlObj = new URL(effectiveResourceRaw);
   } catch {
-    throw new Error(`Invalid resource_url "${effectiveResourceRaw}". Must be a valid http(s) URL.`);
+    const zoneMatch = effectiveResourceRaw.match(/^(https?):\/\/(\[[0-9a-f:.]+%(?:25)?[a-z0-9_.-]+\](?::\d+)?)(\/[^?#]*)?(?:[?#].*)?$/i);
+    if (zoneMatch) {
+      const proto = `${zoneMatch[1].toLowerCase()}:`;
+      resUrlObj = {
+        protocol: proto,
+        origin: `${proto}//${zoneMatch[2]}`,
+        pathname: zoneMatch[3] || '/'
+      };
+    } else {
+      throw new Error(`Invalid resource_url "${effectiveResourceRaw}". Must be a valid http(s) URL.`);
+    }
   }
   if (resUrlObj.protocol !== 'https:' && resUrlObj.protocol !== 'http:') {
     throw new Error(`Invalid resource_url protocol "${resUrlObj.protocol}". Use https:// (or http:// to trigger non-HTTPS lint warning).`);
@@ -8066,6 +8096,20 @@ function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
     ].join('\n');
   }
 
+  // Additive non-scoring advisory checks (never alter core score or rating)
+  const ssrfAuthServers = [];
+  if (typeof authorization_server === 'string' && authorization_server.trim()) {
+    ssrfAuthServers.push(authorization_server.trim());
+  } else if (base.issuer) {
+    ssrfAuthServers.push(base.issuer);
+  }
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({
+    prmResource: canonicalResource,
+    prmAuthorizationServers: ssrfAuthServers
+  });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
   return {
     preset: resolvedPreset,
     label: base.label,
@@ -8079,6 +8123,8 @@ function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
     prm_scopes_fragment,
     step_up_403_header,
     findings,
+    advisoryChecks,
+    advisoryWarnings,
     enforcement_snippet,
     tools_analyzed: normalizedTools,
     summary: {
@@ -10511,7 +10557,8 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           preset: args.preset,
           tools: args.tools,
           resource_url: args.resource_url,
-          stack: args.stack
+          stack: args.stack,
+          authorization_server: args.authorization_server
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'advise_mcp_client_registration') {
