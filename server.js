@@ -9622,6 +9622,33 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
   const trailingSlashHits = [];
   const nonLoopbackHttpHits = [];
   const allowedLoopbackHttp = [];
+  const privateSsrfRemoteHits = [];
+  const checkSsrfUrl = (field, rawUrl) => {
+    if (!rawUrl) return;
+    let u;
+    try {
+      u = new URL(String(rawUrl));
+    } catch {
+      return;
+    }
+    const isRemoteProto =
+      u.protocol === 'http:' ||
+      u.protocol === 'https:' ||
+      u.protocol === 'ws:' ||
+      u.protocol === 'wss:';
+    if (!isRemoteProto || isLoopbackHost(u.hostname)) return;
+    const res = classifyBlockedSsrfHost(u.hostname);
+    if (res.blocked) {
+      privateSsrfRemoteHits.push({
+        field,
+        url: String(rawUrl),
+        hostname: u.hostname,
+        reason: res.reason,
+        message: `${field} points to a non-loopback private, metadata/IMDS, CGNAT, NAT64, or reserved address ("${u.hostname}", reason: ${res.reason}).`,
+        suggestion: 'Use a public HTTPS endpoint (or an explicit dev loopback host: localhost, 127.0.0.1, [::1], *.localhost). Block RFC 1918, 169.254.0.0/16 IMDS, metadata.google.internal/metadata.goog/instance-data, CGNAT 100.64.0.0/10, IPv4-mapped IPv6 ::ffff:0:0/96, NAT64 64:ff9b::/96, ULA fc00::/7, link-local fe80::/10, 0.0.0.0/8, and ::.'
+      });
+    }
+  };
 
   let parsedEndpoint = null;
   let origin = 'https://mcp.example.com';
@@ -9631,6 +9658,7 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
     parsedEndpoint = new URL(canonicalResource);
     origin = parsedEndpoint.origin;
     canonicalResource = canonicalResource.replace(/\/+$/, '');
+    checkSsrfUrl('endpointUrl', rawEndpoint);
     if (parsedEndpoint.protocol !== 'https:') {
       addFinding('HTTPS_REQUIRED', 'high', 'MCP endpoint URL must use HTTPS in production.', `Change scheme to https:// (${origin.replace(/^http:/i, 'https:')}${parsedEndpoint.pathname})`);
     }
@@ -9688,14 +9716,18 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
       const resVal = String(meta.resource || '').trim().replace(/\/+$/, '');
       if (!resVal) {
         addFinding('RESOURCE_MISSING', 'high', 'Protected resource metadata is missing required "resource" field.', `Set "resource": "${canonicalResource}".`);
-      } else if (parsedEndpoint && resVal !== canonicalResource && resVal !== origin) {
-        addFinding('RESOURCE_MISMATCH', 'high', `Metadata "resource" (${resVal}) does not match endpoint (${canonicalResource}).`, `Set "resource": "${canonicalResource}" to prevent RFC 8707 / RFC 9728 token rejection.`);
+      } else {
+        checkSsrfUrl('protectedResourceJson.resource', meta.resource);
+        if (parsedEndpoint && resVal !== canonicalResource && resVal !== origin) {
+          addFinding('RESOURCE_MISMATCH', 'high', `Metadata "resource" (${resVal}) does not match endpoint (${canonicalResource}).`, `Set "resource": "${canonicalResource}" to prevent RFC 8707 / RFC 9728 token rejection.`);
+        }
       }
 
       if (!Array.isArray(meta.authorization_servers) || meta.authorization_servers.length === 0) {
         addFinding('AS_MISSING', 'high', 'Protected resource metadata must include a non-empty "authorization_servers" array.', 'Add at least one HTTPS authorization server issuer URL.');
       } else {
-        for (const asUrl of meta.authorization_servers) {
+        for (const [idx, asUrl] of meta.authorization_servers.entries()) {
+          checkSsrfUrl(`protectedResourceJson.authorization_servers[${idx}]`, asUrl);
           try {
             const u = new URL(String(asUrl));
             if (u.protocol !== 'https:') {
@@ -9726,8 +9758,11 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
     const rmMatch = rawWww.match(/resource_metadata="([^"]+)"/i) || rawWww.match(/resource_metadata=([^\s,;]+)/i);
     if (!rmMatch) {
       addFinding('RESOURCE_METADATA_PARAM_MISSING', 'high', 'WWW-Authenticate header lacks required resource_metadata pointer (RFC 9728).', `Set WWW-Authenticate: ${canonicalWwwAuthenticate}`);
-    } else if (parsedEndpoint && rmMatch[1].replace(/\/+$/, '') !== expectedMetadataUrl) {
-      addFinding('RESOURCE_METADATA_MISMATCH', 'medium', `resource_metadata (${rmMatch[1]}) does not match canonical ${expectedMetadataUrl}.`, `Point resource_metadata to "${expectedMetadataUrl}".`);
+    } else {
+      checkSsrfUrl('wwwAuthenticateHeader.resource_metadata', rmMatch[1]);
+      if (parsedEndpoint && rmMatch[1].replace(/\/+$/, '') !== expectedMetadataUrl) {
+        addFinding('RESOURCE_METADATA_MISMATCH', 'medium', `resource_metadata (${rmMatch[1]}) does not match canonical ${expectedMetadataUrl}.`, `Point resource_metadata to "${expectedMetadataUrl}".`);
+      }
     }
   }
 
@@ -9779,6 +9814,20 @@ function auditRfc9728Config({ endpointUrl, protectedResourceJson, wwwAuthenticat
         ? 'Upgrade non-loopback remote MCP endpoints to https://. Only loopback hosts (localhost, 127.0.0.1, [::1], *.localhost) are allowed over plaintext http://.'
         : null,
       findings: nonLoopbackHttpHits
+    },
+    {
+      id: 'SSRF_PRIVATE_REMOTE_URL',
+      title: 'Private / IMDS / CGNAT / NAT64 RFC 9728 URL (SSRF risk)',
+      status: privateSsrfRemoteHits.length > 0 ? 'FAIL' : 'PASS',
+      severity: 'high',
+      count: privateSsrfRemoteHits.length,
+      detail: privateSsrfRemoteHits.length > 0
+        ? privateSsrfRemoteHits.map((h) => `${h.field}: ${h.url} (${h.reason})`).join('; ')
+        : 'No private, IMDS, CGNAT, NAT64, or reserved non-loopback RFC 9728 URLs detected.',
+      remediation: privateSsrfRemoteHits.length > 0
+        ? 'Replace private/IMDS/CGNAT/NAT64/ULA/link-local RFC 9728 URLs (RFC 1918, 169.254.0.0/16, metadata.google.internal/metadata.goog/instance-data, CGNAT 100.64.0.0/10, IPv4-mapped IPv6 ::ffff:0:0/96, NAT64 64:ff9b::/96, ULA fc00::/7, link-local fe80::/10, 0.0.0.0/8, ::) with public HTTPS endpoints or explicit local dev loopback hosts.'
+        : null,
+      findings: privateSsrfRemoteHits
     }
   ];
   const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');

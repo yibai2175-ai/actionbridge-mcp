@@ -6680,7 +6680,7 @@ describe('Wave 59 — scan_mcp_tool_poisoning & audit_rfc9728_config Advisory Pa
     assert.equal(clean.score, 100);
     assert.equal(clean.verdict, 'PASS');
     assert.equal(clean.counts.total, 0);
-    assert.equal(clean.advisoryChecks.length, 2);
+    assert.equal(clean.advisoryChecks.length, 3);
     assert.ok(clean.advisoryChecks.every((c) => c.status === 'PASS'));
     assert.deepEqual(clean.warnings, []);
 
@@ -6730,7 +6730,7 @@ describe('Wave 59 — scan_mcp_tool_poisoning & audit_rfc9728_config Advisory Pa
     assert.deepEqual(bareOrigin.warnings, []);
 
     const invalid = await callTool('audit_rfc9728_config', { endpointUrl: 'not-a-url' }, 5915);
-    assert.equal(invalid.advisoryChecks.length, 2);
+    assert.equal(invalid.advisoryChecks.length, 3);
     assert.ok(invalid.advisoryChecks.every((c) => c.status === 'PASS'));
     assert.deepEqual(invalid.warnings, []);
   });
@@ -7887,3 +7887,247 @@ describe('Wave 73 — diagnose_mcp_client_config SSRF_PRIVATE_REMOTE_URL, isLoop
     });
   }
 });
+
+describe('Wave 75 — audit_rfc9728_config SSRF_PRIVATE_REMOTE_URL across all 4 RFC 9728 URL surfaces', () => {
+  async function auditRfc9728(args, id) {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {
+          name: 'audit_rfc9728_config',
+          arguments: args
+        }
+      })
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    return JSON.parse(json.result.content[0].text);
+  }
+
+  const baseClean = {
+    endpointUrl: 'https://mcp.example.com/mcp',
+    wwwAuthenticateHeader: 'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
+    protectedResourceJson: JSON.stringify({
+      resource: 'https://mcp.example.com/mcp',
+      authorization_servers: ['https://auth.example.com'],
+      scopes_supported: ['mcp:read']
+    }),
+    pkceMethod: 'S256'
+  };
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on endpointUrl (CGNAT 100.64.0.1) without altering core score/verdict', async () => {
+    const out = await auditRfc9728({
+      endpointUrl: 'https://100.64.0.1/mcp',
+      wwwAuthenticateHeader: 'Bearer resource_metadata="https://100.64.0.1/.well-known/oauth-protected-resource"',
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://100.64.0.1/mcp',
+        authorization_servers: ['https://auth.example.com'],
+        scopes_supported: ['mcp:read']
+      }),
+      pkceMethod: 'S256'
+    }, 7501);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.advisoryChecks.length, 3);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.severity, 'high');
+    assert.equal(ssrf?.count, 3);
+    const epHit = ssrf.findings.find((f) => f.field === 'endpointUrl');
+    assert.ok(epHit, 'Expected endpointUrl hit');
+    assert.equal(epHit.reason, 'cgnat_rfc6598');
+    assert.equal(epHit.hostname, '100.64.0.1');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_PRIVATE_REMOTE_URL'));
+  });
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on protectedResourceJson.resource ([::ffff:a9fe:a9fe]) without extra penalty', async () => {
+    const out = await auditRfc9728({
+      ...baseClean,
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://[::ffff:a9fe:a9fe]/mcp',
+        authorization_servers: ['https://auth.example.com'],
+        scopes_supported: ['mcp:read']
+      })
+    }, 7502);
+    // Only RESOURCE_MISMATCH (high = -25 -> 75, FAIL); no extra penalty from advisory check
+    assert.equal(out.score, 75);
+    assert.equal(out.verdict, 'FAIL');
+    assert.deepEqual(out.findings.map((f) => f.check), ['RESOURCE_MISMATCH']);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 1);
+    assert.equal(ssrf.findings[0].field, 'protectedResourceJson.resource');
+    assert.equal(ssrf.findings[0].reason, 'ipv4_mapped_link_local_or_imds');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_PRIVATE_REMOTE_URL'));
+  });
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on protectedResourceJson.authorization_servers[0] ([64:ff9b::a9fe:a9fe]) with score 100 PASS', async () => {
+    const out = await auditRfc9728({
+      ...baseClean,
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://mcp.example.com/mcp',
+        authorization_servers: ['https://[64:ff9b::a9fe:a9fe]'],
+        scopes_supported: ['mcp:read']
+      })
+    }, 7503);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 1);
+    assert.equal(ssrf.findings[0].field, 'protectedResourceJson.authorization_servers[0]');
+    assert.equal(ssrf.findings[0].reason, 'nat64_link_local_or_imds');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_PRIVATE_REMOTE_URL'));
+  });
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on protectedResourceJson.authorization_servers[0] (metadata.google.internal) with score 100 PASS', async () => {
+    const out = await auditRfc9728({
+      ...baseClean,
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://mcp.example.com/mcp',
+        authorization_servers: ['https://metadata.google.internal/oauth'],
+        scopes_supported: ['mcp:read']
+      })
+    }, 7504);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 1);
+    assert.equal(ssrf.findings[0].field, 'protectedResourceJson.authorization_servers[0]');
+    assert.equal(ssrf.findings[0].reason, 'cloud_metadata_host');
+  });
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on protectedResourceJson.authorization_servers[1] preserving array index', async () => {
+    const out = await auditRfc9728({
+      ...baseClean,
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://mcp.example.com/mcp',
+        authorization_servers: ['https://auth.example.com', 'https://10.0.0.8/oauth'],
+        scopes_supported: ['mcp:read']
+      })
+    }, 7505);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 1);
+    assert.equal(ssrf.findings[0].field, 'protectedResourceJson.authorization_servers[1]');
+    assert.equal(ssrf.findings[0].reason, 'rfc1918_private');
+  });
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on wwwAuthenticateHeader.resource_metadata (169.254.169.254) without extra penalty', async () => {
+    const out = await auditRfc9728({
+      ...baseClean,
+      wwwAuthenticateHeader: 'Bearer resource_metadata="https://169.254.169.254/.well-known/oauth-protected-resource"'
+    }, 7506);
+    // Only RESOURCE_METADATA_MISMATCH (medium = -10 -> 90, PASS)
+    assert.equal(out.score, 90);
+    assert.equal(out.verdict, 'PASS');
+    assert.deepEqual(out.findings.map((f) => f.check), ['RESOURCE_METADATA_MISMATCH']);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 1);
+    assert.equal(ssrf.findings[0].field, 'wwwAuthenticateHeader.resource_metadata');
+    assert.equal(ssrf.findings[0].reason, 'link_local_or_imds');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_PRIVATE_REMOTE_URL'));
+  });
+
+  it('flags SSRF_PRIVATE_REMOTE_URL FAIL on wwwAuthenticateHeader.resource_metadata ([fd12::1]) without extra penalty', async () => {
+    const out = await auditRfc9728({
+      ...baseClean,
+      wwwAuthenticateHeader: 'Bearer resource_metadata="https://[fd12::1]/.well-known/oauth-protected-resource"'
+    }, 7507);
+    assert.equal(out.score, 90);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 1);
+    assert.equal(ssrf.findings[0].field, 'wwwAuthenticateHeader.resource_metadata');
+    assert.equal(ssrf.findings[0].reason, 'ipv6_ula');
+  });
+
+  it('captures all 4 RFC 9728 URL surfaces together in a single SSRF_PRIVATE_REMOTE_URL report', async () => {
+    const out = await auditRfc9728({
+      endpointUrl: 'https://100.64.0.1/mcp',
+      wwwAuthenticateHeader: 'Bearer resource_metadata="https://169.254.169.254/.well-known/oauth-protected-resource"',
+      protectedResourceJson: JSON.stringify({
+        resource: 'https://[::ffff:a9fe:a9fe]/mcp',
+        authorization_servers: ['https://[64:ff9b::a9fe:a9fe]'],
+        scopes_supported: ['mcp:read']
+      }),
+      pkceMethod: 'S256'
+    }, 7508);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.count, 4);
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.field),
+      [
+        'endpointUrl',
+        'protectedResourceJson.resource',
+        'protectedResourceJson.authorization_servers[0]',
+        'wwwAuthenticateHeader.resource_metadata'
+      ]
+    );
+  });
+
+  for (const [label, url, id] of [
+    ['localhost', 'http://localhost:3000/mcp', 7510],
+    ['127.0.0.1', 'http://127.0.0.1:8080/mcp', 7511],
+    ['[::1]', 'http://[::1]:3000/mcp', 7512],
+    ['*.localhost', 'http://dev.localhost:3000/mcp', 7513]
+  ]) {
+    it(`passes SSRF_PRIVATE_REMOTE_URL for explicit dev loopback host ${label}`, async () => {
+      const origin = new URL(url).origin;
+      const out = await auditRfc9728({
+        endpointUrl: url,
+        wwwAuthenticateHeader: `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+        protectedResourceJson: JSON.stringify({
+          resource: url,
+          authorization_servers: [origin],
+          scopes_supported: ['mcp:read']
+        }),
+        pkceMethod: 'S256'
+      }, id);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+      assert.equal(ssrf?.status, 'PASS', url);
+      assert.equal(ssrf?.count, 0, url);
+      assert.deepEqual(out.warnings, [], url);
+    });
+  }
+
+  for (const [url, id] of [
+    ['https://mcp.example.com/mcp', 7520],
+    ['https://100.63.255.254/mcp', 7521],
+    ['https://[64:ff9b::101:101]/mcp', 7522]
+  ]) {
+    it(`passes SSRF_PRIVATE_REMOTE_URL for public host ${url} with 100 PASS`, async () => {
+      const origin = new URL(url).origin;
+      const out = await auditRfc9728({
+        endpointUrl: url,
+        wwwAuthenticateHeader: `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+        protectedResourceJson: JSON.stringify({
+          resource: url,
+          authorization_servers: [origin],
+          scopes_supported: ['mcp:read']
+        }),
+        pkceMethod: 'S256'
+      }, id);
+      assert.equal(out.score, 100, url);
+      assert.equal(out.verdict, 'PASS', url);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+      assert.equal(ssrf?.status, 'PASS', url);
+      assert.equal(ssrf?.count, 0, url);
+      assert.deepEqual(out.warnings, [], url);
+    });
+  }
+});
+
