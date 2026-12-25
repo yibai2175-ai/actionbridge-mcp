@@ -3172,7 +3172,7 @@
           name: 'audit_mcp_http_headers',
           category: 'RFC 9728',
           catKey: 'auth',
-          description: 'Audit pasted curl -i HTTP response headers and optional RFC 9728 PRM JSON across 7 checks: 401 WWW-Authenticate Bearer syntax, Mcp-Session-Id CORS expose/allow, OPTIONS 204/200, /mcp/ HTTP 308 redirect, PRM JSON validity, and security/cache headers.',
+          description: 'Audit pasted curl -i HTTP response headers and optional RFC 9728 PRM JSON across 7 checks: 401 WWW-Authenticate Bearer syntax, Mcp-Session-Id CORS expose/allow, OPTIONS 204/200, /mcp/ HTTP 308 redirect, PRM JSON validity, and security/cache headers — plus 3 advisories (HTTPS_DOWNGRADE_REDIRECT, BROWSER_ORIGIN_BLOCKED, SSRF_METADATA_TARGET; probe 57e4675 parity).',
           params: [
             { name: 'raw_headers', required: true, type: 'string', desc: 'Raw curl -i HTTP response header block(s).' },
             { name: 'prm_json', required: false, type: 'string', desc: 'Optional /.well-known/oauth-protected-resource JSON document.' }

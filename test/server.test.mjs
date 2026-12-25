@@ -8131,3 +8131,261 @@ describe('Wave 75 — audit_rfc9728_config SSRF_PRIVATE_REMOTE_URL across all 4 
   }
 });
 
+describe('Wave 77 — audit_mcp_http_headers SSRF_METADATA_TARGET Advisory Parity (probe 57e4675)', () => {
+  const auditHeaders = (args, id = 7700) => callTool('audit_mcp_http_headers', args, id);
+
+  it('exposes exact 3-of-3 advisoryCheck IDs matching mcp-rfc9728-probe 57e4675', async () => {
+    const out = await auditHeaders({
+      raw_headers: '# POST /mcp\nHTTP/2 401\nwww-authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"\ncache-control: no-store'
+    }, 7701);
+    assert.deepEqual(
+      out.advisoryChecks.map((c) => c.id),
+      ['HTTPS_DOWNGRADE_REDIRECT', 'BROWSER_ORIGIN_BLOCKED', 'SSRF_METADATA_TARGET']
+    );
+  });
+
+  it('flags WWW-Authenticate resource_metadata targeting AWS IMDS 169.254.169.254', async () => {
+    const out = await auditHeaders({
+      raw_headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata="http://169.254.169.254/latest/meta-data/"'
+    }, 7702);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.severity, 'warning');
+    assert.ok(ssrf?.remediation);
+    assert.equal(ssrf?.findings.length, 1);
+    assert.equal(ssrf.findings[0].surface, 'WWW-Authenticate.resource_metadata');
+    assert.equal(ssrf.findings[0].host, '169.254.169.254');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_METADATA_TARGET'));
+  });
+
+  it('flags unquoted WWW-Authenticate resource_metadata targeting ECS IMDS 169.254.170.2', async () => {
+    const out = await auditHeaders({
+      raw_headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata=http://169.254.170.2/v2/credentials'
+    }, 7703);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings[0].host, '169.254.170.2');
+    assert.equal(ssrf?.findings[0].category, 'imds-link-local');
+  });
+
+  for (const [metaHost, id] of [
+    ['metadata.google.internal', 7704],
+    ['metadata.goog', 7705],
+    ['instance-data', 7706],
+    ['instance-data.ec2.internal', 7707]
+  ]) {
+    it(`flags PRM.resource targeting cloud metadata hostname ${metaHost}`, async () => {
+      const out = await auditHeaders({
+        raw_headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"',
+        prm_json: JSON.stringify({
+          resource: `https://${metaHost}/computeMetadata/v1/`,
+          authorization_servers: ['https://auth.example.com'],
+          bearer_methods_supported: ['header']
+        })
+      }, id);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', metaHost);
+      const f = ssrf.findings.find((item) => item.surface === 'PRM.resource');
+      assert.ok(f, `missing PRM.resource finding for ${metaHost}`);
+      assert.equal(f.host, metaHost);
+      assert.equal(f.category, 'cloud-metadata-host');
+    });
+  }
+
+  it('flags PRM.authorization_servers[] targeting RFC 1918 private IPs (10/8, 172.16/12, 192.168/16)', async () => {
+    const out = await auditHeaders({
+      raw_headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"',
+      prm_json: JSON.stringify({
+        resource: 'https://api.example.com/mcp',
+        authorization_servers: [
+          'https://10.0.0.5/oauth',
+          'https://172.16.0.10/oauth',
+          'https://192.168.1.50/oauth'
+        ],
+        bearer_methods_supported: ['header']
+      })
+    }, 7708);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings.length, 3);
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.surface),
+      ['PRM.authorization_servers[0]', 'PRM.authorization_servers[1]', 'PRM.authorization_servers[2]']
+    );
+    assert.ok(ssrf.findings.every((f) => f.category === 'rfc1918-private'));
+  });
+
+  it('flags redirect Location targeting RFC 6598 CGNAT 100.64.0.1', async () => {
+    const out = await auditHeaders({
+      raw_headers: '# POST https://api.example.com/mcp/\nHTTP/2 308\nlocation: https://100.64.0.1/mcp'
+    }, 7709);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const f = ssrf.findings.find((item) => item.surface === 'Location');
+    assert.ok(f);
+    assert.equal(f.host, '100.64.0.1');
+    assert.equal(f.category, 'cgnat-rfc6598');
+  });
+
+  it('flags redirect Location targeting dotted and hex IPv4-mapped IPv6 [::ffff:169.254.169.254]', async () => {
+    for (const [loc, id] of [
+      ['http://[::ffff:169.254.169.254]/latest/meta-data/', 7710],
+      ['http://[::ffff:a9fe:a9fe]/latest/meta-data/', 7711]
+    ]) {
+      const out = await auditHeaders({
+        raw_headers: `# POST https://api.example.com/mcp/\nHTTP/2 307\nlocation: ${loc}`
+      }, id);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', loc);
+      const f = ssrf.findings.find((item) => item.surface === 'Location');
+      assert.ok(f, loc);
+      assert.equal(f.category, 'ipv4-mapped-ipv6', loc);
+      assert.equal(f.reason, 'ipv4_mapped_link_local_or_imds', loc);
+    }
+  });
+
+  it('flags RFC 6052 NAT64 [64:ff9b::a9fe:a9fe] and IPv6 ULA [fc00::1] in PRM.authorization_servers[]', async () => {
+    const out = await auditHeaders({
+      raw_headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"',
+      prm_json: JSON.stringify({
+        resource: 'https://api.example.com/mcp',
+        authorization_servers: [
+          'https://[64:ff9b::a9fe:a9fe]/oauth',
+          'https://[fc00::1]/oauth'
+        ],
+        bearer_methods_supported: ['header']
+      })
+    }, 7712);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings.length, 2);
+    assert.equal(ssrf.findings[0].category, 'nat64-rfc6052');
+    assert.equal(ssrf.findings[0].reason, 'nat64_link_local_or_imds');
+    assert.equal(ssrf.findings[1].category, 'ipv6-ula');
+    assert.equal(ssrf.findings[1].reason, 'ipv6_ula');
+  });
+
+  it('flags IPv6 link-local with zone ID [fe80::1%eth0] in redirect Location', async () => {
+    const out = await auditHeaders({
+      raw_headers: '# POST https://api.example.com/mcp/\nHTTP/2 308\nlocation: http://[fe80::1%eth0]/mcp'
+    }, 7713);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const f = ssrf.findings.find((item) => item.surface === 'Location');
+    assert.ok(f);
+    assert.equal(f.host, '[fe80::1%eth0]');
+    assert.equal(f.category, 'ipv6-link-local');
+    assert.equal(f.reason, 'ipv6_link_local');
+  });
+
+  it('flags explicit targetUrl pointing to private/IMDS host and resolves relative Location against it', async () => {
+    const out = await auditHeaders({
+      raw_headers: '# POST /mcp/\nHTTP/2 308\nlocation: /mcp',
+      targetUrl: 'https://169.254.169.254/mcp/'
+    }, 7714);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.ok(ssrf.findings.some((f) => f.surface === 'targetUrl' && f.host === '169.254.169.254'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'Location' && f.host === '169.254.169.254'));
+  });
+
+  it('spares dev loopback hosts (localhost, 127.0.0.1, [::1]) with PASS and 0 warnings', async () => {
+    for (const [url, id] of [
+      ['http://localhost:3000/mcp', 7715],
+      ['http://127.0.0.1:8080/mcp', 7716],
+      ['http://[::1]:3000/mcp', 7717]
+    ]) {
+      const origin = new URL(url).origin;
+      const out = await auditHeaders({
+        raw_headers: `HTTP/1.1 401\nwww-authenticate: Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+        prm_json: JSON.stringify({
+          resource: url,
+          authorization_servers: [origin],
+          bearer_methods_supported: ['header']
+        }),
+        targetUrl: url
+      }, id);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'PASS', url);
+      assert.deepEqual(ssrf?.findings, [], url);
+      assert.equal(out.warnings.filter((w) => w.id === 'SSRF_METADATA_TARGET').length, 0, url);
+    }
+  });
+
+  it('passes public HTTPS, CGNAT-adjacent 100.63.255.254, and public NAT64 [64:ff9b::101:101] with 0 warnings', async () => {
+    const out = await auditHeaders({
+      raw_headers: '# POST https://api.example.com/mcp/\nHTTP/2 308\nlocation: https://api.example.com/mcp\n\n# POST /mcp\nHTTP/2 401\nwww-authenticate: Bearer resource_metadata="https://100.63.255.254/.well-known/oauth-protected-resource"',
+      prm_json: JSON.stringify({
+        resource: 'https://100.63.255.254/mcp',
+        authorization_servers: ['https://[64:ff9b::101:101]'],
+        bearer_methods_supported: ['header']
+      })
+    }, 7718);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.equal(out.warnings.length, 0);
+  });
+
+  it('returns SKIP with 0 warnings when no URL surfaces are present', async () => {
+    const out = await auditHeaders({
+      raw_headers: 'HTTP/1.1 204 No Content\ncache-control: no-store'
+    }, 7719);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.equal(out.warnings.length, 0);
+  });
+
+  it('keeps core 7-check score/total/passed/failed/verdict invariant (7/7 PASS) when SSRF_METADATA_TARGET fails', async () => {
+    const out = await auditHeaders({
+      raw_headers: [
+        '# POST /mcp',
+        'HTTP/2 401',
+        'www-authenticate: Bearer resource_metadata="https://169.254.169.254/.well-known/oauth-protected-resource"',
+        'access-control-expose-headers: Mcp-Session-Id, WWW-Authenticate',
+        'access-control-allow-headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+        'x-content-type-options: nosniff',
+        'strict-transport-security: max-age=31536000; includeSubDomains',
+        'cache-control: no-store',
+        '',
+        '# OPTIONS /mcp',
+        'HTTP/2 204',
+        'access-control-allow-methods: GET, POST, DELETE, OPTIONS',
+        'access-control-allow-headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+        'access-control-expose-headers: Mcp-Session-Id, WWW-Authenticate',
+        '',
+        '# POST /mcp/',
+        'HTTP/2 308',
+        'location: /mcp',
+        'cache-control: no-store'
+      ].join('\n'),
+      prm_json: JSON.stringify({
+        resource: 'https://169.254.169.254/mcp',
+        authorization_servers: ['https://metadata.google.internal'],
+        bearer_methods_supported: ['header']
+      })
+    }, 7720);
+    assert.equal(out.score, 7);
+    assert.equal(out.total, 7);
+    assert.equal(out.passed, 7);
+    assert.equal(out.failed, 0);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.ok(ssrf.findings.some((f) => f.surface === 'WWW-Authenticate.resource_metadata'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'PRM.resource'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'PRM.authorization_servers[0]'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'Location'));
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_METADATA_TARGET'));
+  });
+
+  it('playground.html documents SSRF_METADATA_TARGET and probe 57e4675 parity', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    assert.ok(html.includes('SSRF_METADATA_TARGET'));
+    assert.ok(html.includes('57e4675'));
+  });
+});
+
+

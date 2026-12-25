@@ -3266,6 +3266,157 @@ function extractOriginComparisonFromBlocks(blocks) {
   };
 }
 
+const HEADER_SSRF_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function isHeaderSsrfLoopbackHost(host) {
+  const lower = String(host || '').trim().toLowerCase().replace(/\.+$/, '');
+  return HEADER_SSRF_LOOPBACK_HOSTS.has(lower) || lower.endsWith('.localhost');
+}
+
+function extractSsrfUrlHost(rawUrl, baseUrl = null) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  const resolveHost = (candidate, base) => {
+    try {
+      const u = base ? new URL(candidate, base) : new URL(candidate);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:' && u.protocol !== 'ws:' && u.protocol !== 'wss:') {
+        return null;
+      }
+      return { url: u.toString(), host: u.hostname, protocol: u.protocol };
+    } catch {
+      return null;
+    }
+  };
+  const direct = resolveHost(s, baseUrl);
+  if (direct) return direct;
+  if (!baseUrl && s.startsWith('//')) {
+    const schemeRel = resolveHost(s, 'https://placeholder.invalid');
+    if (schemeRel) {
+      return { url: `https:${s}`, host: schemeRel.host, protocol: schemeRel.protocol };
+    }
+  }
+  // WHATWG URL rejects IPv6 zone IDs (e.g. http://[fe80::1%eth0]/mcp).
+  const zoneMatch = s.match(/^(https?|wss?):\/\/(\[[0-9a-f:.]+%(?:25)?[a-z0-9_.-]+\])(?::\d+)?(?:[/?#]|$)/i);
+  if (zoneMatch) {
+    return { url: s, host: zoneMatch[2], protocol: `${zoneMatch[1].toLowerCase()}:` };
+  }
+  // Scheme-relative URL with IPv6 zone ID (e.g. //[fe80::1%eth0]/mcp).
+  const relZoneMatch = s.match(/^\/\/(\[[0-9a-f:.]+%(?:25)?[a-z0-9_.-]+\])(?::\d+)?(?:[/?#]|$)/i);
+  if (relZoneMatch) {
+    return { url: `https:${s}`, host: relZoneMatch[1], protocol: 'https:' };
+  }
+  return null;
+}
+
+function classifySsrfCategory(reason) {
+  const r = String(reason || '');
+  if (r === 'link_local_or_imds') return 'imds-link-local';
+  if (r === 'cloud_metadata_host') return 'cloud-metadata-host';
+  if (r === 'rfc1918_private') return 'rfc1918-private';
+  if (r === 'cgnat_rfc6598') return 'cgnat-rfc6598';
+  if (r.startsWith('ipv4_mapped_')) return 'ipv4-mapped-ipv6';
+  if (r.startsWith('nat64_')) return 'nat64-rfc6052';
+  if (r === 'ipv6_ula') return 'ipv6-ula';
+  if (r === 'ipv6_link_local') return 'ipv6-link-local';
+  if (r === 'unspecified_ipv4' || r === 'unspecified_ipv6') return 'unspecified';
+  if (r === 'loopback_ipv4' || r === 'loopback_ipv6' || r === 'loopback_hostname') return 'loopback-bypass';
+  if (r === 'malformed_ipv6') return 'malformed-ipv6';
+  return r.replace(/_/g, '-') || 'ssrf-blocked';
+}
+
+function evaluateSsrfMetadataTargetAdvisory({
+  rmUrls = [],
+  prmResource = null,
+  prmAuthorizationServers = [],
+  redirectLocations = [],
+  targetUrl = null,
+  baseUrl = null
+} = {}) {
+  const findings = [];
+  const seenKeys = new Set();
+  let inspectedCount = 0;
+
+  const inspectSurface = (surface, rawCandidate, resolveBase = null) => {
+    if (typeof rawCandidate !== 'string') return;
+    const trimmed = rawCandidate.trim();
+    if (!trimmed) return;
+    const parsed = extractSsrfUrlHost(trimmed, resolveBase);
+    if (!parsed) return;
+    inspectedCount += 1;
+    if (isHeaderSsrfLoopbackHost(parsed.host)) return;
+    const ssrf = classifyBlockedSsrfHost(parsed.host);
+    if (!ssrf.blocked) return;
+    const key = `${surface}|${trimmed}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    findings.push({
+      surface,
+      url: trimmed,
+      host: parsed.host,
+      category: classifySsrfCategory(ssrf.reason),
+      reason: ssrf.reason
+    });
+  };
+
+  for (const rm of rmUrls) {
+    inspectSurface('WWW-Authenticate.resource_metadata', rm, baseUrl);
+  }
+  if (prmResource) {
+    inspectSurface('PRM.resource', prmResource, null);
+  }
+  if (Array.isArray(prmAuthorizationServers)) {
+    for (let i = 0; i < prmAuthorizationServers.length; i += 1) {
+      inspectSurface(`PRM.authorization_servers[${i}]`, prmAuthorizationServers[i], null);
+    }
+  }
+  for (const loc of redirectLocations) {
+    inspectSurface('Location', loc, baseUrl);
+  }
+  if (targetUrl) {
+    inspectSurface('targetUrl', targetUrl, null);
+  }
+
+  if (inspectedCount === 0) {
+    return {
+      id: 'SSRF_METADATA_TARGET',
+      title: 'Metadata/discovery URL points to blocked SSRF target',
+      status: 'SKIP',
+      severity: 'warning',
+      detail: 'No OAuth metadata, discovery, PRM, redirect Location, or target URLs present to inspect.',
+      findings: [],
+      remediation: null,
+      evidence: { inspectedCount: 0, blockedTargets: [] }
+    };
+  }
+
+  if (findings.length > 0) {
+    const summaryList = findings
+      .map((f) => `${f.surface} -> "${f.url}" (${f.category}: ${f.reason})`)
+      .join('; ');
+    return {
+      id: 'SSRF_METADATA_TARGET',
+      title: 'Metadata/discovery URL points to blocked SSRF target',
+      status: 'FAIL',
+      severity: 'warning',
+      detail: `Blocked SSRF target(s) detected in server metadata/discovery/redirect URLs: ${summaryList}.`,
+      findings,
+      remediation: 'Publish only public HTTPS (or explicit dev loopback: localhost, 127.0.0.1, [::1]) URLs in WWW-Authenticate resource_metadata, PRM resource, PRM authorization_servers[], and redirect Location headers; never point clients or probes at IMDS (169.254.0.0/16), cloud metadata hostnames (metadata.google.internal, metadata.goog, instance-data), RFC 1918 private IPs, CGNAT (100.64.0.0/10), IPv4-mapped IPv6 (::ffff:0:0/96), NAT64 (64:ff9b::/96), IPv6 ULA (fc00::/7), or IPv6 link-local (fe80::/10).',
+      evidence: { inspectedCount, blockedTargets: findings }
+    };
+  }
+
+  return {
+    id: 'SSRF_METADATA_TARGET',
+    title: 'Metadata/discovery URL points to blocked SSRF target',
+    status: 'PASS',
+    severity: 'warning',
+    detail: `Inspected ${inspectedCount} URL surface(s); no blocked SSRF/IMDS/private targets detected.`,
+    findings: [],
+    remediation: null,
+    evidence: { inspectedCount, blockedTargets: [] }
+  };
+}
+
 function auditMcpHttpHeaders({
   raw_headers,
   prm_json,
@@ -3498,7 +3649,7 @@ function auditMcpHttpHeaders({
     ? parsedPrm.authorization_servers[0]
     : 'https://auth.example.com';
 
-  // Additive advisory checks (parity with mcp-rfc9728-probe 3e58d9b; do not alter core 7-check score)
+  // Additive advisory checks (parity with mcp-rfc9728-probe 57e4675; do not alter core 7-check score)
   const redirectBlocks = blocks.filter((b) => ADVISORY_REDIRECT_STATUSES.has(b.status));
   const downgradeBlock = redirectBlocks.find((b) => {
     const loc = String(b.headers.location || '').trim();
@@ -3561,7 +3712,27 @@ function auditMcpHttpHeaders({
     originStatus: effectiveOriginStatus
   });
 
-  const advisoryChecks = [httpsDowngradeCheck, browserOriginCheck];
+  const rmUrlsForSsrf = [];
+  if (rmUrl) rmUrlsForSsrf.push(rmUrl);
+  for (const val of collectHeaderValues('www-authenticate')) {
+    const qm = val.match(/resource_metadata\s*=\s*"([^"]+)"/i);
+    if (qm && qm[1].trim()) rmUrlsForSsrf.push(qm[1].trim());
+    const uqm = !qm && val.match(/resource_metadata\s*=\s*([^\s,;]+)/i);
+    if (uqm && uqm[1].trim()) rmUrlsForSsrf.push(uqm[1].trim());
+  }
+  const redirectLocationsForSsrf = blocks
+    .map((b) => String(b.headers.location || '').trim())
+    .filter(Boolean);
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({
+    rmUrls: rmUrlsForSsrf,
+    prmResource: (parsedPrm && typeof parsedPrm.resource === 'string') ? parsedPrm.resource : null,
+    prmAuthorizationServers: (parsedPrm && Array.isArray(parsedPrm.authorization_servers)) ? parsedPrm.authorization_servers : [],
+    redirectLocations: redirectLocationsForSsrf,
+    targetUrl: rawTargetUrl || null,
+    baseUrl: resolvedCanonicalUrl || null
+  });
+
+  const advisoryChecks = [httpsDowngradeCheck, browserOriginCheck, ssrfMetadataCheck];
   const warnings = advisoryChecks.filter((c) => c.status === 'FAIL');
 
   return {
@@ -7910,7 +8081,8 @@ function classifyBlockedSsrfHost(rawHost) {
     h === 'metadata.goog' ||
     h.endsWith('.metadata.goog') ||
     h === 'instance-data' ||
-    h.endsWith('.instance-data')
+    h.endsWith('.instance-data') ||
+    h === 'instance-data.ec2.internal'
   ) {
     return { blocked: true, reason: 'cloud_metadata_host' };
   }
