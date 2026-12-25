@@ -5508,3 +5508,180 @@ describe('Wave 47 — /showcase, / & /claim Wave 45 CRO Sync & Honesty Guards', 
   });
 });
 
+describe('Wave 49 — Advisory Parity (HTTPS_DOWNGRADE_REDIRECT & BROWSER_ORIGIN_BLOCKED)', () => {
+  it('audit_mcp_http_headers triggers HTTPS_DOWNGRADE_REDIRECT across 301/302/303/307/308 while keeping 7 core checks', async () => {
+    for (const status of [301, 302, 303, 307, 308]) {
+      const raw = [
+        '# POST https://deal.alvinsclub.ai/mcp/',
+        `HTTP/2 ${status}`,
+        'location: http://deal.alvinsclub.ai/mcp',
+        'content-type: application/json'
+      ].join('\n');
+      const out = await callTool('audit_mcp_http_headers', { raw_headers: raw }, 4900 + status);
+      assert.equal(out.total, 7);
+      assert.equal(out.checks.length, 7);
+      const adv = out.advisoryChecks.find((c) => c.id === 'HTTPS_DOWNGRADE_REDIRECT');
+      assert.ok(adv, `missing HTTPS_DOWNGRADE_REDIRECT for ${status}`);
+      assert.equal(adv.status, 'FAIL', `expected FAIL for ${status}`);
+      assert.equal(adv.severity, 'warning');
+      assert.match(adv.remediation, /Uvicorn/i);
+      assert.match(adv.remediation, /FastAPI/i);
+      assert.match(adv.remediation, /Nginx/i);
+      assert.match(adv.remediation, /Caddy/i);
+      assert.ok(out.warnings.some((w) => w.id === 'HTTPS_DOWNGRADE_REDIRECT'));
+    }
+  });
+
+  it('audit_mcp_http_headers passes/skips HTTPS_DOWNGRADE_REDIRECT cleanly on HTTPS, relative, loopback, and http:// source', async () => {
+    const cleanCases = [
+      {
+        label: 'https-location',
+        raw: '# POST https://api.example.com/mcp/\nHTTP/2 308\nlocation: https://api.example.com/mcp',
+        expected: 'PASS'
+      },
+      {
+        label: 'relative-location',
+        raw: '# POST https://api.example.com/mcp/\nHTTP/2 308\nlocation: /mcp',
+        expected: 'PASS'
+      },
+      {
+        label: 'loopback-location',
+        raw: '# POST https://api.example.com/mcp/\nHTTP/2 307\nlocation: http://localhost:8080/mcp',
+        expected: 'PASS'
+      },
+      {
+        label: 'plain-http-source',
+        raw: '# POST http://legacy.example.com/mcp/\nHTTP/1.1 307 Temporary Redirect\nLocation: http://legacy.example.com/mcp',
+        expected: 'SKIP'
+      }
+    ];
+    for (let i = 0; i < cleanCases.length; i += 1) {
+      const tc = cleanCases[i];
+      const out = await callTool('audit_mcp_http_headers', { raw_headers: tc.raw }, 4920 + i);
+      const adv = out.advisoryChecks.find((c) => c.id === 'HTTPS_DOWNGRADE_REDIRECT');
+      assert.equal(adv?.status, tc.expected, `${tc.label}: expected ${tc.expected}, got ${adv?.status}`);
+      assert.equal(out.warnings.filter((w) => w.id === 'HTTPS_DOWNGRADE_REDIRECT').length, 0, `${tc.label} should not warn`);
+    }
+  });
+
+  it('audit_mcp_http_headers triggers BROWSER_ORIGIN_BLOCKED from parsed curl blocks and curl -v > Origin headers', async () => {
+    const labeled = [
+      '# POST /mcp',
+      'HTTP/2 200',
+      'content-type: application/json',
+      '',
+      '# POST /mcp (Origin: https://claude.ai)',
+      'HTTP/2 403',
+      'content-type: application/json'
+    ].join('\n');
+    const out1 = await callTool('audit_mcp_http_headers', { raw_headers: labeled }, 4930);
+    const adv1 = out1.advisoryChecks.find((c) => c.id === 'BROWSER_ORIGIN_BLOCKED');
+    assert.equal(adv1?.status, 'FAIL');
+    assert.match(adv1.remediation, /https:\/\/claude\.ai/);
+    assert.match(adv1.remediation, /https:\/\/chatgpt\.com/);
+    assert.ok(out1.warnings.some((w) => w.id === 'BROWSER_ORIGIN_BLOCKED'));
+
+    const verbose = [
+      '# POST /mcp',
+      '< HTTP/2 401',
+      '< www-authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"',
+      '',
+      '# POST /mcp',
+      '> Origin: https://chatgpt.com',
+      '< HTTP/2 403',
+      '< content-type: application/json'
+    ].join('\n');
+    const out2 = await callTool('audit_mcp_http_headers', { raw_headers: verbose }, 4931);
+    const adv2 = out2.advisoryChecks.find((c) => c.id === 'BROWSER_ORIGIN_BLOCKED');
+    assert.equal(adv2?.status, 'FAIL');
+    assert.equal(adv2?.evidence?.origin, 'https://chatgpt.com');
+    assert.equal(adv2?.evidence?.noOriginStatus, 401);
+    assert.equal(adv2?.evidence?.originStatus, 403);
+  });
+
+  it('audit_mcp_http_headers honors optional originStatus/noOriginStatus (200/204/401 fail, 200 pass, 500 skip)', async () => {
+    const baseHeaders = 'HTTP/2 204\naccess-control-allow-origin: *';
+    for (const noOriginStatus of [200, 204, 401]) {
+      const out = await callTool('audit_mcp_http_headers', {
+        raw_headers: baseHeaders,
+        noOriginStatus,
+        originStatus: 403,
+        origin: 'https://claude.ai'
+      }, 4940 + noOriginStatus);
+      const adv = out.advisoryChecks.find((c) => c.id === 'BROWSER_ORIGIN_BLOCKED');
+      assert.equal(adv?.status, 'FAIL', `expected FAIL for noOriginStatus=${noOriginStatus}`);
+      assert.equal(adv?.evidence?.noOriginStatus, noOriginStatus);
+      assert.equal(adv?.evidence?.originStatus, 403);
+    }
+
+    const passOut = await callTool('audit_mcp_http_headers', {
+      raw_headers: baseHeaders,
+      noOriginStatus: 200,
+      originStatus: 200,
+      origin: 'https://claude.ai'
+    }, 4945);
+    assert.equal(passOut.advisoryChecks.find((c) => c.id === 'BROWSER_ORIGIN_BLOCKED')?.status, 'PASS');
+    assert.equal(passOut.warnings.length, 0);
+
+    const skipOut = await callTool('audit_mcp_http_headers', {
+      raw_headers: baseHeaders,
+      noOriginStatus: 500,
+      originStatus: 403
+    }, 4946);
+    assert.equal(skipOut.advisoryChecks.find((c) => c.id === 'BROWSER_ORIGIN_BLOCKED')?.status, 'SKIP');
+    assert.equal(skipOut.warnings.length, 0);
+  });
+
+  it('simulate_mcp_transport_error surfaces additive advisoryChecks/warnings without altering core score or 7 checks', async () => {
+    const simDowngrade = await callTool('simulate_mcp_transport_error', {
+      scenario: 'redirect_307_downgrade',
+      stack: 'fastapi'
+    }, 4950);
+    assert.equal(simDowngrade.score, 30);
+    assert.equal(simDowngrade.severity, 'CRITICAL');
+    assert.equal(simDowngrade.checks.length, 7);
+    assert.equal(simDowngrade.advisoryChecks.find((c) => c.id === 'HTTPS_DOWNGRADE_REDIRECT')?.status, 'FAIL');
+    assert.ok(simDowngrade.warnings.some((w) => w.id === 'HTTPS_DOWNGRADE_REDIRECT'));
+
+    const sim308 = await callTool('simulate_mcp_transport_error', {
+      scenario: 'custom',
+      http_status: 308,
+      headers: { location: 'http://mcp.example.com/mcp' },
+      originStatus: 403,
+      noOriginStatus: 200
+    }, 4951);
+    assert.equal(sim308.advisoryChecks.find((c) => c.id === 'HTTPS_DOWNGRADE_REDIRECT')?.status, 'FAIL');
+    assert.equal(sim308.advisoryChecks.find((c) => c.id === 'BROWSER_ORIGIN_BLOCKED')?.status, 'FAIL');
+    assert.equal(sim308.warnings.length, 2);
+
+    const simHealthy = await callTool('simulate_mcp_transport_error', {
+      scenario: 'custom',
+      http_status: 200,
+      headers: { 'content-type': 'application/json' },
+      noOriginStatus: 200,
+      originStatus: 200
+    }, 4952);
+    assert.equal(simHealthy.score, 100);
+    assert.equal(simHealthy.warnings.length, 0);
+  });
+
+  it('live 22-tool descriptions stay <=300 chars and dogfood audit remains 5,883 tok / 95/100 PASS / 0 buriedClauses (Wave 49 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 4960);
+    const tools = listResp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    for (const t of tools) {
+      assert.ok((t.description || '').length <= 300, `${t.name} description exceeded 300 chars (${t.description.length})`);
+    }
+    const report = await callTool('audit_mcp_token_budget', {
+      contextWindow: 200000,
+      toolsJson: JSON.stringify(tools)
+    }, 4961);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.score, 95);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
+  });
+});
+
+

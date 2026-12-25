@@ -2723,12 +2723,23 @@ function parseCurlHeaderBlocksServer(rawText) {
   const blocks = [];
   let current = null;
   let pendingLabel = '';
+  let pendingRequestOrigin = '';
   let inBody = false;
 
   function ensureBlock() {
     if (!current) {
-      current = { label: pendingLabel, status: null, statusText: '', headers: {}, rawHeaders: [], bodyLines: [] };
+      current = {
+        label: pendingLabel,
+        requestOrigin: pendingRequestOrigin,
+        httpVersion: '',
+        status: null,
+        statusText: '',
+        headers: {},
+        rawHeaders: [],
+        bodyLines: []
+      };
       pendingLabel = '';
+      pendingRequestOrigin = '';
       blocks.push(current);
     }
     return current;
@@ -2743,7 +2754,11 @@ function parseCurlHeaderBlocksServer(rawText) {
     const rawLine = lines[i];
     let line = rawLine;
     if (/^<\s/.test(line)) line = line.slice(2);
-    else if (/^>\s/.test(line)) continue;
+    else if (/^>\s/.test(line)) {
+      const originMatch = line.match(/^>\s*origin\s*:\s*(\S+)/i);
+      if (originMatch) pendingRequestOrigin = originMatch[1].trim();
+      continue;
+    }
     const trimmed = line.trim();
 
     if (!trimmed) {
@@ -2769,15 +2784,17 @@ function parseCurlHeaderBlocksServer(rawText) {
     if (trimmed.charAt(0) === '#') {
       if (current) pushCurrent();
       pendingLabel = trimmed.replace(/^#+\s*/, '').trim();
+      pendingRequestOrigin = '';
       continue;
     }
 
-    const statusMatch = trimmed.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})(?:\s+(.*))?$/i);
+    const statusMatch = trimmed.match(/^(HTTP\/\d(?:\.\d)?)\s+(\d{3})(?:\s+(.*))?$/i);
     if (statusMatch) {
       if (current && current.status !== null) pushCurrent();
       const sb = ensureBlock();
-      sb.status = Number(statusMatch[1]);
-      sb.statusText = (statusMatch[2] || '').trim();
+      sb.httpVersion = statusMatch[1].toUpperCase();
+      sb.status = Number(statusMatch[2]);
+      sb.statusText = (statusMatch[3] || '').trim();
       inBody = false;
       continue;
     }
@@ -2835,7 +2852,185 @@ function isHttpsUrlLiteral(urlStr) {
   }
 }
 
-function auditMcpHttpHeaders({ raw_headers, prm_json }) {
+const ADVISORY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const ADVISORY_ALLOWED_NO_ORIGIN_STATUSES = new Set([200, 204, 401]);
+
+function parseOptionalHttpStatus(val) {
+  if (val === undefined || val === null || val === '') return null;
+  const n = Number(val);
+  return Number.isInteger(n) && n >= 100 && n <= 599 ? n : null;
+}
+
+function evaluateHttpsDowngradeRedirectAdvisory({
+  targetProtocol,
+  status,
+  location,
+  trailingSlashUrl,
+  canonicalUrl
+}) {
+  if (targetProtocol && targetProtocol !== 'https:') {
+    return {
+      id: 'HTTPS_DOWNGRADE_REDIRECT',
+      title: 'HTTPS-to-HTTP downgrade redirect on trailing slash',
+      status: 'SKIP',
+      severity: 'warning',
+      detail: `Skipped HTTPS downgrade check because target uses ${targetProtocol}.`,
+      remediation: null,
+      evidence: { sourceProtocol: targetProtocol, status: status ?? null, location: location || null }
+    };
+  }
+
+  const trimmedLocation = typeof location === 'string' ? location.trim() : '';
+  const isRedirect = ADVISORY_REDIRECT_STATUSES.has(status);
+  const isHttpDowngrade = isRedirect
+    && /^http:\/\//i.test(trimmedLocation)
+    && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(trimmedLocation);
+
+  if (isHttpDowngrade) {
+    const targetRef = trailingSlashUrl || 'HTTPS endpoint';
+    const canonRef = canonicalUrl || trimmedLocation.replace(/^http:\/\//i, 'https://');
+    return {
+      id: 'HTTPS_DOWNGRADE_REDIRECT',
+      title: 'HTTPS-to-HTTP downgrade redirect on trailing slash',
+      status: 'FAIL',
+      severity: 'warning',
+      detail: `${targetRef} returned HTTP ${status} redirecting to plaintext "${trimmedLocation}". Reverse proxies (Uvicorn/Render/FastAPI/Nginx/Caddy) often emit http:// redirects when forwarded proto headers are not trusted.`,
+      remediation: `Trust forwarded proxy headers and enforce HTTPS redirects: Uvicorn/Render (uvicorn --proxy-headers --forwarded-allow-ips='*'), FastAPI (redirect_slashes=False + explicit HTTP 308 to "${canonRef}"), Nginx (proxy_set_header X-Forwarded-Proto $scheme; return 308 https://$host/mcp;), or Caddy (header_up X-Forwarded-Proto {scheme}).`,
+      evidence: {
+        sourceProtocol: targetProtocol || 'https:',
+        status,
+        location: trimmedLocation,
+        trailingSlashUrl: trailingSlashUrl || null
+      }
+    };
+  }
+
+  return {
+    id: 'HTTPS_DOWNGRADE_REDIRECT',
+    title: 'HTTPS-to-HTTP downgrade redirect on trailing slash',
+    status: (isRedirect && targetProtocol === 'https:') || (!isRedirect && targetProtocol === 'https:') ? 'PASS' : 'SKIP',
+    severity: 'warning',
+    detail: isRedirect
+      ? (targetProtocol === 'https:'
+        ? `HTTP ${status} redirect does not downgrade to plaintext http:// (Location: "${trimmedLocation || 'none'}").`
+        : `No HTTPS endpoint context provided for HTTP ${status} redirect (Location: "${trimmedLocation || 'none'}").`)
+      : (targetProtocol === 'https:'
+        ? `No HTTPS-to-HTTP downgrade redirect detected (HTTP ${status ?? 'none'}).`
+        : 'No redirect response or HTTPS endpoint context found.'),
+    remediation: null,
+    evidence: {
+      sourceProtocol: targetProtocol || null,
+      status: status ?? null,
+      location: trimmedLocation || null
+    }
+  };
+}
+
+function evaluateBrowserOriginBlockedAdvisory({
+  origin,
+  noOriginStatus,
+  originStatus
+}) {
+  const effectiveOrigin = origin || 'https://claude.ai';
+  if (!ADVISORY_ALLOWED_NO_ORIGIN_STATUSES.has(noOriginStatus)) {
+    return {
+      id: 'BROWSER_ORIGIN_BLOCKED',
+      title: 'Browser Origin rejected with HTTP 403',
+      status: 'SKIP',
+      severity: 'warning',
+      detail: `No-Origin baseline status is ${noOriginStatus ?? 'none'} (expected 200/204/401 for comparison); browser Origin check skipped.`,
+      remediation: null,
+      evidence: { origin: effectiveOrigin, noOriginStatus: noOriginStatus ?? null, originStatus: originStatus ?? null }
+    };
+  }
+
+  if (originStatus === null || originStatus === undefined) {
+    return {
+      id: 'BROWSER_ORIGIN_BLOCKED',
+      title: 'Browser Origin rejected with HTTP 403',
+      status: 'SKIP',
+      severity: 'warning',
+      detail: `No browser-Origin response block or originStatus provided (no-Origin baseline: HTTP ${noOriginStatus}).`,
+      remediation: null,
+      evidence: { origin: effectiveOrigin, noOriginStatus, originStatus: null }
+    };
+  }
+
+  if (originStatus === 403) {
+    return {
+      id: 'BROWSER_ORIGIN_BLOCKED',
+      title: 'Browser Origin rejected with HTTP 403',
+      status: 'FAIL',
+      severity: 'warning',
+      detail: `No-Origin request returned HTTP ${noOriginStatus}, while browser Origin "${effectiveOrigin}" was blocked with HTTP 403. Strict CORS/Origin allowlists can lock out web-based MCP clients.`,
+      remediation: `Allow "${effectiveOrigin}" (and "https://chatgpt.com" / "https://claude.ai" for web clients) in your CORS/Origin allowlist middleware (Access-Control-Allow-Origin, Vary: Origin) instead of returning HTTP 403.`,
+      evidence: { origin: effectiveOrigin, noOriginStatus, originStatus }
+    };
+  }
+
+  return {
+    id: 'BROWSER_ORIGIN_BLOCKED',
+    title: 'Browser Origin rejected with HTTP 403',
+    status: 'PASS',
+    severity: 'warning',
+    detail: `Browser Origin "${effectiveOrigin}" returned HTTP ${originStatus} (no-Origin baseline: HTTP ${noOriginStatus}).`,
+    remediation: null,
+    evidence: { origin: effectiveOrigin, noOriginStatus, originStatus }
+  };
+}
+
+function extractOriginComparisonFromBlocks(blocks) {
+  let originBlock = null;
+  let detectedOrigin = '';
+  const noOriginCandidates = [];
+
+  for (const b of blocks) {
+    const label = String(b.label || '');
+    const explicitlyNoOrigin = /\b(?:no|without|w\/o)[-\s]+origin\b/i.test(label);
+    const labelOriginMatch = !explicitlyNoOrigin ? label.match(/origin\s*[:=]\s*(https?:\/\/[^\s),;]+)/i) : null;
+    const isBrowserOriginLabel = !explicitlyNoOrigin && (Boolean(labelOriginMatch) || /\b(?:with|browser)[-\s]+origin\b/i.test(label));
+    const hasRequestOrigin = Boolean(b.requestOrigin);
+    const isOptions = /\boptions\b/i.test(label);
+    const isRedirect = ADVISORY_REDIRECT_STATUSES.has(b.status) || /\/mcp\/|trailing/i.test(label);
+
+    if (hasRequestOrigin || isBrowserOriginLabel) {
+      if (!isOptions && !originBlock) {
+        originBlock = b;
+        detectedOrigin = b.requestOrigin || (labelOriginMatch ? labelOriginMatch[1].trim() : 'https://claude.ai');
+      } else if (!originBlock && isOptions && b.status === 403) {
+        // Keep searching for POST block; do not treat OPTIONS block as no-Origin baseline
+      }
+      continue;
+    }
+
+    if (!isOptions && !isRedirect && b.status !== null) {
+      noOriginCandidates.push({ block: b, explicitlyNoOrigin });
+    }
+  }
+
+  const preferredNoOrigin = noOriginCandidates.find((c) => c.explicitlyNoOrigin)
+    || noOriginCandidates.find((c) => ADVISORY_ALLOWED_NO_ORIGIN_STATUSES.has(c.block.status))
+    || noOriginCandidates[0]
+    || null;
+
+  return {
+    origin: detectedOrigin || 'https://claude.ai',
+    noOriginStatus: preferredNoOrigin ? preferredNoOrigin.block.status : null,
+    originStatus: originBlock ? originBlock.status : null
+  };
+}
+
+function auditMcpHttpHeaders({
+  raw_headers,
+  prm_json,
+  targetUrl,
+  target_url,
+  origin,
+  originStatus,
+  origin_status,
+  noOriginStatus,
+  no_origin_status
+}) {
   if (typeof raw_headers !== 'string' || !raw_headers.trim()) {
     throw new Error('raw_headers is required and must be a non-empty string.');
   }
@@ -3057,6 +3252,72 @@ function auditMcpHttpHeaders({ raw_headers, prm_json }) {
     ? parsedPrm.authorization_servers[0]
     : 'https://auth.example.com';
 
+  // Additive advisory checks (parity with mcp-rfc9728-probe 3e58d9b; do not alter core 7-check score)
+  const redirectBlocks = blocks.filter((b) => ADVISORY_REDIRECT_STATUSES.has(b.status));
+  const downgradeBlock = redirectBlocks.find((b) => {
+    const loc = String(b.headers.location || '').trim();
+    return /^http:\/\//i.test(loc) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(loc);
+  }) || slashBlock || redirectBlocks[0] || null;
+  const rawTargetUrl = String(targetUrl ?? target_url ?? '').trim();
+  const labelUrlMatch = String(downgradeBlock?.label || '').match(/https?:\/\/[^\s),;]+/i);
+  let targetProtocol = null;
+  let resolvedTrailingUrl = null;
+  let resolvedCanonicalUrl = null;
+  if (rawTargetUrl) {
+    try {
+      const parsedTarget = new URL(rawTargetUrl);
+      targetProtocol = parsedTarget.protocol;
+      resolvedTrailingUrl = rawTargetUrl;
+      resolvedCanonicalUrl = parsedTarget.origin + parsedTarget.pathname.replace(/\/+$/, '');
+    } catch {
+      targetProtocol = null;
+    }
+  } else if (labelUrlMatch) {
+    try {
+      const parsedLabelUrl = new URL(labelUrlMatch[0]);
+      targetProtocol = parsedLabelUrl.protocol;
+      resolvedTrailingUrl = labelUrlMatch[0];
+      resolvedCanonicalUrl = parsedLabelUrl.origin + parsedLabelUrl.pathname.replace(/\/+$/, '');
+    } catch {
+      targetProtocol = null;
+    }
+  }
+  if (!targetProtocol) {
+    const hasHttpsContext = Boolean(
+      (parsedPrm && typeof parsedPrm.resource === 'string' && isHttpsUrlLiteral(parsedPrm.resource))
+      || (rmUrl && isHttpsUrlLiteral(rmUrl))
+      || hasHsts
+      || collectHeaderValues('x-forwarded-proto').some((v) => /https/i.test(v))
+      || /^HTTP\/[23](?:\.\d)?$/i.test(String(downgradeBlock?.httpVersion || ''))
+    );
+    if (hasHttpsContext) targetProtocol = 'https:';
+  }
+  if (!resolvedTrailingUrl && detectedResourceUrl !== 'https://your-mcp-server.example.com/mcp') {
+    resolvedCanonicalUrl = detectedResourceUrl.replace(/\/+$/, '');
+    resolvedTrailingUrl = `${resolvedCanonicalUrl}/`;
+  }
+
+  const httpsDowngradeCheck = evaluateHttpsDowngradeRedirectAdvisory({
+    targetProtocol,
+    status: downgradeBlock ? downgradeBlock.status : null,
+    location: downgradeBlock ? (downgradeBlock.headers.location || '') : '',
+    trailingSlashUrl: resolvedTrailingUrl,
+    canonicalUrl: resolvedCanonicalUrl
+  });
+
+  const originComparison = extractOriginComparisonFromBlocks(blocks);
+  const effectiveOrigin = (typeof origin === 'string' && origin.trim()) ? origin.trim() : originComparison.origin;
+  const effectiveOriginStatus = parseOptionalHttpStatus(originStatus ?? origin_status) ?? originComparison.originStatus;
+  const effectiveNoOriginStatus = parseOptionalHttpStatus(noOriginStatus ?? no_origin_status) ?? originComparison.noOriginStatus;
+  const browserOriginCheck = evaluateBrowserOriginBlockedAdvisory({
+    origin: effectiveOrigin,
+    noOriginStatus: effectiveNoOriginStatus,
+    originStatus: effectiveOriginStatus
+  });
+
+  const advisoryChecks = [httpsDowngradeCheck, browserOriginCheck];
+  const warnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
   return {
     score: passedCount,
     total: checks.length,
@@ -3065,6 +3326,8 @@ function auditMcpHttpHeaders({ raw_headers, prm_json }) {
     verdict: passedCount === checks.length ? 'PASS' : (passedCount >= 4 ? 'WARN' : 'FAIL'),
     blockCount: blocks.length,
     checks,
+    advisoryChecks,
+    warnings,
     recommended_fixes,
     detectedResourceUrl,
     detectedAuthServer,
@@ -4642,7 +4905,20 @@ function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_sta
   };
 }
 
-function simulateMcpTransportError({ scenario, http_status, headers, body, stack }) {
+function simulateMcpTransportError({
+  scenario,
+  http_status,
+  headers,
+  body,
+  stack,
+  targetUrl,
+  target_url,
+  origin,
+  originStatus,
+  origin_status,
+  noOriginStatus,
+  no_origin_status
+}) {
   const ALLOWED_SCENARIOS = [
     'redirect_307_downgrade',
     'missing_expose_session',
@@ -5227,6 +5503,53 @@ function simulateMcpTransportError({ scenario, http_status, headers, body, stack
   const cleanChecks = checks.map(({ penalty: _penalty, ...rest }) => rest);
   const checksPassed = cleanChecks.filter((c) => c.passed).length;
 
+  // Additive advisory checks (parity with mcp-rfc9728-probe 3e58d9b; do not alter core score or 7 checks)
+  const rawSimTarget = String(targetUrl ?? target_url ?? '').trim();
+  let simTargetProtocol = 'https:';
+  let simTrailingUrl = null;
+  let simCanonicalUrl = null;
+  if (rawSimTarget) {
+    try {
+      const u = new URL(rawSimTarget);
+      simTargetProtocol = u.protocol;
+      simTrailingUrl = rawSimTarget;
+      simCanonicalUrl = u.origin + u.pathname.replace(/\/+$/, '');
+    } catch {
+      simTargetProtocol = 'https:';
+    }
+  }
+  const simRawBlocks = typeof headers === 'string' && headers.trim()
+    ? parseCurlHeaderBlocksServer(headers)
+    : [];
+  const simDowngradeBlock = simRawBlocks.find((b) => {
+    const loc = String(b.headers.location || '').trim();
+    return ADVISORY_REDIRECT_STATUSES.has(b.status)
+      && /^http:\/\//i.test(loc)
+      && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(loc);
+  });
+  const httpsDowngradeCheck = evaluateHttpsDowngradeRedirectAdvisory({
+    targetProtocol: simTargetProtocol,
+    status: simDowngradeBlock ? simDowngradeBlock.status : effectiveStatus,
+    location: simDowngradeBlock ? (simDowngradeBlock.headers.location || '') : locationVal,
+    trailingSlashUrl: simTrailingUrl,
+    canonicalUrl: simCanonicalUrl
+  });
+
+  const simOriginComp = simRawBlocks.length > 0
+    ? extractOriginComparisonFromBlocks(simRawBlocks)
+    : { origin: 'https://claude.ai', noOriginStatus: null, originStatus: null };
+  const simOrigin = (typeof origin === 'string' && origin.trim()) ? origin.trim() : simOriginComp.origin;
+  const simOriginStatus = parseOptionalHttpStatus(originStatus ?? origin_status) ?? simOriginComp.originStatus;
+  const simNoOriginStatus = parseOptionalHttpStatus(noOriginStatus ?? no_origin_status) ?? simOriginComp.noOriginStatus;
+  const browserOriginCheck = evaluateBrowserOriginBlockedAdvisory({
+    origin: simOrigin,
+    noOriginStatus: simNoOriginStatus,
+    originStatus: simOriginStatus
+  });
+
+  const advisoryChecks = [httpsDowngradeCheck, browserOriginCheck];
+  const warnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
   return {
     scenario: resolvedScenario,
     stack: resolvedStack,
@@ -5238,6 +5561,8 @@ function simulateMcpTransportError({ scenario, http_status, headers, body, stack
     affected_clients,
     spec_violations,
     checks: cleanChecks,
+    advisoryChecks,
+    warnings,
     ...(jsonrpcError ? { jsonrpc_error: jsonrpcError } : {}),
     fix_snippet,
     summary: {
@@ -8124,7 +8449,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
       } else if (name === 'audit_mcp_http_headers') {
         const res = auditMcpHttpHeaders({
           raw_headers: args.raw_headers,
-          prm_json: args.prm_json
+          prm_json: args.prm_json,
+          targetUrl: typeof args.targetUrl === 'string' ? args.targetUrl.slice(0, 2048) : undefined,
+          target_url: typeof args.target_url === 'string' ? args.target_url.slice(0, 2048) : undefined,
+          origin: typeof args.origin === 'string' ? args.origin.slice(0, 512) : undefined,
+          originStatus: args.originStatus,
+          origin_status: args.origin_status,
+          noOriginStatus: args.noOriginStatus,
+          no_origin_status: args.no_origin_status
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground?tab=headers`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'scan_mcp_tool_poisoning') {
@@ -8166,7 +8498,14 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           http_status: args.http_status,
           headers: args.headers,
           body: args.body,
-          stack: args.stack
+          stack: args.stack,
+          targetUrl: typeof args.targetUrl === 'string' ? args.targetUrl.slice(0, 2048) : undefined,
+          target_url: typeof args.target_url === 'string' ? args.target_url.slice(0, 2048) : undefined,
+          origin: typeof args.origin === 'string' ? args.origin.slice(0, 512) : undefined,
+          originStatus: args.originStatus,
+          origin_status: args.origin_status,
+          noOriginStatus: args.noOriginStatus,
+          no_origin_status: args.no_origin_status
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'analyze_mcp_sse_migration') {
