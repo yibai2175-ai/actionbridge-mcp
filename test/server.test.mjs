@@ -5806,4 +5806,159 @@ describe('Wave 51 — Playground Advisory Warnings Pill, Markdown Export & 307 +
   });
 });
 
+describe('Wave 53 — score_mcp_readiness Edge Advisories Parity', () => {
+  const callScore = async (args, id) => {
+    const rpc = await callMcp('tools/call', { name: 'score_mcp_readiness', arguments: args }, id);
+    const isError = Boolean(rpc.result?.isError);
+    const text = rpc.result?.content?.[0]?.text || '';
+    const data = isError ? null : JSON.parse(text);
+    return { isError, text, data };
+  };
+
+  it('hardened_reference keeps 100/100 PRODUCTION READY with omitted and explicitly clean edge signals', async () => {
+    const omitted = await callScore({ preset: 'hardened_reference' }, 5301);
+    assert.equal(omitted.isError, false);
+    assert.equal(omitted.data.score, 100);
+    assert.equal(omitted.data.base_score, 100);
+    assert.equal(omitted.data.advisory_penalty, 0);
+    assert.equal(omitted.data.band, 'PRODUCTION READY');
+    assert.equal(omitted.data.warnings.length, 0);
+    assert.equal(omitted.data.remediation_roadmap.length, 0);
+    assert.equal(omitted.data.summary.advisory_warnings, 0);
+    assert.equal(omitted.data.summary.advisory_penalty, 0);
+    assert.deepEqual(
+      omitted.data.edgeAdvisories.map((a) => [a.id, a.status, a.penalty]),
+      [
+        ['HTTPS_DOWNGRADE_REDIRECT', 'SKIP', 0],
+        ['BROWSER_ORIGIN_BLOCKED', 'SKIP', 0],
+        ['BURIED_NORMATIVE_CONSTRAINT', 'SKIP', 0]
+      ]
+    );
+
+    const clean = await callScore({
+      preset: 'hardened_reference',
+      httpsDowngradeRedirect: false,
+      browserOriginBlocked: false,
+      buriedNormativeConstraints: 0
+    }, 5302);
+    assert.equal(clean.isError, false);
+    assert.equal(clean.data.score, 100);
+    assert.equal(clean.data.band, 'PRODUCTION READY');
+    assert.equal(clean.data.warnings.length, 0);
+    assert.deepEqual(
+      clean.data.edgeAdvisories.map((a) => [a.id, a.status, a.penalty]),
+      [
+        ['HTTPS_DOWNGRADE_REDIRECT', 'PASS', 0],
+        ['BROWSER_ORIGIN_BLOCKED', 'PASS', 0],
+        ['BURIED_NORMATIVE_CONSTRAINT', 'PASS', 0]
+      ]
+    );
+  });
+
+  it('triggers HTTPS_DOWNGRADE_REDIRECT, BROWSER_ORIGIN_BLOCKED, and BURIED_NORMATIVE_CONSTRAINT individually with exact ID, penalty, and remediation', async () => {
+    const downgrade = await callScore({ preset: 'hardened_reference', httpsDowngradeRedirect: true }, 5303);
+    assert.equal(downgrade.isError, false);
+    assert.equal(downgrade.data.base_score, 100);
+    assert.equal(downgrade.data.advisory_penalty, 5);
+    assert.equal(downgrade.data.score, 95);
+    assert.equal(downgrade.data.band, 'NEEDS WORK');
+    assert.deepEqual(downgrade.data.warnings.map((w) => w.id), ['HTTPS_DOWNGRADE_REDIRECT']);
+    assert.match(downgrade.data.warnings[0].remediation, /proxy-headers|308|X-Forwarded-Proto/i);
+    assert.equal(downgrade.data.remediation_roadmap[0].id, 'HTTPS_DOWNGRADE_REDIRECT');
+    assert.equal(downgrade.data.remediation_roadmap[0].priority_label, 'P1 ADVISORY');
+    assert.match(downgrade.data.summary.message, /HTTPS_DOWNGRADE_REDIRECT/);
+
+    const origin = await callScore({ preset: 'hardened_reference', browserOriginBlocked: true }, 5304);
+    assert.equal(origin.isError, false);
+    assert.equal(origin.data.score, 95);
+    assert.equal(origin.data.band, 'NEEDS WORK');
+    assert.deepEqual(origin.data.warnings.map((w) => w.id), ['BROWSER_ORIGIN_BLOCKED']);
+    assert.match(origin.data.warnings[0].remediation, /Access-Control-Allow-Origin|claude\.ai|Origin/i);
+    assert.equal(origin.data.remediation_roadmap[0].id, 'BROWSER_ORIGIN_BLOCKED');
+
+    const buried = await callScore({ preset: 'hardened_reference', buriedNormativeConstraints: 2 }, 5305);
+    assert.equal(buried.isError, false);
+    assert.equal(buried.data.score, 95);
+    assert.equal(buried.data.band, 'NEEDS WORK');
+    assert.deepEqual(buried.data.warnings.map((w) => w.id), ['BURIED_NORMATIVE_CONSTRAINT']);
+    assert.equal(buried.data.warnings[0].count, 2);
+    assert.match(buried.data.warnings[0].remediation, /first sentence|<160 chars|schema\/policy/i);
+    assert.equal(buried.data.remediation_roadmap[0].id, 'BURIED_NORMATIVE_CONSTRAINT');
+  });
+
+  it('supports combined snake_case advisory inputs and boolean buried_normative_constraints cleanly', async () => {
+    const combined = await callScore({
+      preset: 'hardened_reference',
+      https_downgrade_redirect: true,
+      browser_origin_blocked: true,
+      buried_normative_constraints: true
+    }, 5306);
+    assert.equal(combined.isError, false);
+    assert.equal(combined.data.base_score, 100);
+    assert.equal(combined.data.advisory_penalty, 15);
+    assert.equal(combined.data.score, 85);
+    assert.equal(combined.data.band, 'NEEDS WORK');
+    assert.equal(combined.data.summary.advisory_warnings, 3);
+    assert.equal(combined.data.summary.advisory_penalty, 15);
+    assert.equal(combined.data.summary.open_items, 3);
+    assert.deepEqual(
+      combined.data.warnings.map((w) => w.id),
+      ['HTTPS_DOWNGRADE_REDIRECT', 'BROWSER_ORIGIN_BLOCKED', 'BURIED_NORMATIVE_CONSTRAINT']
+    );
+    assert.equal(combined.data.warnings[2].count, 1);
+    for (const item of combined.data.remediation_roadmap) {
+      assert.match(item.tool_num, /^#2[1-9]$/);
+      assert.match(item.tool_url, /^https:\/\/yibai2175-ai\.github\.io\/tools\/.+\/$/);
+      assert.match(item.reproduce_url, /^https:\/\/actionbridge-mcp-hf3mflzhvq-de\.a\.run\.app\/playground\?tool=/);
+    }
+  });
+
+  it('rejects invalid advisory input types cleanly and preserves score: null on all-na dimensions', async () => {
+    const invalidCases = [
+      { preset: 'hardened_reference', httpsDowngradeRedirect: 'yes' },
+      { preset: 'hardened_reference', browser_origin_blocked: 1 },
+      { preset: 'hardened_reference', buriedNormativeConstraints: -1 },
+      { preset: 'hardened_reference', buried_normative_constraints: 1.5 },
+      { preset: 'hardened_reference', buriedNormativeConstraints: 'many' }
+    ];
+    for (let i = 0; i < invalidCases.length; i += 1) {
+      const res = await callScore(invalidCases[i], 5320 + i);
+      assert.equal(res.isError, true, `Expected isError: true for ${JSON.stringify(invalidCases[i])}`);
+    }
+
+    const allNa = {
+      prm: 'na', aud: 'na', pkce: 'na', scopes: 'na', dcr: 'na',
+      cors: 'na', slash: 'na', poison: 'na', budget: 'na', transport: 'na'
+    };
+    const naRes = await callScore({ preset: 'custom', dimensions: allNa, httpsDowngradeRedirect: true }, 5330);
+    assert.equal(naRes.isError, false);
+    assert.equal(naRes.data.score, null);
+    assert.equal(naRes.data.band, 'N/A');
+    assert.equal(naRes.data.warnings.length, 1);
+    assert.equal(naRes.data.warnings[0].id, 'HTTPS_DOWNGRADE_REDIRECT');
+  });
+
+  it('live 22-tool tools/list dogfood remains 5,883 tok / 95/100 PASS / 0 buriedClauses and server.json untouched (Wave 53 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 5340);
+    const tools = listResp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    for (const tool of tools) {
+      assert.ok(String(tool.description || '').length <= 300, `${tool.name} description > 300 chars`);
+    }
+    const report = await callTool('audit_mcp_token_budget', {
+      contextWindow: 200000,
+      toolsJson: JSON.stringify(tools)
+    }, 5341);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.score, 95);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
+
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
 

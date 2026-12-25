@@ -7567,8 +7567,18 @@ function adviseMcpClientRegistration({
   };
 }
 
-function scoreMcpReadiness({ preset, dimensions } = {}) {
+function scoreMcpReadiness({
+  preset,
+  dimensions,
+  httpsDowngradeRedirect,
+  https_downgrade_redirect,
+  browserOriginBlocked,
+  browser_origin_blocked,
+  buriedNormativeConstraints,
+  buried_normative_constraints
+} = {}) {
   const BASE_PAGES_URL = 'https://yibai2175-ai.github.io';
+  const PLAYGROUND_URL = 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground';
   const DIMENSIONS = [
     {
       id: 'prm',
@@ -7836,12 +7846,126 @@ function scoreMcpReadiness({ preset, dimensions } = {}) {
     return b.gain - a.gain;
   });
 
-  const score = applicableWeight === 0 ? null : Math.round((earnedWeight / applicableWeight) * 100);
+  const rawHttpsDowngrade = httpsDowngradeRedirect !== undefined ? httpsDowngradeRedirect : https_downgrade_redirect;
+  const rawBrowserOrigin = browserOriginBlocked !== undefined ? browserOriginBlocked : browser_origin_blocked;
+  const rawBuriedConstraints = buriedNormativeConstraints !== undefined ? buriedNormativeConstraints : buried_normative_constraints;
+
+  const parseOptionalBool = (val, label) => {
+    if (val === undefined || val === null) return { provided: false, value: false };
+    if (typeof val !== 'boolean') {
+      throw new Error(`${label} must be a boolean.`);
+    }
+    return { provided: true, value: val };
+  };
+
+  const parseOptionalBuried = (val, label) => {
+    if (val === undefined || val === null) return { provided: false, count: 0 };
+    if (typeof val === 'boolean') return { provided: true, count: val ? 1 : 0 };
+    if (typeof val === 'number' && Number.isInteger(val) && val >= 0) {
+      return { provided: true, count: val };
+    }
+    throw new Error(`${label} must be a boolean or non-negative integer.`);
+  };
+
+  const httpsDowngradeSig = parseOptionalBool(rawHttpsDowngrade, 'httpsDowngradeRedirect');
+  const browserOriginSig = parseOptionalBool(rawBrowserOrigin, 'browserOriginBlocked');
+  const buriedSig = parseOptionalBuried(rawBuriedConstraints, 'buriedNormativeConstraints');
+
+  const HTTPS_DOWNGRADE_PENALTY = 5;
+  const BROWSER_ORIGIN_PENALTY = 5;
+  const BURIED_CONSTRAINT_PENALTY = 5;
+
+  const edgeAdvisories = [
+    {
+      id: 'HTTPS_DOWNGRADE_REDIRECT',
+      dimension: 'slash',
+      title: 'HTTPS-to-HTTP downgrade redirect on trailing slash',
+      status: httpsDowngradeSig.provided ? (httpsDowngradeSig.value ? 'FAIL' : 'PASS') : 'SKIP',
+      severity: 'warning',
+      penalty: httpsDowngradeSig.value ? HTTPS_DOWNGRADE_PENALTY : 0,
+      detail: httpsDowngradeSig.provided
+        ? (httpsDowngradeSig.value
+          ? 'Trailing-slash redirect downgrades HTTPS to plaintext http://, which can strip Authorization headers and break Streamable HTTP POST clients.'
+          : 'No HTTPS-to-HTTP downgrade redirect reported.')
+        : 'Optional signal omitted; pass httpsDowngradeRedirect (boolean) or run audit_mcp_http_headers to verify trailing-slash redirects.',
+      remediation: httpsDowngradeSig.value
+        ? 'Trust forwarded proxy headers and enforce HTTPS redirects: Uvicorn/Render (uvicorn --proxy-headers --forwarded-allow-ips=\'*\'), FastAPI (redirect_slashes=False + explicit HTTP 308 to https://.../mcp), Nginx (proxy_set_header X-Forwarded-Proto $scheme; return 308 https://$host/mcp;), or Caddy (header_up X-Forwarded-Proto {scheme}).'
+        : null,
+      reproduce_url: `${PLAYGROUND_URL}?tool=audit_mcp_http_headers&preset=advisory&autorun=1`,
+      tool_num: '#26',
+      tool_name: 'CORS & 308 Simulator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-error-cors-redirect-simulator/`
+    },
+    {
+      id: 'BROWSER_ORIGIN_BLOCKED',
+      dimension: 'cors',
+      title: 'Browser Origin rejected with HTTP 403',
+      status: browserOriginSig.provided ? (browserOriginSig.value ? 'FAIL' : 'PASS') : 'SKIP',
+      severity: 'warning',
+      penalty: browserOriginSig.value ? BROWSER_ORIGIN_PENALTY : 0,
+      detail: browserOriginSig.provided
+        ? (browserOriginSig.value
+          ? 'Requests carrying a browser Origin header are rejected with HTTP 403 while non-Origin clients succeed, locking out web-based MCP clients.'
+          : 'No browser Origin 403 block reported.')
+        : 'Optional signal omitted; pass browserOriginBlocked (boolean) or run audit_mcp_http_headers to compare no-Origin vs browser-Origin status.',
+      remediation: browserOriginSig.value
+        ? 'Allow browser MCP origins ("https://claude.ai", "https://chatgpt.com") in your CORS/Origin allowlist middleware (Access-Control-Allow-Origin, Vary: Origin) instead of returning HTTP 403.'
+        : null,
+      reproduce_url: `${PLAYGROUND_URL}?tool=audit_mcp_http_headers&preset=advisory&autorun=1`,
+      tool_num: '#26',
+      tool_name: 'CORS & 308 Simulator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-error-cors-redirect-simulator/`
+    },
+    {
+      id: 'BURIED_NORMATIVE_CONSTRAINT',
+      dimension: 'budget',
+      title: 'Normative safety constraint buried past char 180',
+      status: buriedSig.provided ? (buriedSig.count > 0 ? 'FAIL' : 'PASS') : 'SKIP',
+      severity: 'warning',
+      penalty: buriedSig.count > 0 ? BURIED_CONSTRAINT_PENALTY : 0,
+      count: buriedSig.count,
+      detail: buriedSig.provided
+        ? (buriedSig.count > 0
+          ? `${buriedSig.count} normative/safety clause(s) are buried past char 180 in verbose tool descriptions, risking loss under context compression.`
+          : 'No buried normative constraints reported.')
+        : 'Optional signal omitted; pass buriedNormativeConstraints (boolean or count) or run audit_mcp_token_budget to scan tools/list descriptions.',
+      remediation: buriedSig.count > 0
+        ? 'Move normative/safety constraints (must not, never, destructive, read-only, rate-limit, approval) into the first sentence (<160 chars) or enforce them in server-side schema/policy.'
+        : null,
+      reproduce_url: `${PLAYGROUND_URL}?tool=audit_mcp_token_budget&preset=dogfood`,
+      tool_num: '#21',
+      tool_name: 'Token Cost & ROI Calculator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-token-cost-roi-calculator/`
+    }
+  ];
+
+  const warnings = edgeAdvisories.filter((a) => a.status === 'FAIL');
+  const advisoryPenalty = warnings.reduce((sum, w) => sum + w.penalty, 0);
+
+  for (const adv of warnings) {
+    remediationRoadmap.push({
+      id: adv.id,
+      num: 'ADV',
+      title: adv.title,
+      status: 'warn',
+      priority: 1,
+      priority_label: 'P1 ADVISORY',
+      gain: adv.penalty,
+      fix: adv.remediation,
+      reproduce_url: adv.reproduce_url,
+      tool_num: adv.tool_num,
+      tool_name: adv.tool_name,
+      tool_url: adv.tool_url
+    });
+  }
+
+  const baseScore = applicableWeight === 0 ? null : Math.round((earnedWeight / applicableWeight) * 100);
+  const score = baseScore === null ? null : Math.max(0, baseScore - advisoryPenalty);
   let band = 'N/A';
   let summaryMessage = 'All 10 dimensions are marked N/A. Mark applicable dimensions to compute a readiness score.';
 
   if (score !== null) {
-    if (score >= 95 && counts.fail === 0) {
+    if (score >= 95 && counts.fail === 0 && warnings.length === 0) {
       band = 'PRODUCTION READY';
       summaryMessage = counts.partial === 0
         ? 'All applicable compliance checks pass. Ready for production launch gate.'
@@ -7855,6 +7979,9 @@ function scoreMcpReadiness({ preset, dimensions } = {}) {
       band = 'HIGH RISK';
       summaryMessage = `Multiple critical MCP compliance controls are failing (${counts.fail} Fail, ${counts.partial} Partial). Resolve P1 items before exposing publicly.`;
     }
+    if (warnings.length > 0) {
+      summaryMessage += ` Edge advisories triggered (-${advisoryPenalty} pts): ${warnings.map((w) => w.id).join(', ')}.`;
+    }
   }
 
   const presetLabel = PRESETS[resolvedPreset] ? PRESETS[resolvedPreset].label : 'Custom';
@@ -7862,11 +7989,15 @@ function scoreMcpReadiness({ preset, dimensions } = {}) {
     preset: resolvedPreset,
     preset_label: presetLabel,
     score,
+    base_score: baseScore,
+    advisory_penalty: advisoryPenalty,
     band,
     earned_weight: earnedWeight,
     applicable_weight: applicableWeight,
     counts,
     dimensions: dimensionRows,
+    edgeAdvisories,
+    warnings,
     remediation_roadmap: remediationRoadmap,
     summary: {
       message: `${band}${score === null ? '' : ` (${score}/100)`} — ${summaryMessage}`,
@@ -7876,7 +8007,9 @@ function scoreMcpReadiness({ preset, dimensions } = {}) {
       counts,
       open_items: remediationRoadmap.length,
       p1_fails: counts.fail,
-      p2_partials: counts.partial
+      p2_partials: counts.partial,
+      advisory_warnings: warnings.length,
+      advisory_penalty: advisoryPenalty
     }
   };
 }
@@ -8543,7 +8676,13 @@ function handlePublicMcpRpc(rpc, baseUrl) {
       } else if (name === 'score_mcp_readiness') {
         const res = scoreMcpReadiness({
           preset: args.preset,
-          dimensions: args.dimensions
+          dimensions: args.dimensions,
+          httpsDowngradeRedirect: args.httpsDowngradeRedirect,
+          https_downgrade_redirect: args.https_downgrade_redirect,
+          browserOriginBlocked: args.browserOriginBlocked,
+          browser_origin_blocked: args.browser_origin_blocked,
+          buriedNormativeConstraints: args.buriedNormativeConstraints,
+          buried_normative_constraints: args.buried_normative_constraints
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {
