@@ -7222,6 +7222,240 @@ describe('Wave 65 — Own /mcp CORS Dogfood & Hardened OAuth Scopes / DCR-CIMD S
   });
 });
 
+describe('Wave 67 — inspect_mcp_jwt_pkce advisory checks, 3-stack JWKS verification snippets & header fixHint', () => {
+  const b64uJson = (obj) => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+  const makeJwt = (header, payload, sig = 'demo-sig') => `${b64uJson(header)}.${b64uJson(payload)}.${Buffer.from(sig, 'utf8').toString('base64url')}`;
+  const NOW = 1797936000;
+  const RFC7636_VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  const basePayload = {
+    iss: 'https://auth.example.com',
+    aud: 'https://mcp.example.com/mcp',
+    iat: NOW - 600,
+    exp: NOW + 1800,
+    scope: 'mcp:tools:read mcp:tools:call'
+  };
+  const getAdv = (out, id) => out.advisoryChecks.find((c) => c.id === id);
+
+  it('OVERBROAD_SCOPE_WILDCARD passes on least-privilege scopes', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, basePayload);
+    const out = await callTool('inspect_mcp_jwt_pkce', {
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 6701);
+    assert.equal(getAdv(out, 'OVERBROAD_SCOPE_WILDCARD').status, 'PASS');
+    assert.equal(out.advisoryWarnings.length, 0);
+  });
+
+  it('OVERBROAD_SCOPE_WILDCARD fails on bare "*" scope', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, { ...basePayload, scope: '* mcp:tools:read' });
+    const out = await callTool('inspect_mcp_jwt_pkce', { token, now_epoch: NOW }, 6702);
+    const adv = getAdv(out, 'OVERBROAD_SCOPE_WILDCARD');
+    assert.equal(adv.status, 'FAIL');
+    assert.ok(adv.findings.includes('*'));
+    assert.ok(out.advisoryWarnings.some((c) => c.id === 'OVERBROAD_SCOPE_WILDCARD'));
+  });
+
+  it('OVERBROAD_SCOPE_WILDCARD fails on scoped wildcard "mcp:*"', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, { ...basePayload, scp: ['mcp:*', 'openid'] });
+    const out = await callTool('inspect_mcp_jwt_pkce', { token, now_epoch: NOW }, 6703);
+    const adv = getAdv(out, 'OVERBROAD_SCOPE_WILDCARD');
+    assert.equal(adv.status, 'FAIL');
+    assert.ok(adv.findings.includes('mcp:*'));
+  });
+
+  it('OVERBROAD_SCOPE_WILDCARD fails on "admin:all" case-insensitively', async () => {
+    const token = makeJwt({ alg: 'ES256', typ: 'JWT' }, { ...basePayload, permissions: ['Admin:ALL'] });
+    const out = await callTool('inspect_mcp_jwt_pkce', { token, now_epoch: NOW }, 6704);
+    const adv = getAdv(out, 'OVERBROAD_SCOPE_WILDCARD');
+    assert.equal(adv.status, 'FAIL');
+    assert.ok(adv.findings.includes('Admin:ALL'));
+  });
+
+  it('LONG_LIVED_ACCESS_TOKEN passes at exact 3600s boundary', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, { ...basePayload, iat: NOW - 600, exp: NOW + 3000 });
+    const out = await callTool('inspect_mcp_jwt_pkce', { token, now_epoch: NOW }, 6705);
+    const adv = getAdv(out, 'LONG_LIVED_ACCESS_TOKEN');
+    assert.equal(adv.status, 'PASS');
+    assert.equal(adv.ttlSeconds, 3600);
+  });
+
+  it('LONG_LIVED_ACCESS_TOKEN fails when exp - iat > 3600 (3601s and 86400s)', async () => {
+    const t1 = makeJwt({ alg: 'RS256', typ: 'JWT' }, { ...basePayload, iat: NOW, exp: NOW + 3601 });
+    const o1 = await callTool('inspect_mcp_jwt_pkce', { token: t1, now_epoch: NOW }, 6706);
+    assert.equal(getAdv(o1, 'LONG_LIVED_ACCESS_TOKEN').status, 'FAIL');
+    assert.equal(getAdv(o1, 'LONG_LIVED_ACCESS_TOKEN').ttlSeconds, 3601);
+
+    const t2 = makeJwt({ alg: 'RS256', typ: 'JWT' }, { ...basePayload, iat: NOW, exp: NOW + 86400 });
+    const o2 = await callTool('inspect_mcp_jwt_pkce', { token: t2, now_epoch: NOW }, 6707);
+    assert.equal(getAdv(o2, 'LONG_LIVED_ACCESS_TOKEN').status, 'FAIL');
+    assert.ok(o2.advisoryWarnings.some((c) => c.id === 'LONG_LIVED_ACCESS_TOKEN'));
+  });
+
+  it('LONG_LIVED_ACCESS_TOKEN skips when iat or exp is missing', async () => {
+    const noIat = { ...basePayload };
+    delete noIat.iat;
+    const out1 = await callTool('inspect_mcp_jwt_pkce', { token: makeJwt({ alg: 'RS256' }, noIat), now_epoch: NOW }, 6708);
+    assert.equal(getAdv(out1, 'LONG_LIVED_ACCESS_TOKEN').status, 'SKIP');
+
+    const outPkceOnly = await callTool('inspect_mcp_jwt_pkce', { code_verifier: RFC7636_VERIFIER }, 6709);
+    assert.equal(getAdv(outPkceOnly, 'LONG_LIVED_ACCESS_TOKEN').status, 'SKIP');
+  });
+
+  it('SENSITIVE_PII_IN_JWT_PAYLOAD passes when payload has no secret/PII keys', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, { ...basePayload, sub: 'usr_123', email_verified: true });
+    const out = await callTool('inspect_mcp_jwt_pkce', { token, now_epoch: NOW }, 6710);
+    assert.equal(getAdv(out, 'SENSITIVE_PII_IN_JWT_PAYLOAD').status, 'PASS');
+  });
+
+  it('SENSITIVE_PII_IN_JWT_PAYLOAD fails on sensitive keys without leaking claim values', async () => {
+    const sentinel = 'SUPER_SECRET_SENTINEL_VALUE_99';
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, {
+      ...basePayload,
+      password: sentinel,
+      api_key: sentinel,
+      private_key: sentinel,
+      SSN: sentinel,
+      credit_card: sentinel,
+      cvv: sentinel,
+      passwd: sentinel,
+      secret: sentinel
+    });
+    const out = await callTool('inspect_mcp_jwt_pkce', { token, now_epoch: NOW }, 6711);
+    const adv = getAdv(out, 'SENSITIVE_PII_IN_JWT_PAYLOAD');
+    assert.equal(adv.status, 'FAIL');
+    for (const k of ['password', 'api_key', 'private_key', 'SSN', 'credit_card', 'cvv', 'passwd', 'secret']) {
+      assert.ok(adv.findings.includes(k), `Expected finding for key ${k}`);
+    }
+    assert.ok(!adv.detail.includes(sentinel), 'Advisory detail must never echo secret values');
+  });
+
+  it('core 6-check rfc8707_score, score/total, verdict & warnings remain unchanged when all 3 advisory checks fail', async () => {
+    const token = makeJwt(
+      { alg: 'RS256', typ: 'JWT' },
+      {
+        iss: 'https://auth.example.com',
+        aud: 'https://mcp.example.com/mcp',
+        iat: NOW - 100,
+        exp: NOW + 86400,
+        scope: 'mcp:tools:read mcp:* admin:all',
+        api_key: 'never-put-here'
+      }
+    );
+    const out = await callTool('inspect_mcp_jwt_pkce', {
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 6712);
+    assert.equal(out.score, 6);
+    assert.equal(out.total, 6);
+    assert.equal(out.summary.rfc8707_score, 6);
+    assert.equal(out.summary.rfc8707_total, 6);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.advisoryChecks.length, 3);
+    assert.equal(out.advisoryWarnings.length, 3);
+    assert.deepEqual(out.advisoryWarnings.map((c) => c.id), [
+      'OVERBROAD_SCOPE_WILDCARD',
+      'LONG_LIVED_ACCESS_TOKEN',
+      'SENSITIVE_PII_IN_JWT_PAYLOAD'
+    ]);
+    assert.equal(out.warnings.length, 1);
+  });
+
+  it('verification_snippets.express passes node --check and embeds required security/CORS markers', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, basePayload);
+    const out = await callTool('inspect_mcp_jwt_pkce', {
+      token,
+      expected_resource: 'https://api.acme.dev/mcp/',
+      expected_issuer: 'https://login.acme.dev/',
+      required_scope: 'mcp:tools:read mcp:tools:call',
+      now_epoch: NOW
+    }, 6713);
+    const expr = out.verification_snippets?.express || '';
+    assert.ok(expr.includes('https://api.acme.dev/mcp'), 'Expected canonical resource without trailing slash');
+    assert.ok(!expr.includes('EXPECTED_RESOURCE = "https://api.acme.dev/mcp/"'), 'Must not leave trailing slash in EXPECTED_RESOURCE');
+    assert.ok(expr.includes('https://login.acme.dev/'), 'Expected tailored issuer');
+    assert.ok(expr.includes('mcp:tools:read') && expr.includes('mcp:tools:call'), 'Expected tailored required scopes');
+    for (const marker of ['RS256', 'ES256', 'HS256', 'none', 'ALLOWED_ORIGINS', 'origin_not_allowed', 'Vary', 'no-store', 'MCP-Protocol-Version', 'Mcp-Session-Id', 'WWW-Authenticate']) {
+      assert.ok(expr.includes(marker), `Express snippet missing marker: ${marker}`);
+    }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-w67-js-'));
+    try {
+      const fp = path.join(tmpDir, 'verify.mjs');
+      fs.writeFileSync(fp, expr, 'utf8');
+      execFileSync(process.execPath, ['--check', fp], { stdio: 'pipe' });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('verification_snippets.fastapi passes python3 -m py_compile and uses array aud & iss fallbacks', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, {
+      ...basePayload,
+      iss: 'https://idp.fallback.example/',
+      aud: ['https://primary-mcp.example.com/mcp', 'https://secondary.example.com']
+    });
+    const out = await callTool('inspect_mcp_jwt_pkce', {
+      token,
+      required_scope: 'mcp:read',
+      now_epoch: NOW
+    }, 6714);
+    const py = out.verification_snippets?.fastapi || '';
+    assert.ok(py.includes('https://primary-mcp.example.com/mcp'), 'Expected first aud element fallback');
+    assert.ok(py.includes('https://idp.fallback.example/'), 'Expected iss claim fallback');
+    assert.ok(py.includes('mcp:read'), 'Expected required_scope in FastAPI snippet');
+    for (const marker of ['RS256', 'ES256', 'HS256', 'none', 'ALLOWED_ORIGINS', 'origin_not_allowed', 'Vary', 'no-store', 'MCP-Protocol-Version', 'Mcp-Session-Id', 'WWW-Authenticate']) {
+      assert.ok(py.includes(marker), `FastAPI snippet missing marker: ${marker}`);
+    }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-w67-py-'));
+    try {
+      const fp = path.join(tmpDir, 'verify.py');
+      fs.writeFileSync(fp, py, 'utf8');
+      execFileSync('python3', ['-m', 'py_compile', fp], { stdio: 'pipe' });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('verification_snippets.cloudflare contains required JWKS pinning, RFC 8707 & CORS markers', async () => {
+    const token = makeJwt({ alg: 'ES256', typ: 'JWT' }, basePayload);
+    const out = await callTool('inspect_mcp_jwt_pkce', {
+      token,
+      expected_resource: 'https://edge.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 6715);
+    const cf = out.verification_snippets?.cloudflare || '';
+    for (const marker of ['RS256', 'ES256', 'ALLOWED_ORIGINS', 'origin_not_allowed', 'Vary', 'no-store', 'MCP-Protocol-Version', 'HS256', 'none', 'https://edge.example.com/mcp']) {
+      assert.ok(cf.includes(marker), `Cloudflare snippet missing marker: ${marker}`);
+    }
+  });
+
+  it('verification_snippets falls back cleanly in PKCE-only mode', async () => {
+    const out = await callTool('inspect_mcp_jwt_pkce', { code_verifier: RFC7636_VERIFIER }, 6716);
+    assert.ok(out.verification_snippets.express.includes('https://your-mcp-server.example.com/mcp'));
+    assert.ok(out.verification_snippets.cloudflare.includes('https://auth.example.com'));
+    assert.ok(out.verification_snippets.fastapi.includes('https://your-mcp-server.example.com/mcp'));
+  });
+
+  it('audit_mcp_http_headers Check 2 fixHint includes MCP-Protocol-Version without changing 7 core checks', async () => {
+    const out = await callTool('audit_mcp_http_headers', {
+      raw_headers: '# POST /mcp\nHTTP/1.1 401 Unauthorized\nWWW-Authenticate: Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"\nAccess-Control-Expose-Headers: Content-Type'
+    }, 6717);
+    assert.equal(out.total, 7);
+    assert.equal(out.checks.length, 7);
+    const c2 = out.checks.find((c) => c.id === 'cors_expose_session_id');
+    assert.equal(c2.passed, false);
+    assert.equal(c2.fixHint, 'Set Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version on /mcp responses.');
+  });
+});
+
+
 
 
 

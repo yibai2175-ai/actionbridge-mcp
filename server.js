@@ -3322,7 +3322,7 @@ function auditMcpHttpHeaders({
       : (exposeList.length > 0
           ? `Missing Mcp-Session-Id. Observed: ${exposeList.join(', ')}${exposeList.includes('*') ? ' (wildcard * does not expose custom headers with credentials).' : '.'}`
           : 'Access-Control-Expose-Headers header missing from pasted responses.'),
-    fixHint: 'Set Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate on /mcp responses.'
+    fixHint: 'Set Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version on /mcp responses.'
   });
 
   // Check 3: Access-Control-Allow-Headers includes Mcp-Session-Id, Authorization, Content-Type
@@ -4478,6 +4478,324 @@ function canonicalizeResourceForCompare(uri) {
   }
 }
 
+const SENSITIVE_JWT_KEY_RE = /^(password|passwd|secret|api_?key|private_?key|ssn|credit_?card|cvv)$/i;
+
+function buildJwtVerificationSnippets({ resource, issuer, requiredScopes = [] }) {
+  const safeResource = (typeof resource === 'string' && resource.trim())
+    ? canonicalizeResourceForCompare(resource.trim()).canonical
+    : 'https://your-mcp-server.example.com/mcp';
+  const safeIssuer = (typeof issuer === 'string' && issuer.trim())
+    ? issuer.trim()
+    : 'https://auth.example.com';
+  const jwksUri = `${safeIssuer.replace(/\/+$/, '')}/.well-known/jwks.json`;
+  let prmUrl = 'https://your-mcp-server.example.com/.well-known/oauth-protected-resource';
+  try {
+    prmUrl = `${new URL(safeResource).origin}/.well-known/oauth-protected-resource`;
+  } catch {
+    // Keep fallback PRM URL
+  }
+  const wwwAuth = `Bearer resource_metadata="${prmUrl}"`;
+  const scopesList = Array.isArray(requiredScopes) ? requiredScopes.filter((s) => typeof s === 'string' && s.trim()) : [];
+
+  const resJson = JSON.stringify(safeResource);
+  const issJson = JSON.stringify(safeIssuer);
+  const jwksJson = JSON.stringify(jwksUri);
+  const wwwAuthJson = JSON.stringify(wwwAuth);
+  const scopesJson = JSON.stringify(scopesList);
+
+  const express = [
+    '// Express / Node 22 (ESM) — Asymmetric JWKS JWT verification (jose)',
+    "import { createRemoteJWKSet, jwtVerify } from 'jose';",
+    '',
+    `const EXPECTED_RESOURCE = ${resJson}; // Exact RFC 8707 aud (no trailing-slash ambiguity)`,
+    `const EXPECTED_ISSUER = ${issJson};`,
+    `const JWKS = createRemoteJWKSet(new URL(${jwksJson}));`,
+    "const ALLOWED_ALGS = ['RS256', 'ES256']; // Explicitly reject alg: none & HS256 symmetric confusion",
+    `const REQUIRED_SCOPES = ${scopesJson};`,
+    `const WWW_AUTH = ${wwwAuthJson};`,
+    "const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')",
+    "  .split(',')",
+    "  .map((s) => s.trim().replace(/\\/+$/, ''))",
+    '  .filter(Boolean);',
+    '',
+    'function decodeHeaderAlg(token) {',
+    "  const first = typeof token === 'string' ? token.split('.')[0] : '';",
+    "  if (!first) return '';",
+    '  try {',
+    "    const hdr = JSON.parse(Buffer.from(first, 'base64url').toString('utf8'));",
+    "    return typeof hdr?.alg === 'string' ? hdr.alg : '';",
+    '  } catch {',
+    "    return '';",
+    '  }',
+    '}',
+    '',
+    'export function mcpCorsMiddleware(req, res, next) {',
+    "  res.setHeader('Cache-Control', 'no-store');",
+    "  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');",
+    "  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID');",
+    "  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version');",
+    "  const allowAll = ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes('*');",
+    '  if (allowAll) {',
+    "    res.setHeader('Access-Control-Allow-Origin', '*');",
+    '  } else {',
+    "    res.setHeader('Vary', 'Origin');",
+    "    const origin = req.headers.origin || '';",
+    '    if (origin) { // CLI requests without Origin are allowed',
+    "      const normalized = origin.replace(/\\/+$/, '').toLowerCase();",
+    '      if (!ALLOWED_ORIGINS.some((o) => o.toLowerCase() === normalized)) {',
+    "        return res.status(403).json({ error: 'origin_not_allowed' });",
+    '      }',
+    "      res.setHeader('Access-Control-Allow-Origin', origin);",
+    '    }',
+    '  }',
+    "  if (req.method === 'OPTIONS') return res.status(204).end();",
+    '  return next();',
+    '}',
+    '',
+    'export async function requireMcpJwt(req, res, next) {',
+    "  res.setHeader('Cache-Control', 'no-store');",
+    "  const auth = req.headers.authorization || '';",
+    "  if (!auth.startsWith('Bearer ')) {",
+    "    res.setHeader('WWW-Authenticate', WWW_AUTH);",
+    "    return res.status(401).json({ error: 'unauthorized' });",
+    '  }',
+    "  const token = auth.slice(7).trim();",
+    '  const alg = decodeHeaderAlg(token);',
+    "  if (!ALLOWED_ALGS.includes(alg)) { // Reject alg: none and HS256",
+    "    res.setHeader('WWW-Authenticate', WWW_AUTH);",
+    "    return res.status(401).json({ error: 'invalid_token_alg' });",
+    '  }',
+    '  try {',
+    '    const { payload } = await jwtVerify(token, JWKS, {',
+    '      issuer: EXPECTED_ISSUER,',
+    "      algorithms: ['RS256', 'ES256'],",
+    '      clockTolerance: 0',
+    '    });',
+    '    const now = Math.floor(Date.now() / 1000);',
+    "    if (typeof payload.exp !== 'number' || payload.exp <= now) {",
+    "      return res.status(401).json({ error: 'token_expired' });",
+    '    }',
+    "    if (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || payload.nbf > now)) {",
+    "      return res.status(401).json({ error: 'token_not_yet_valid' });",
+    '    }',
+    '    const audMatch = Array.isArray(payload.aud)',
+    '      ? payload.aud.includes(EXPECTED_RESOURCE)',
+    '      : payload.aud === EXPECTED_RESOURCE;',
+    '    if (!audMatch) {',
+    "      return res.status(401).json({ error: 'invalid_audience' });",
+    '    }',
+    '    const granted = new Set([',
+    "      ...(typeof payload.scope === 'string' ? payload.scope.split(/\\s+/) : []),",
+    '      ...(Array.isArray(payload.scp) ? payload.scp : []),',
+    '      ...(Array.isArray(payload.permissions) ? payload.permissions : [])',
+    '    ].filter(Boolean));',
+    '    if (REQUIRED_SCOPES.some((s) => !granted.has(s))) {',
+    "      return res.status(403).json({ error: 'insufficient_scope' });",
+    '    }',
+    '    req.auth = payload;',
+    '    return next();',
+    '  } catch {',
+    "    res.setHeader('WWW-Authenticate', WWW_AUTH);",
+    "    return res.status(401).json({ error: 'invalid_token' });",
+    '  }',
+    '}'
+  ].join('\n');
+
+  const cloudflare = [
+    '// Cloudflare Worker (TypeScript) — Asymmetric JWKS JWT verification (jose)',
+    "import { createRemoteJWKSet, jwtVerify } from 'jose';",
+    '',
+    'export interface Env {',
+    '  ALLOWED_ORIGINS?: string; // Optional comma-separated allowlist (unset = "*")',
+    '}',
+    '',
+    `const EXPECTED_RESOURCE = ${resJson}; // Exact RFC 8707 aud (no trailing-slash ambiguity)`,
+    `const EXPECTED_ISSUER = ${issJson};`,
+    `const JWKS = createRemoteJWKSet(new URL(${jwksJson}));`,
+    "const ALLOWED_ALGS = ['RS256', 'ES256'] as const; // Explicitly reject alg: none & HS256 symmetric confusion",
+    `const REQUIRED_SCOPES: string[] = ${scopesJson};`,
+    `const WWW_AUTH = ${wwwAuthJson};`,
+    'const BASE_HEADERS: Record<string, string> = {',
+    "  'Cache-Control': 'no-store',",
+    "  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',",
+    "  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID',",
+    "  'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version'",
+    '};',
+    '',
+    'function resolveCors(request: Request, env: Env = {}): { allowed: boolean; headers: Record<string, string> } {',
+    "  const allowList = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\\/+$/, '')).filter(Boolean);",
+    '  const headers: Record<string, string> = { ...BASE_HEADERS };',
+    "  if (allowList.length === 0 || allowList.includes('*')) {",
+    "    headers['Access-Control-Allow-Origin'] = '*';",
+    '    return { allowed: true, headers };',
+    '  }',
+    "  headers['Vary'] = 'Origin';",
+    "  const origin = request.headers.get('origin') ?? '';",
+    '  if (!origin) return { allowed: true, headers }; // Allow CLI requests without Origin',
+    "  const normalized = origin.replace(/\\/+$/, '').toLowerCase();",
+    '  if (!allowList.some((o) => o.toLowerCase() === normalized)) {',
+    '    return { allowed: false, headers };',
+    '  }',
+    "  headers['Access-Control-Allow-Origin'] = origin;",
+    '  return { allowed: true, headers };',
+    '}',
+    '',
+    'function decodeHeaderAlg(token: string): string {',
+    "  const first = token.split('.')[0] ?? '';",
+    "  if (!first) return '';",
+    '  try {',
+    "    const b64 = first.replace(/-/g, '+').replace(/_/g, '/');",
+    "    const hdr = JSON.parse(atob(b64));",
+    "    return typeof hdr?.alg === 'string' ? hdr.alg : '';",
+    '  } catch {',
+    "    return '';",
+    '  }',
+    '}',
+    '',
+    'export async function verifyMcpRequest(request: Request, env: Env = {}): Promise<Response | null> {',
+    '  const cors = resolveCors(request, env);',
+    '  if (!cors.allowed) {',
+    "    return Response.json({ error: 'origin_not_allowed' }, { status: 403, headers: cors.headers });",
+    '  }',
+    "  if (request.method === 'OPTIONS') {",
+    '    return new Response(null, { status: 204, headers: cors.headers });',
+    '  }',
+    "  const auth = request.headers.get('Authorization') ?? '';",
+    "  if (!auth.startsWith('Bearer ')) {",
+    "    return Response.json({ error: 'unauthorized' }, { status: 401, headers: { ...cors.headers, 'WWW-Authenticate': WWW_AUTH } });",
+    '  }',
+    '  const token = auth.slice(7).trim();',
+    '  const alg = decodeHeaderAlg(token);',
+    '  if (!ALLOWED_ALGS.includes(alg as typeof ALLOWED_ALGS[number])) { // Reject alg: none and HS256',
+    "    return Response.json({ error: 'invalid_token_alg' }, { status: 401, headers: { ...cors.headers, 'WWW-Authenticate': WWW_AUTH } });",
+    '  }',
+    '  try {',
+    '    const { payload } = await jwtVerify(token, JWKS, {',
+    '      issuer: EXPECTED_ISSUER,',
+    "      algorithms: ['RS256', 'ES256'],",
+    '      clockTolerance: 0',
+    '    });',
+    '    const now = Math.floor(Date.now() / 1000);',
+    "    if (typeof payload.exp !== 'number' || payload.exp <= now) {",
+    "      return Response.json({ error: 'token_expired' }, { status: 401, headers: cors.headers });",
+    '    }',
+    "    if (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || payload.nbf > now)) {",
+    "      return Response.json({ error: 'token_not_yet_valid' }, { status: 401, headers: cors.headers });",
+    '    }',
+    '    const audMatch = Array.isArray(payload.aud)',
+    '      ? payload.aud.includes(EXPECTED_RESOURCE)',
+    '      : payload.aud === EXPECTED_RESOURCE;',
+    '    if (!audMatch) {',
+    "      return Response.json({ error: 'invalid_audience' }, { status: 401, headers: cors.headers });",
+    '    }',
+    '    const granted = new Set<string>([',
+    "      ...(typeof payload.scope === 'string' ? payload.scope.split(/\\s+/) : []),",
+    '      ...(Array.isArray(payload.scp) ? (payload.scp as string[]) : []),',
+    '      ...(Array.isArray(payload.permissions) ? (payload.permissions as string[]) : [])',
+    '    ].filter(Boolean));',
+    '    if (REQUIRED_SCOPES.some((s) => !granted.has(s))) {',
+    "      return Response.json({ error: 'insufficient_scope' }, { status: 403, headers: cors.headers });",
+    '    }',
+    '    return null; // Verified; proceed to MCP handler',
+    '  } catch {',
+    "    return Response.json({ error: 'invalid_token' }, { status: 401, headers: { ...cors.headers, 'WWW-Authenticate': WWW_AUTH } });",
+    '  }',
+    '}'
+  ].join('\n');
+
+  const fastapi = [
+    '# FastAPI / Python — Asymmetric JWKS JWT verification (PyJWT)',
+    'import base64',
+    'import json',
+    'import os',
+    'import jwt',
+    'from jwt import PyJWKClient',
+    'from fastapi import Request',
+    'from fastapi.responses import JSONResponse, Response',
+    '',
+    `EXPECTED_RESOURCE = ${resJson}  # Exact RFC 8707 aud (no trailing-slash ambiguity)`,
+    `EXPECTED_ISSUER = ${issJson}`,
+    `JWKS_CLIENT = PyJWKClient(${jwksJson})`,
+    'ALLOWED_ALGS = ["RS256", "ES256"]  # Explicitly reject alg: none & HS256 symmetric confusion',
+    `REQUIRED_SCOPES = ${scopesJson}`,
+    `WWW_AUTH = ${wwwAuthJson}`,
+    'ALLOWED_ORIGINS = [s.strip().rstrip("/") for s in os.environ.get("ALLOWED_ORIGINS", "").split(",") if s.strip()]',
+    'BASE_HEADERS = {',
+    '    "Cache-Control": "no-store",',
+    '    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",',
+    '    "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID",',
+    '    "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate, MCP-Protocol-Version",',
+    '}',
+    '',
+    'def resolve_cors(origin: str):',
+    '    headers = dict(BASE_HEADERS)',
+    '    if not ALLOWED_ORIGINS or "*" in ALLOWED_ORIGINS:',
+    '        headers["Access-Control-Allow-Origin"] = "*"',
+    '        return True, headers',
+    '    headers["Vary"] = "Origin"',
+    '    if not origin:',
+    '        return True, headers  # Allow CLI requests without Origin',
+    '    normalized = origin.rstrip("/").lower()',
+    '    if any(o.lower() == normalized for o in ALLOWED_ORIGINS):',
+    '        headers["Access-Control-Allow-Origin"] = origin',
+    '        return True, headers',
+    '    return False, headers',
+    '',
+    'def decode_header_alg(token: str) -> str:',
+    '    parts = token.split(".")',
+    '    if not parts or not parts[0]:',
+    '        return ""',
+    '    try:',
+    '        padded = parts[0] + "=" * (-len(parts[0]) % 4)',
+    '        hdr = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))',
+    '        return hdr.get("alg", "") if isinstance(hdr.get("alg"), str) else ""',
+    '    except Exception:',
+    '        return ""',
+    '',
+    'async def verify_mcp_request(request: Request):',
+    '    allowed, headers = resolve_cors(request.headers.get("origin", ""))',
+    '    if not allowed:',
+    '        return JSONResponse({"error": "origin_not_allowed"}, status_code=403, headers=headers)',
+    '    if request.method == "OPTIONS":',
+    '        return Response(status_code=204, headers=headers)',
+    '    auth = request.headers.get("authorization", "")',
+    '    if not auth.startswith("Bearer "):',
+    '        return JSONResponse({"error": "unauthorized"}, status_code=401, headers={**headers, "WWW-Authenticate": WWW_AUTH})',
+    '    token = auth[7:].strip()',
+    '    alg = decode_header_alg(token)',
+    '    if alg not in ALLOWED_ALGS:  # Reject alg: none and HS256',
+    '        return JSONResponse({"error": "invalid_token_alg"}, status_code=401, headers={**headers, "WWW-Authenticate": WWW_AUTH})',
+    '    try:',
+    '        signing_key = JWKS_CLIENT.get_signing_key_from_jwt(token)',
+    '        payload = jwt.decode(',
+    '            token,',
+    '            signing_key.key,',
+    '            algorithms=["RS256", "ES256"],',
+    '            issuer=EXPECTED_ISSUER,',
+    '            options={"require": ["exp", "iss", "aud"], "verify_aud": False, "verify_exp": True, "verify_nbf": True},',
+    '        )',
+    '        aud = payload.get("aud")',
+    '        aud_match = EXPECTED_RESOURCE in aud if isinstance(aud, list) else aud == EXPECTED_RESOURCE',
+    '        if not aud_match:',
+    '            return JSONResponse({"error": "invalid_audience"}, status_code=401, headers=headers)',
+    '        granted = set()',
+    '        if isinstance(payload.get("scope"), str):',
+    '            granted.update(payload["scope"].split())',
+    '        if isinstance(payload.get("scp"), list):',
+    '            granted.update(s for s in payload["scp"] if isinstance(s, str))',
+    '        if isinstance(payload.get("permissions"), list):',
+    '            granted.update(s for s in payload["permissions"] if isinstance(s, str))',
+    '        if any(s not in granted for s in REQUIRED_SCOPES):',
+    '            return JSONResponse({"error": "insufficient_scope"}, status_code=403, headers=headers)',
+    '        request.state.auth = payload',
+    '        return None  # Verified; proceed to MCP handler',
+    '    except Exception:',
+    '        return JSONResponse({"error": "invalid_token"}, status_code=401, headers={**headers, "WWW-Authenticate": WWW_AUTH})'
+  ].join('\n');
+
+  return { express, cloudflare, fastapi };
+}
+
 function inspectMcpJwtPkce({
   token,
   expected_resource,
@@ -4535,6 +4853,10 @@ function inspectMcpJwtPkce({
   let decoded_payload = null;
   let rfc8707Score = 0;
   let rfc8707Total = 0;
+  let grantedList = [];
+  let reqScopes = reqScopeInput
+    ? reqScopeInput.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
 
   if (rawToken) {
     if (/\s/.test(rawToken)) {
@@ -4752,8 +5074,8 @@ function inspectMcpJwtPkce({
     collectScopes(decoded_payload.scp);
     collectScopes(decoded_payload.permissions);
 
-    const grantedList = Array.from(grantedSet);
-    const reqScopes = reqScopeInput
+    grantedList = Array.from(grantedSet);
+    reqScopes = reqScopeInput
       ? reqScopeInput.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
       : [];
     let c6Pass = false;
@@ -4855,6 +5177,86 @@ function inspectMcpJwtPkce({
   const verdict = score === total ? 'PASS' : (criticalFail ? 'FAIL' : 'WARN');
   const mode = rawToken && verifierInput ? 'combined' : (rawToken ? 'jwt_only' : 'pkce_only');
 
+  const overbroadScopes = grantedList.filter((s) => {
+    const lower = s.toLowerCase();
+    return lower === '*' || lower.includes('*') || lower === 'admin:all';
+  });
+  const expNum = decoded_payload && typeof decoded_payload.exp === 'number' && Number.isFinite(decoded_payload.exp)
+    ? decoded_payload.exp
+    : null;
+  const iatNum = decoded_payload && typeof decoded_payload.iat === 'number' && Number.isFinite(decoded_payload.iat)
+    ? decoded_payload.iat
+    : null;
+  const hasBothTimes = expNum !== null && iatNum !== null;
+  const ttlSeconds = hasBothTimes ? Math.round(expNum - iatNum) : null;
+  const isLongLived = hasBothTimes && (expNum - iatNum) > 3600;
+  const sensitiveKeys = decoded_payload && typeof decoded_payload === 'object' && !Array.isArray(decoded_payload)
+    ? Object.keys(decoded_payload).filter((k) => SENSITIVE_JWT_KEY_RE.test(k))
+    : [];
+
+  const advisoryChecks = [
+    {
+      id: 'OVERBROAD_SCOPE_WILDCARD',
+      title: 'Overbroad wildcard or admin:all scope in access token',
+      status: overbroadScopes.length > 0 ? 'FAIL' : 'PASS',
+      severity: 'high',
+      count: overbroadScopes.length,
+      detail: overbroadScopes.length > 0
+        ? `Overbroad scope(s) granted: ${overbroadScopes.join(', ')}. Avoid wildcard (*) and admin:all scopes on MCP access tokens.`
+        : 'No wildcard (*) or admin:all scopes detected.',
+      remediation: overbroadScopes.length > 0
+        ? 'Replace wildcard/admin:all scopes with least-privilege, action-scoped permissions (e.g. mcp:tools:read).'
+        : null,
+      findings: overbroadScopes
+    },
+    {
+      id: 'LONG_LIVED_ACCESS_TOKEN',
+      title: 'Long-lived access token TTL (> 3600s)',
+      status: !hasBothTimes ? 'SKIP' : (isLongLived ? 'FAIL' : 'PASS'),
+      severity: 'medium',
+      ttlSeconds,
+      maxRecommendedSeconds: 3600,
+      detail: !hasBothTimes
+        ? 'Skipped: numeric iat and exp claims are both required to compute token lifetime.'
+        : (isLongLived
+            ? `Token lifetime (exp - iat) is ${ttlSeconds}s, exceeding the 3600s (1 hour) maximum recommendation.`
+            : `Token lifetime (exp - iat) is ${ttlSeconds}s (<= 3600s).`),
+      remediation: isLongLived
+        ? 'Issue short-lived access tokens (<= 3600s / 1 hour) and use refresh token rotation for long sessions.'
+        : null
+    },
+    {
+      id: 'SENSITIVE_PII_IN_JWT_PAYLOAD',
+      title: 'Sensitive secret or PII key in JWT payload',
+      status: sensitiveKeys.length > 0 ? 'FAIL' : 'PASS',
+      severity: 'high',
+      count: sensitiveKeys.length,
+      detail: sensitiveKeys.length > 0
+        ? `Sensitive key(s) detected in JWT payload: ${sensitiveKeys.join(', ')}. JWT payloads are Base64URL-encoded, not encrypted.`
+        : 'No sensitive secret or PII keys detected in JWT payload.',
+      remediation: sensitiveKeys.length > 0
+        ? 'Remove password, secret, API key, private key, SSN, credit card, or CVV claims from JWT payloads; keep only opaque identifiers and minimal scopes.'
+        : null,
+      findings: sensitiveKeys
+    }
+  ];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
+  const payloadAud = decoded_payload?.aud;
+  const fallbackAud = typeof payloadAud === 'string' && payloadAud.trim()
+    ? payloadAud.trim()
+    : (Array.isArray(payloadAud) ? (payloadAud.find((a) => typeof a === 'string' && a.trim()) || '').trim() : '');
+  const snippetResource = expResourceInput || fallbackAud || 'https://your-mcp-server.example.com/mcp';
+  const payloadIss = typeof decoded_payload?.iss === 'string' && decoded_payload.iss.trim()
+    ? decoded_payload.iss.trim()
+    : '';
+  const snippetIssuer = expIssuerInput || payloadIss || 'https://auth.example.com';
+  const verification_snippets = buildJwtVerificationSnippets({
+    resource: snippetResource,
+    issuer: snippetIssuer,
+    requiredScopes: reqScopes
+  });
+
   return {
     score,
     total,
@@ -4863,6 +5265,9 @@ function inspectMcpJwtPkce({
     decoded_header,
     decoded_payload,
     checks,
+    advisoryChecks,
+    advisoryWarnings,
+    verification_snippets,
     pkce,
     warnings,
     summary: {
