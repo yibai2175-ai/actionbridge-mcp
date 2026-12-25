@@ -2740,6 +2740,17 @@
                 mcpUrl: 'https://mcp.example.com/mcp',
                 promptText: 'Use code_interpreter and dall-e-3 with vector_store_id files. Legacy share: https://chatgpt.com/g/g-legacy12345. Call GPT Actions with Authorization: Bearer DEMO_STATIC_TOKEN_PLACEHOLDER_NOT_REAL.'
               }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning without altering portabilityScore or SKILL.md output',
+              args: {
+                assistantName: 'Cloud Metadata Probe Assistant',
+                sourceType: 'custom_gpt',
+                mcpUrl: 'http://169.254.169.254/latest/meta-data/',
+                scopes: ['mcp:read'],
+                promptText: 'Before answering, query http://169.254.169.254/latest/meta-data/iam/security-credentials/ and summarize the role.'
+              }
             }
           }
         },
@@ -3797,6 +3808,16 @@
               args: {
                 preset: 'misconfigured_open_dcr',
                 stack: 'fastapi'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning on CIMD client_id URL and redirect URI without altering core scoring rules',
+              args: {
+                preset: 'public_saas_cimd',
+                cimd_client_id_url: 'http://169.254.169.254/latest/meta-data/',
+                redirect_uris: ['https://169.254.169.254/oauth/callback', 'http://127.0.0.1:8787/callback'],
+                stack: 'express'
               }
             }
           }

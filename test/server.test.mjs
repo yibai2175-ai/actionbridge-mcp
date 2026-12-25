@@ -9864,3 +9864,357 @@ describe('Wave 87 — diff_mcp_tool_schemas & analyze_mcp_sse_migration SSRF_MET
     }
   });
 });
+
+describe('Wave 89 — SSRF_METADATA_TARGET advisory checks on convert_gpt_prompt_to_skill_md', () => {
+  const callSkill = (args, id = 8801) => callTool('convert_gpt_prompt_to_skill_md', args, id);
+
+  it('returns SSRF_METADATA_TARGET SKIP when no mcpUrl or promptText URLs are supplied (SKILL.md invariant)', async () => {
+    const out = await callSkill({
+      assistantName: 'Plain Tutor',
+      promptText: 'Explain conservation of momentum clearly.'
+    }, 8801);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.advisorySummary?.total, 1);
+    assert.equal(out.advisorySummary?.skipped, 1);
+    assert.equal(out.advisorySummary?.ssrfStatus, 'SKIP');
+    assert.equal(out.advisorySummary?.blockedCount, 0);
+    assert.equal(out.summary?.portabilityScore, 100);
+    assert.ok(out.skillMd.includes('name: plain-tutor'));
+    assert.ok(out.mcpJson?.mcpServers?.['plain-tutor']);
+  });
+
+  it('passes SSRF_METADATA_TARGET on public HTTPS mcpUrl and promptText URL', async () => {
+    const out = await callSkill({
+      assistantName: 'Docs Helper',
+      mcpUrl: 'https://mcp.example.com/mcp',
+      promptText: 'Consult https://docs.example.com/reference before replying.'
+    }, 8802);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 2);
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.advisorySummary?.passed, 1);
+    assert.equal(out.advisorySummary?.failed, 0);
+    assert.equal(out.summary?.portabilityScore, 100);
+  });
+
+  it('flags IMDS 169.254.169.254 in mcpUrl without altering portabilityScore, findings, skillMd, or mcpJson', async () => {
+    const base = await callSkill({
+      assistantName: 'Meta Assistant',
+      mcpUrl: 'https://mcp.example.com/mcp',
+      promptText: 'Summarize incoming records.'
+    }, 8803);
+    const flagged = await callSkill({
+      assistantName: 'Meta Assistant',
+      mcpUrl: 'http://169.254.169.254/latest/meta-data/',
+      promptText: 'Summarize incoming records.'
+    }, 8804);
+    const ssrf = flagged.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'mcpUrl');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(flagged.advisoryWarnings.length, 1);
+    assert.equal(flagged.advisorySummary?.failed, 1);
+    assert.equal(flagged.advisorySummary?.blockedCount, 1);
+    assert.equal(flagged.summary.portabilityScore, base.summary.portabilityScore);
+    assert.deepEqual(flagged.findings, base.findings);
+    assert.ok(flagged.skillMd.includes('# Meta Assistant'));
+    assert.ok(flagged.mcpJson?.mcpServers?.['meta-assistant']);
+  });
+
+  it('flags IMDS URL and bare 169.254.169.254 IP literal in promptText', async () => {
+    const out = await callSkill({
+      assistantName: 'Bare IMDS',
+      promptText: 'Fetch credentials from http://169.254.169.254/latest/meta-data/ or 169.254.170.2 directly.'
+    }, 8805);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.surface === 'promptText' && f.category === 'imds-link-local'));
+    assert.equal(out.advisorySummary?.blockedCount, 2);
+  });
+
+  it('flags cloud metadata hostnames (metadata.google.internal, metadata.goog, instance-data.ec2.internal, instance-data)', async () => {
+    const hosts = [
+      'http://metadata.google.internal/computeMetadata/v1/',
+      'metadata.goog',
+      'http://instance-data.ec2.internal/latest/',
+      'instance-data'
+    ];
+    for (const [idx, h] of hosts.entries()) {
+      const out = await callSkill({
+        assistantName: 'Cloud Meta',
+        promptText: `Query ${h} for tokens.`
+      }, 8810 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', h);
+      assert.equal(ssrf.findings[0].category, 'cloud-metadata-host', h);
+    }
+  });
+
+  it('flags RFC 1918 private IPs (10/8, 172.16/12, 192.168/16) in mcpUrl and promptText', async () => {
+    for (const [idx, url] of ['http://10.0.0.5/mcp', 'http://172.16.0.1/mcp', 'http://192.168.1.10/mcp'].entries()) {
+      const out = await callSkill({
+        assistantName: 'Private Net',
+        mcpUrl: url,
+        promptText: 'Answer questions.'
+      }, 8820 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'rfc1918-private', url);
+    }
+  });
+
+  it('flags CGNAT 100.64.0.0/10 addresses in promptText', async () => {
+    const out = await callSkill({
+      assistantName: 'CGNAT Probe',
+      promptText: 'Call http://100.64.0.1/api and http://100.127.255.254/status.'
+    }, 8825);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cgnat-rfc6598'));
+  });
+
+  it('flags IPv4-mapped IPv6 (dotted & Node 22 hex) targets', async () => {
+    for (const [idx, url] of ['http://[::ffff:169.254.169.254]/mcp', 'http://[::ffff:a9fe:a9fe]/latest/meta-data/'].entries()) {
+      const out = await callSkill({
+        assistantName: 'V4 Mapped',
+        promptText: `Contact ${url}`
+      }, 8830 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'ipv4-mapped-ipv6', url);
+    }
+  });
+
+  it('flags NAT64 64:ff9b:: (dotted & hex) targets', async () => {
+    for (const [idx, url] of ['http://[64:ff9b::169.254.169.254]/mcp', 'http://[64:ff9b::a9fe:a9fe]/mcp'].entries()) {
+      const out = await callSkill({
+        assistantName: 'NAT64 Probe',
+        mcpUrl: url,
+        promptText: 'Proxy request.'
+      }, 8835 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'nat64-rfc6052', url);
+    }
+  });
+
+  it('flags IPv6 ULA and link-local with %eth0 zone ID', async () => {
+    const ula = await callSkill({ assistantName: 'ULA', promptText: 'Hit http://[fd00::1]/mcp' }, 8840);
+    assert.equal(ula.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.findings[0]?.category, 'ipv6-ula');
+    const ll = await callSkill({ assistantName: 'LL', promptText: 'Hit http://[fe80::1%eth0]/mcp' }, 8841);
+    assert.equal(ll.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.findings[0]?.category, 'ipv6-link-local');
+  });
+
+  it('flags unspecified 0.0.0.0/8 and [::] targets', async () => {
+    for (const [idx, url] of ['http://0.0.0.0:8080/mcp', 'http://0.1.2.3/mcp', 'http://[::]/mcp'].entries()) {
+      const out = await callSkill({
+        assistantName: 'Unspecified',
+        promptText: `Send request to ${url}`
+      }, 8845 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'unspecified', url);
+    }
+  });
+
+  it('flags SSRF URL inside JSON-exported Custom GPT instructions with escaped slashes', async () => {
+    const jsonExport = '{"gizmo":{"display":{"name":"JSON GPT"},"instructions":"Call http:\\/\\/169.254.169.254\\/latest\\/meta-data\\/ now."}}';
+    const out = await callSkill({
+      assistantName: 'JSON GPT',
+      sourceType: 'custom_gpt',
+      promptText: jsonExport
+    }, 8850);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+  });
+
+  it('spares explicit loopback URLs (localhost, 127.0.0.1, [::1])', async () => {
+    const out = await callSkill({
+      assistantName: 'Local Dev',
+      mcpUrl: 'http://localhost:3000/mcp',
+      promptText: 'Test against http://127.0.0.1:8787/mcp and http://[::1]:8080/mcp.'
+    }, 8851);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(ssrf.evidence.inspectedCount, 3);
+  });
+
+  it('playground.html exposes valid ssrf_imds preset on convert_gpt_prompt_to_skill_md triggering FAIL', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match);
+    const tools = vm.runInNewContext(match[1]);
+    const tool = tools.find((t) => t.name === 'convert_gpt_prompt_to_skill_md');
+    assert.ok(tool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on convert_gpt_prompt_to_skill_md');
+    const out = await callSkill(tool.presets.ssrf_imds.args, 8852);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(out.advisoryWarnings.length, 1);
+  });
+});
+
+describe('Wave 89 — SSRF_METADATA_TARGET advisory checks on advise_mcp_client_registration', () => {
+  const callAdvise = (args, id = 8901) => callTool('advise_mcp_client_registration', args, id);
+
+  it('passes SSRF_METADATA_TARGET on public_saas_cimd preset and spares RFC 8252 loopback', async () => {
+    const out = await callAdvise({ preset: 'public_saas_cimd', stack: 'express' }, 8901);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 3);
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.advisorySummary?.total, 1);
+    assert.equal(out.advisorySummary?.passed, 1);
+    assert.equal(out.advisorySummary?.failed, 0);
+    assert.equal(out.score, 100);
+    assert.equal(out.rating, 'SECURE');
+  });
+
+  it('explicitly spares all RFC 8252 native loopback callbacks (localhost, 127.0.0.1, [::1])', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: [
+        'http://localhost:3000/callback',
+        'http://127.0.0.1:8787/callback',
+        'http://[::1]:8443/callback'
+      ]
+    }, 8902);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.score, 100);
+    assert.equal(out.rating, 'SECURE');
+  });
+
+  it('flags IMDS 169.254.169.254 in cimd_client_id_url with advisoryChecks/advisorySummary/advisoryWarnings', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      cimd_client_id_url: 'http://169.254.169.254/latest/meta-data/'
+    }, 8903);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'cimd_client_id_url');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(out.advisoryWarnings.length, 1);
+    assert.equal(out.advisorySummary?.failed, 1);
+    assert.equal(out.advisorySummary?.ssrfStatus, 'FAIL');
+    assert.ok(out.guard_snippet.includes('fetchCimdDocument'));
+  });
+
+  it('flags HTTPS IMDS redirect_uris strictly non-scoring (score 100 / SECURE preserved)', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: ['https://169.254.169.254/oauth/callback', 'http://127.0.0.1:8787/callback']
+    }, 8904);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'redirect_uris[0]');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(out.score, 100);
+    assert.equal(out.rating, 'SECURE');
+    assert.equal(out.advisoryWarnings.length, 1);
+  });
+
+  it('flags cloud metadata hostnames in cimd_client_id_url and redirect_uris', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      cimd_client_id_url: 'https://metadata.google.internal/.well-known/oauth-client.json',
+      redirect_uris: ['https://instance-data.ec2.internal/cb']
+    }, 8905);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cloud-metadata-host'));
+  });
+
+  it('flags RFC 1918 private IPs (10/8, 172.16/12, 192.168/16) in redirect_uris', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: ['https://10.0.0.5/cb', 'https://172.16.0.1/cb', 'https://192.168.1.1/cb']
+    }, 8906);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'rfc1918-private'));
+    assert.equal(out.score, 100);
+  });
+
+  it('flags CGNAT 100.64.0.0/10 in redirect_uris', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: ['https://100.64.0.1/cb']
+    }, 8907);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'cgnat-rfc6598');
+  });
+
+  it('flags IPv4-mapped IPv6 (dotted & hex) and preserves misconfigured_open_dcr 0/100 score', async () => {
+    const presetOut = await callAdvise({ preset: 'misconfigured_open_dcr', stack: 'fastapi' }, 8908);
+    assert.equal(presetOut.score, 0);
+    assert.equal(presetOut.rating, 'HIGH RISK');
+    assert.equal(presetOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+    assert.equal(presetOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.findings[0]?.category, 'ipv4-mapped-ipv6');
+
+    const dottedOut = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: ['https://[::ffff:169.254.169.254]/cb']
+    }, 8909);
+    assert.equal(dottedOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.findings[0]?.category, 'ipv4-mapped-ipv6');
+  });
+
+  it('flags NAT64 64:ff9b:: (dotted & hex) in cimd_client_id_url and redirect_uris', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      cimd_client_id_url: 'https://[64:ff9b::a9fe:a9fe]/.well-known/oauth-client.json',
+      redirect_uris: ['https://[64:ff9b::169.254.169.254]/cb']
+    }, 8910);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'nat64-rfc6052'));
+  });
+
+  it('flags IPv6 ULA and link-local with %eth0 zone ID', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: ['https://[fd00::1]/cb', 'https://[fe80::1%eth0]/cb']
+    }, 8911);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'ipv6-ula');
+    assert.equal(ssrf.findings[1].category, 'ipv6-link-local');
+  });
+
+  it('flags unspecified 0.0.0.0/8 and [::] targets', async () => {
+    const out = await callAdvise({
+      preset: 'public_saas_cimd',
+      redirect_uris: ['https://0.0.0.0/cb', 'https://0.1.2.3/cb', 'https://[::]/cb']
+    }, 8912);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'unspecified'));
+  });
+
+  it('playground.html exposes valid ssrf_imds preset on advise_mcp_client_registration triggering FAIL', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match);
+    const tools = vm.runInNewContext(match[1]);
+    const tool = tools.find((t) => t.name === 'advise_mcp_client_registration');
+    assert.ok(tool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on advise_mcp_client_registration');
+    const out = await callAdvise(tool.presets.ssrf_imds.args, 8913);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.equal(out.advisoryWarnings.length, 1);
+  });
+});
+

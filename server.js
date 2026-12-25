@@ -9520,6 +9520,28 @@ function adviseMcpClientRegistration({
     ].join('\n');
   }
 
+  // Additive non-scoring advisory checks (never alter score, rating, findings, checks, or summary)
+  const ssrfSurfaces = [];
+  if (resolvedClientId) {
+    ssrfSurfaces.push({ surface: 'cimd_client_id_url', url: resolvedClientId });
+  }
+  for (let i = 0; i < resolvedRedirects.length; i += 1) {
+    ssrfSurfaces.push({ surface: `redirect_uris[${i}]`, url: resolvedRedirects[i] });
+  }
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+  const advisorySummary = {
+    total: advisoryChecks.length,
+    passed: advisoryChecks.filter((c) => c.status === 'PASS').length,
+    failed: advisoryChecks.filter((c) => c.status === 'FAIL').length,
+    skipped: advisoryChecks.filter((c) => c.status === 'SKIP').length,
+    warnings: advisoryWarnings.length,
+    ssrfStatus: ssrfMetadataCheck.status,
+    inspectedCount: ssrfMetadataCheck.evidence.inspectedCount,
+    blockedCount: ssrfMetadataCheck.findings.length
+  };
+
   return {
     preset: resolvedPreset,
     label: base.label,
@@ -9529,6 +9551,9 @@ function adviseMcpClientRegistration({
     rating,
     findings,
     checks,
+    advisoryChecks,
+    advisorySummary,
+    advisoryWarnings,
     cimd_json,
     dcr_payload,
     as_metadata,
@@ -10611,6 +10636,64 @@ function convertPromptToSkillMd({ assistantName, promptText, sourceType, mcpUrl,
     }
   };
 
+  // Additive non-scoring advisory checks (never alter summary, portabilityScore, findings, skillMd, or mcpJson)
+  const ssrfSurfaces = [];
+  const ssrfSeenSurfaceUrls = new Set();
+  const pushSsrfSurface = (surface, rawUrl) => {
+    if (typeof rawUrl !== 'string') return;
+    const u = rawUrl.trim();
+    if (!u) return;
+    const key = `${surface}|${u}`;
+    if (ssrfSeenSurfaceUrls.has(key)) return;
+    ssrfSeenSurfaceUrls.add(key);
+    ssrfSurfaces.push({ surface, url: u });
+  };
+
+  if (typeof mcpUrl === 'string' && mcpUrl.trim()) {
+    const rawMcpUrl = mcpUrl.trim().slice(0, 300);
+    const mcpCandidates = extractSsrfCandidatesFromText(rawMcpUrl, { structured: true });
+    if (mcpCandidates.length > 0) {
+      for (const cand of mcpCandidates) {
+        const normalizedUrl = (/^(?:https?|wss?):\/\//i.test(cand.url) || cand.url.startsWith('//'))
+          ? cand.url
+          : `http://${cand.url}`;
+        pushSsrfSurface('mcpUrl', normalizedUrl);
+      }
+    } else {
+      pushSsrfSurface('mcpUrl', rawMcpUrl);
+    }
+  }
+
+  const promptTextsToScan = bodyText && bodyText !== promptText
+    ? [bodyText, promptText]
+    : [promptText];
+  const seenPromptCands = new Set();
+  for (const textBlock of promptTextsToScan) {
+    const candidates = extractSsrfCandidatesFromText(textBlock, { structured: false });
+    for (const cand of candidates) {
+      const normalizedUrl = (/^(?:https?|wss?):\/\//i.test(cand.url) || cand.url.startsWith('//'))
+        ? cand.url
+        : `http://${cand.url}`;
+      if (seenPromptCands.has(normalizedUrl)) continue;
+      seenPromptCands.add(normalizedUrl);
+      pushSsrfSurface('promptText', normalizedUrl);
+    }
+  }
+
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+  const advisorySummary = {
+    total: advisoryChecks.length,
+    passed: advisoryChecks.filter((c) => c.status === 'PASS').length,
+    failed: advisoryChecks.filter((c) => c.status === 'FAIL').length,
+    skipped: advisoryChecks.filter((c) => c.status === 'SKIP').length,
+    warnings: advisoryWarnings.length,
+    ssrfStatus: ssrfMetadataCheck.status,
+    inspectedCount: ssrfMetadataCheck.evidence.inspectedCount,
+    blockedCount: ssrfMetadataCheck.findings.length
+  };
+
   return {
     assistantName: effectiveName,
     slug,
@@ -10619,6 +10702,9 @@ function convertPromptToSkillMd({ assistantName, promptText, sourceType, mcpUrl,
     scopes: normalizedScopes,
     summary,
     findings,
+    advisoryChecks,
+    advisorySummary,
+    advisoryWarnings,
     skillMd,
     mcpJson,
     cliRepo: 'https://github.com/yibai2175-ai/custom-gpt-to-skill-md',
