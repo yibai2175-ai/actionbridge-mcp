@@ -5333,3 +5333,95 @@ describe('Wave 44 — Normative Constraint Compression-Survival Linter (BURIED_N
     assert.equal(typeof report.compressionRisk?.totalNormativeClauses, 'number');
   });
 });
+
+describe('Wave 45 — Playground Compression Risk Pill, Markdown Report & Live Self-Audit Preset', () => {
+  it('GET /playground serves dogfood preset hook, compressionRisk pill, and Markdown report integration with valid inline JS', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    // 3rd preset button & dogfood config
+    assert.ok(html.includes('id="btn-preset-dogfood"'), 'Missing btn-preset-dogfood button');
+    assert.ok(html.includes('Self-Audit Live 22 Tools'), 'Missing Self-Audit Live 22 Tools label');
+    assert.ok(html.includes("dogfood: {"), 'Missing dogfood preset entry');
+    assert.ok(html.includes('liveToolsList: true'), 'Missing liveToolsList flag on dogfood preset');
+    assert.ok(html.includes("method: 'tools/list'"), 'Missing live POST /mcp tools/list fetch');
+
+    // Deep-link preset resolution for dogfood
+    assert.ok(html.includes("p === 'dogfood'"), 'Missing dogfood handling in resolvePresetKind');
+    assert.ok(html.includes("kind === 'dogfood'"), 'Missing dogfood handling in getPresetQueryKey');
+    assert.ok(html.includes("if (dogfoodInFlight) return;"), 'Missing double-autorun guard for dogfood');
+
+    // compressionRisk status pill (green pass / amber warn)
+    assert.ok(html.includes('id="pill-compression-risk"'), 'Missing pill-compression-risk element');
+    assert.ok(html.includes("crBuried === 0 ? 'pass' : 'warn'"), 'Missing pass/warn tone toggle for compressionRisk pill');
+    assert.ok(html.includes("Compression Risk: "), 'Missing Compression Risk label');
+
+    // Markdown report exporter includes Compression Risk + finding check ID (e.g. BURIED_NORMATIVE_CONSTRAINT)
+    assert.ok(html.includes("- **Compression Risk:**"), 'Missing Compression Risk line in buildMarkdownAuditReport');
+    assert.ok(html.includes("f.check && f.check !== sev"), 'Missing finding check ID preservation in buildMarkdownAuditReport');
+
+    // Compile all inline JavaScript <script> blocks (skip JSON-LD) to catch syntax errors
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    assert.ok(scripts.length >= 1, 'Expected inline JS script block in playground.html');
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-inline-${idx}.js` }));
+    }
+  });
+
+  it('audit_mcp_token_budget triggers BURIED_NORMATIVE_CONSTRAINT and buriedClauses > 0 on the Playground Bloated Schema preset', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const descMatch = html.match(/name:\s*'list_all_records',\s*description:\s*'([^']+)'/);
+    assert.ok(descMatch, 'Could not find list_all_records description in playground.html');
+    const report = await callTool('audit_mcp_token_budget', {
+      contextWindow: 128000,
+      toolsJson: JSON.stringify([
+        {
+          name: 'list_all_records',
+          description: descMatch[1],
+          inputSchema: {
+            type: 'object',
+            properties: {
+              filters: { type: 'array', items: { type: 'string' } },
+              tags: { type: 'array', items: { type: 'string' } }
+            }
+          }
+        }
+      ])
+    }, 4501);
+    const buried = report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(buried.length, 1, `Expected BURIED_NORMATIVE_CONSTRAINT on Bloated Schema preset, got ${JSON.stringify(report.findings)}`);
+    assert.equal(buried[0].severity, 'medium');
+    assert.equal(report.compressionRisk?.flaggedTools, 1);
+    assert.ok((report.compressionRisk?.buriedClauses || 0) > 0, 'Expected compressionRisk.buriedClauses > 0');
+  });
+
+  it('live 22-tool tools/list with contextWindow 200000 passes dogfood audit (95/100 PASS, <=5890 tok, 0 buried)', async () => {
+    const listResp = await callMcp('tools/list', {}, 4502);
+    const tools = listResp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      contextWindow: 200000,
+      toolsJson: JSON.stringify(tools)
+    }, 4503);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.score, 95);
+    assert.equal(report.contextWindow, 200000);
+    assert.ok(report.estimatedTokens <= 5890, `Expected <=5890 tokens, got ${report.estimatedTokens}`);
+    assert.equal(report.counts.high, 0);
+    assert.equal(report.counts.medium, 0);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
+    assert.equal(report.compressionRisk?.flaggedTools, 0);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+  });
+
+  it('server.json remains untouched at v2.2.0 and exact SHA-256 (Wave 45 guard)', () => {
+    const raw = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const parsed = JSON.parse(raw.toString('utf8'));
+    assert.equal(parsed.version, '2.2.0');
+    const actualSha = crypto.createHash('sha256').update(raw).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+

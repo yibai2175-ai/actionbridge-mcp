@@ -422,6 +422,16 @@
       color: #fecaca;
     }
 
+    .preset-btn.dogfood:hover, .preset-btn.dogfood.active {
+      background: rgba(12, 74, 110, 0.35);
+      border-color: #38bdf8;
+      color: #bae6fd;
+    }
+
+    .preset-btn.hidden {
+      display: none;
+    }
+
     .pg-field-label-row {
       display: flex;
       align-items: center;
@@ -624,6 +634,10 @@
       background: rgba(12, 74, 110, 0.35);
       border-color: #38bdf8;
       color: #7dd3fc;
+    }
+
+    .tele-pill.hidden {
+      display: none;
     }
 
     .pg-view-tabs {
@@ -1930,6 +1944,7 @@
                 <span class="pg-preset-label">1-Click Presets:</span>
                 <button type="button" class="preset-btn clean active" id="btn-preset-clean">Clean / Pass</button>
                 <button type="button" class="preset-btn broken" id="btn-preset-broken">Broken / Poisoned</button>
+                <button type="button" class="preset-btn dogfood hidden" id="btn-preset-dogfood">Self-Audit Live 22 Tools</button>
               </div>
 
               <div class="pg-field-label-row">
@@ -1969,6 +1984,7 @@
                 <span class="tele-pill" id="pill-latency">Latency: -- ms</span>
                 <span class="tele-pill" id="pill-verdict">Verdict: Ready</span>
                 <span class="tele-pill" id="pill-score">Score: --</span>
+                <span class="tele-pill hidden" id="pill-compression-risk">Compression Risk: --</span>
               </div>
 
               <div class="pg-summary-card" id="summary-card">
@@ -2882,6 +2898,14 @@
                   }
                 ], null, 2)
               }
+            },
+            dogfood: {
+              label: 'Self-Audit Live 22 Tools',
+              liveToolsList: true,
+              args: {
+                contextWindow: 200000,
+                toolsJson: '[]'
+              }
             }
           }
         },
@@ -3542,6 +3566,7 @@
       var elCat = document.getElementById('active-tool-cat');
       var elPresetClean = document.getElementById('btn-preset-clean');
       var elPresetBroken = document.getElementById('btn-preset-broken');
+      var elPresetDogfood = document.getElementById('btn-preset-dogfood');
       var elArgs = document.getElementById('args-input');
       var elJsonErr = document.getElementById('json-error');
       var elSchemaList = document.getElementById('schema-params-list');
@@ -3558,6 +3583,7 @@
       var elPillLatency = document.getElementById('pill-latency');
       var elPillVerdict = document.getElementById('pill-verdict');
       var elPillScore = document.getElementById('pill-score');
+      var elPillCompressionRisk = document.getElementById('pill-compression-risk');
       var elSummaryCard = document.getElementById('summary-card');
       var elSummaryLine = document.getElementById('summary-line');
       var elOutput = document.getElementById('response-output');
@@ -3576,7 +3602,9 @@
       }
 
       function getPresetQueryKey(tool, kind) {
-        var safeKind = kind === 'broken' ? 'broken' : 'clean';
+        var safeKind = (kind === 'dogfood' && tool && tool.presets && tool.presets.dogfood)
+          ? 'dogfood'
+          : (kind === 'broken' ? 'broken' : 'clean');
         var preset = tool && tool.presets ? tool.presets[safeKind] : null;
         var args = preset && preset.args && typeof preset.args === 'object' ? preset.args : null;
         if (args && typeof args.preset === 'string' && args.preset.trim()) {
@@ -3592,6 +3620,9 @@
         var p = String(rawPreset || '').trim().toLowerCase();
         if (!p || p === 'clean' || p === '0') return 'clean';
         if (p === 'broken' || p === '1') return 'broken';
+        if ((p === 'dogfood' || p === 'live' || p === 'self-audit' || p === '2') && tool && tool.presets && tool.presets.dogfood) {
+          return 'dogfood';
+        }
         if (tool && tool.presets) {
           var kinds = ['clean', 'broken'];
           for (var i = 0; i < kinds.length; i += 1) {
@@ -3701,20 +3732,100 @@
         elJsonErr.classList.remove('hidden');
       }
 
+      var dogfoodLoadSeq = 0;
+      var dogfoodInFlight = false;
+
+      async function loadLiveToolsListForDogfood(opts) {
+        var options = opts || {};
+        var tool = TOOLS[state.activeIndex];
+        if (!tool || !tool.presets || !tool.presets.dogfood || !tool.presets.dogfood.liveToolsList) {
+          return false;
+        }
+        var mySeq = ++dogfoodLoadSeq;
+        dogfoodInFlight = true;
+        clearError();
+        if (elPillVerdict) {
+          elPillVerdict.className = 'tele-pill info';
+          elPillVerdict.textContent = 'Verdict: Fetching...';
+        }
+        elOutput.textContent = '// Fetching live tools/list from POST /mcp for self-audit...';
+        try {
+          var resp = await fetch('/mcp', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: Date.now(),
+              method: 'tools/list',
+              params: {}
+            })
+          });
+          if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status + ' from POST /mcp tools/list');
+          }
+          var payload = await resp.json();
+          if (mySeq !== dogfoodLoadSeq || state.activePreset !== 'dogfood') return false;
+          var tools = payload && payload.result && Array.isArray(payload.result.tools) ? payload.result.tools : null;
+          if (!tools || tools.length === 0) {
+            throw new Error('POST /mcp tools/list returned no tools.');
+          }
+          elArgs.value = JSON.stringify({
+            contextWindow: 200000,
+            toolsJson: JSON.stringify(tools, null, 2)
+          }, null, 2);
+          clearError();
+          dogfoodInFlight = false;
+          if (options.autoRun) {
+            await runLiveMcp();
+          }
+          return true;
+        } catch (err) {
+          if (mySeq !== dogfoodLoadSeq) return false;
+          dogfoodInFlight = false;
+          showError('Failed to fetch live tools/list: ' + err.message);
+          if (elPillVerdict) {
+            elPillVerdict.className = 'tele-pill fail';
+            elPillVerdict.textContent = 'Verdict: FETCH_ERR';
+          }
+          elOutput.textContent = '// Failed to fetch live tools/list from /mcp: ' + err.message;
+          return false;
+        } finally {
+          if (mySeq === dogfoodLoadSeq) {
+            dogfoodInFlight = false;
+          }
+        }
+      }
+
       function setPreset(kind, opts) {
         var options = opts || {};
         var tool = TOOLS[state.activeIndex];
-        var safeKind = kind === 'broken' ? 'broken' : 'clean';
+        var hasDogfood = Boolean(tool && tool.presets && tool.presets.dogfood);
+        var safeKind = (kind === 'dogfood' && hasDogfood)
+          ? 'dogfood'
+          : (kind === 'broken' ? 'broken' : 'clean');
         state.activePreset = safeKind;
         var preset = tool.presets[safeKind];
         elPresetClean.classList.toggle('active', safeKind === 'clean');
         elPresetBroken.classList.toggle('active', safeKind === 'broken');
         elPresetClean.textContent = tool.presets.clean.label;
         elPresetBroken.textContent = tool.presets.broken.label;
+        if (elPresetDogfood) {
+          elPresetDogfood.classList.toggle('hidden', !hasDogfood);
+          elPresetDogfood.classList.toggle('active', safeKind === 'dogfood');
+          if (hasDogfood) {
+            elPresetDogfood.textContent = tool.presets.dogfood.label;
+          }
+        }
         elArgs.value = JSON.stringify(preset.args, null, 2);
         clearError();
         if (!options.skipUrlSync) {
           syncTab1Url(state.activeIndex, safeKind);
+        }
+        if (safeKind === 'dogfood' && preset.liveToolsList && options.skipLiveFetch !== true) {
+          loadLiveToolsListForDogfood({ autoRun: options.autoRun !== false });
         }
       }
 
@@ -3728,8 +3839,11 @@
         elCat.textContent = tool.category;
         renderSelector();
         renderSchema(tool);
-        setPreset(initialPreset, { skipUrlSync: true });
         resetTelemetry();
+        setPreset(initialPreset, {
+          skipUrlSync: true,
+          autoRun: options.autoRunDogfood !== false
+        });
         if (!options.skipUrlSync) {
           syncTab1Url(idx, state.activePreset);
         }
@@ -3744,6 +3858,10 @@
         elPillVerdict.textContent = 'Verdict: Ready';
         elPillScore.className = 'tele-pill';
         elPillScore.textContent = 'Score: --';
+        if (elPillCompressionRisk) {
+          elPillCompressionRisk.className = 'tele-pill hidden';
+          elPillCompressionRisk.textContent = 'Compression Risk: --';
+        }
         elSummaryCard.classList.remove('visible');
         elSummaryLine.textContent = '';
         state.lastParsed = null;
@@ -3838,13 +3956,31 @@
           elPillScore.textContent = 'Score: N/A';
         }
 
+        if (elPillCompressionRisk) {
+          var cr = parsed.compressionRisk;
+          if (cr && typeof cr === 'object' && typeof cr.buriedClauses === 'number') {
+            var crBuried = cr.buriedClauses;
+            var crFlagged = typeof cr.flaggedTools === 'number' ? cr.flaggedTools : 0;
+            var crTotal = typeof cr.totalNormativeClauses === 'number' ? cr.totalNormativeClauses : 0;
+            elPillCompressionRisk.className = 'tele-pill ' + (crBuried === 0 ? 'pass' : 'warn');
+            elPillCompressionRisk.textContent = 'Compression Risk: ' + crBuried + ' buried / ' + crTotal + ' clauses (' + crFlagged + ' flagged)';
+          } else {
+            elPillCompressionRisk.className = 'tele-pill hidden';
+            elPillCompressionRisk.textContent = 'Compression Risk: --';
+          }
+        }
+
         var note = '';
         if (parsed.summary && typeof parsed.summary.message === 'string') {
           note = parsed.summary.message;
         } else if (typeof parsed.fixCount === 'number' && typeof parsed.beforeScore === 'number') {
           note = 'Auto-fixed ' + parsed.fixCount + ' issue(s): ' + parsed.beforeScore + '/100 -> ' + parsed.afterScore + '/100 (' + parsed.afterVerdict + ').';
         } else if (typeof parsed.estimatedTokens === 'number') {
-          note = 'Estimated ' + parsed.estimatedTokens + ' tokens (' + parsed.contextPercent + '% of ' + parsed.contextWindow + ' context window).';
+          var crNote = '';
+          if (parsed.compressionRisk && typeof parsed.compressionRisk.buriedClauses === 'number') {
+            crNote = ' Compression risk: ' + parsed.compressionRisk.buriedClauses + ' buried / ' + (parsed.compressionRisk.totalNormativeClauses || 0) + ' normative clause(s) (' + (parsed.compressionRisk.flaggedTools || 0) + ' tool(s) flagged).';
+          }
+          note = 'Estimated ' + parsed.estimatedTokens + ' tokens (' + parsed.contextPercent + '% of ' + parsed.contextWindow + ' context window).' + crNote;
         } else if (parsed.counts && typeof parsed.counts.total === 'number') {
           note = parsed.counts.total + ' finding(s): ' + parsed.counts.high + ' high, ' + parsed.counts.medium + ' medium, ' + parsed.counts.low + ' low.';
         } else if (Array.isArray(parsed.findings)) {
@@ -3881,6 +4017,20 @@
         }
 
         var tool = TOOLS[state.activeIndex];
+        if (state.activePreset === 'dogfood' && tool && tool.presets && tool.presets.dogfood && tool.presets.dogfood.liveToolsList) {
+          if (dogfoodInFlight) return;
+          var rawToolsStr = typeof argsObj.toolsJson === 'string' ? argsObj.toolsJson.trim() : '';
+          if (!rawToolsStr || rawToolsStr === '[]') {
+            var loaded = await loadLiveToolsListForDogfood({ autoRun: false });
+            if (!loaded) return;
+            try {
+              argsObj = parseArgsTextarea();
+            } catch (err) {
+              showError('Invalid JSON arguments: ' + err.message);
+              return;
+            }
+          }
+        }
         var rpcPayload = {
           jsonrpc: '2.0',
           id: Date.now(),
@@ -4000,6 +4150,9 @@
 
       elPresetClean.addEventListener('click', function () { setPreset('clean'); });
       elPresetBroken.addEventListener('click', function () { setPreset('broken'); });
+      if (elPresetDogfood) {
+        elPresetDogfood.addEventListener('click', function () { setPreset('dogfood'); });
+      }
       elFormat.addEventListener('click', function () {
         clearError();
         try {
@@ -4157,9 +4310,11 @@
           } else if (Array.isArray(parsed.findings) && parsed.findings.length > 0) {
             parsed.findings.forEach(function (f) {
               var sev = f.severity || f.level || f.rule || f.code || 'INFO';
+              var checkId = (f.check && f.check !== sev) ? (' `' + f.check + '`') : '';
+              var targetLabel = f.target ? (' (' + f.target + ')') : '';
               var msg = f.message || f.title || f.description || f.detail || JSON.stringify(f);
               var fix = f.fix || f.remediation || '';
-              pushItem('**[' + sev + ']** ' + msg + (fix ? (' — *Fix:* ' + fix) : ''));
+              pushItem('**[' + sev + ']**' + checkId + targetLabel + ' ' + msg + (fix ? (' — *Fix:* ' + fix) : ''));
             });
           } else if (Array.isArray(parsed.recommended_fixes) && parsed.recommended_fixes.length > 0) {
             parsed.recommended_fixes.forEach(function (rf) {
@@ -4222,6 +4377,11 @@
         ];
         if (summaryNote) {
           md.push('- **Summary:** ' + summaryNote.replace(/\s+/g, ' ').trim());
+        }
+        if (parsed && parsed.compressionRisk && typeof parsed.compressionRisk === 'object' && typeof parsed.compressionRisk.buriedClauses === 'number') {
+          var cr = parsed.compressionRisk;
+          var crStatus = cr.buriedClauses === 0 ? 'PASS (0 buried)' : ('WARN (' + cr.buriedClauses + ' buried)');
+          md.push('- **Compression Risk:** **' + crStatus + '** · `' + (cr.flaggedTools || 0) + '` tool(s) flagged · `' + (cr.buriedClauses || 0) + '` buried / `' + (cr.totalNormativeClauses || 0) + '` normative clause(s)');
         }
         md.push('', '#### Findings & Remediation');
         if (items.length > 0) {
@@ -6388,7 +6548,11 @@
       if (initToolIdx >= 0) {
         var resolvedPreset = resolvePresetKind(TOOLS[initToolIdx], initPresetRaw);
         setMode('runner', { skipUrlSync: true });
-        selectTool(initToolIdx, { presetKind: resolvedPreset, skipUrlSync: true });
+        selectTool(initToolIdx, {
+          presetKind: resolvedPreset,
+          skipUrlSync: true,
+          autoRunDogfood: true
+        });
         if (initAutorun) {
           runLiveMcp();
         }
