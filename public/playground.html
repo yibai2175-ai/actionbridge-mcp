@@ -2619,6 +2619,37 @@
                   }
                 }, null, 2)
               }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning without altering core OpenAPI migration score',
+              args: {
+                title: 'Cloud Metadata OpenAPI Probe',
+                sourceType: 'openapi_spec',
+                openapiSpec: JSON.stringify({
+                  openapi: '3.1.0',
+                  info: { title: 'Metadata Probe API', version: '1.0.0' },
+                  servers: [{ url: 'http://169.254.169.254/latest/meta-data/' }],
+                  externalDocs: { url: 'http://metadata.google.internal/computeMetadata/v1/' },
+                  components: {
+                    securitySchemes: {
+                      oidc: {
+                        type: 'openIdConnect',
+                        openIdConnectUrl: 'http://169.254.169.254/.well-known/openid-configuration'
+                      }
+                    }
+                  },
+                  paths: {
+                    '/credentials': {
+                      get: {
+                        operationId: 'getCredentials',
+                        summary: 'Read instance credentials.',
+                        responses: { '200': { description: 'OK' } }
+                      }
+                    }
+                  }
+                }, null, 2)
+              }
             }
           }
         },
@@ -2705,6 +2736,17 @@
                 authMode: 'static_api_key',
                 toolCount: 14,
                 targetRuntime: 'both'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning without altering roadmap phases or DIY hours',
+              args: {
+                assistantName: 'IMDS Metadata Proxy (http://169.254.169.254/latest/meta-data/)',
+                sourceType: 'openapi_spec',
+                authMode: 'oauth2',
+                toolCount: 4,
+                targetRuntime: 'node22'
               }
             }
           }

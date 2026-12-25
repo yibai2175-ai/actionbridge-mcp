@@ -6,7 +6,7 @@ import express from 'express';
 import { initializeApp as initializeAdminApp, getApps as getAdminApps } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
-import { diagnoseMigration, generateExportBundle, isSafePublicHttpsUrl } from './lib/diagnose.mjs';
+import { diagnoseMigration, generateExportBundle, isSafePublicHttpsUrl, parseSpec } from './lib/diagnose.mjs';
 import { auditPhysicsLatex, autoFixPhysicsLatex } from './lib/latex-audit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -3732,6 +3732,189 @@ function evaluateToolsAndConfigSsrfAdvisory({ tools = [], mcpConfigObj = null } 
   }
 
   return evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces });
+}
+
+function normalizeSsrfCandidateUrl(raw) {
+  const u = String(raw || '').trim();
+  if (!u) return '';
+  if (/^(?:https?|wss?):\/\//i.test(u) || u.startsWith('//')) return u;
+  const colonCount = (u.match(/:/g) || []).length;
+  if (colonCount >= 2 && !u.startsWith('[') && /^[0-9a-f:.]+(?:%(?:25)?[a-z0-9_.-]+)?$/i.test(u)) {
+    return `http://[${u}]`;
+  }
+  return `http://${u}`;
+}
+
+function buildSsrfAdvisoryBundle(ssrfMetadataCheck) {
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+  const advisorySummary = {
+    total: advisoryChecks.length,
+    passed: advisoryChecks.filter((c) => c.status === 'PASS').length,
+    failed: advisoryChecks.filter((c) => c.status === 'FAIL').length,
+    skipped: advisoryChecks.filter((c) => c.status === 'SKIP').length,
+    warnings: advisoryWarnings.length,
+    ssrfStatus: ssrfMetadataCheck.status,
+    inspectedCount: ssrfMetadataCheck.evidence.inspectedCount,
+    blockedCount: ssrfMetadataCheck.findings.length
+  };
+  return { advisoryChecks, advisorySummary, advisoryWarnings };
+}
+
+function evaluateOpenApiSsrfAdvisory({ openapiRaw = '', legacyLink = '' } = {}) {
+  const ssrfSurfaces = [];
+  const seenKeys = new Set();
+
+  const pushSurface = (surface, rawUrl) => {
+    const normalized = normalizeSsrfCandidateUrl(rawUrl);
+    if (!normalized) return;
+    const key = `${surface}|${normalized}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    ssrfSurfaces.push({ surface, url: normalized });
+  };
+
+  const inspectStructuredValue = (surface, val) => {
+    if (typeof val !== 'string') return;
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    const candidates = extractSsrfCandidatesFromText(trimmed, { structured: true });
+    for (const cand of candidates) {
+      pushSurface(surface, cand.url);
+    }
+  };
+
+  const resolveLocalRef = (rootSpec, node, depth = 0, seen = new Set()) => {
+    if (!node || typeof node !== 'object' || depth > 6) return node;
+    if (typeof node.$ref !== 'string' || !node.$ref.startsWith('#/')) return node;
+    const ref = node.$ref;
+    if (seen.has(ref)) return node;
+    const parts = ref.slice(2).split('/').map((p) => p.replace(/~1/g, '/').replace(/~0/g, '~'));
+    let cur = rootSpec;
+    for (const part of parts) {
+      if (!cur || typeof cur !== 'object' || !Object.prototype.hasOwnProperty.call(cur, part)) return node;
+      cur = cur[part];
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(ref);
+    const resolved = resolveLocalRef(rootSpec, cur, depth + 1, nextSeen);
+    const { $ref: _ignored, ...siblings } = node;
+    return Object.keys(siblings).length && resolved && typeof resolved === 'object'
+      ? { ...resolved, ...siblings }
+      : resolved;
+  };
+
+  const inspectServerList = (servers, basePath) => {
+    if (!Array.isArray(servers)) return;
+    for (let i = 0; i < Math.min(servers.length, 50); i += 1) {
+      const srv = servers[i];
+      if (!srv || typeof srv !== 'object') continue;
+      if (typeof srv.url !== 'string' || !srv.url.trim()) continue;
+      const surface = `${basePath}[${i}].url`;
+      inspectStructuredValue(surface, srv.url);
+      if (srv.variables && typeof srv.variables === 'object' && !Array.isArray(srv.variables)) {
+        let expanded = srv.url;
+        let substituted = false;
+        for (const [varName, varDef] of Object.entries(srv.variables).slice(0, 20)) {
+          if (varDef && typeof varDef === 'object' && typeof varDef.default === 'string' && expanded.includes(`{${varName}}`)) {
+            expanded = expanded.replaceAll(`{${varName}}`, varDef.default);
+            substituted = true;
+          }
+        }
+        if (substituted && expanded !== srv.url) {
+          inspectStructuredValue(surface, expanded);
+        }
+      }
+    }
+  };
+
+  const parsed = parseSpec(openapiRaw);
+  const spec = parsed.ok && parsed.spec && typeof parsed.spec === 'object' ? parsed.spec : null;
+
+  if (spec) {
+    inspectServerList(spec.servers, 'servers');
+
+    if (spec.externalDocs && typeof spec.externalDocs === 'object') {
+      inspectStructuredValue('externalDocs.url', spec.externalDocs.url);
+    }
+
+    const OPENAPI_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+    if (spec.paths && typeof spec.paths === 'object') {
+      for (const [pathKey, rawPathItem] of Object.entries(spec.paths).slice(0, 200)) {
+        const pathItem = resolveLocalRef(spec, rawPathItem);
+        if (!pathItem || typeof pathItem !== 'object') continue;
+        inspectServerList(pathItem.servers, `paths.${pathKey}.servers`);
+        if (pathItem.externalDocs && typeof pathItem.externalDocs === 'object') {
+          inspectStructuredValue(`paths.${pathKey}.externalDocs.url`, pathItem.externalDocs.url);
+        }
+        for (const method of OPENAPI_METHODS) {
+          const op = pathItem[method];
+          if (!op || typeof op !== 'object') continue;
+          inspectServerList(op.servers, `paths.${pathKey}.${method}.servers`);
+          if (op.externalDocs && typeof op.externalDocs === 'object') {
+            inspectStructuredValue(`paths.${pathKey}.${method}.externalDocs.url`, op.externalDocs.url);
+          }
+        }
+      }
+    }
+
+    const schemes = spec.components && typeof spec.components === 'object' && spec.components.securitySchemes;
+    if (schemes && typeof schemes === 'object') {
+      for (const [schemeName, rawScheme] of Object.entries(schemes).slice(0, 50)) {
+        const scheme = resolveLocalRef(spec, rawScheme);
+        if (!scheme || typeof scheme !== 'object') continue;
+        const base = `components.securitySchemes.${schemeName}`;
+        if (typeof scheme.openIdConnectUrl === 'string') {
+          inspectStructuredValue(`${base}.openIdConnectUrl`, scheme.openIdConnectUrl);
+        }
+        if (scheme.flows && typeof scheme.flows === 'object') {
+          for (const [flowName, flowObj] of Object.entries(scheme.flows).slice(0, 10)) {
+            if (!flowObj || typeof flowObj !== 'object') continue;
+            for (const field of ['authorizationUrl', 'tokenUrl', 'refreshUrl']) {
+              if (typeof flowObj[field] === 'string') {
+                inspectStructuredValue(`${base}.flows.${flowName}.${field}`, flowObj[field]);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (typeof legacyLink === 'string' && legacyLink.trim()) {
+    inspectStructuredValue('legacyLink', legacyLink.trim().slice(0, 2048));
+  }
+
+  return buildSsrfAdvisoryBundle(evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces }));
+}
+
+function evaluateMigrationPlanSsrfAdvisory(args = {}) {
+  const ssrfSurfaces = [];
+  const seenKeys = new Set();
+
+  const pushSurface = (surface, rawUrl) => {
+    const normalized = normalizeSsrfCandidateUrl(rawUrl);
+    if (!normalized) return;
+    const key = `${surface}|${normalized}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    ssrfSurfaces.push({ surface, url: normalized });
+  };
+
+  if (args && typeof args === 'object') {
+    for (const [key, val] of Object.entries(args).slice(0, 20)) {
+      if (typeof val !== 'string') continue;
+      const clipped = val.trim().slice(0, 2048);
+      if (!clipped) continue;
+      const isUrlField = key !== 'assistantName' && /(?:url|uri|link|endpoint|host|server|target|origin|redirect)/i.test(key);
+      const candidates = extractSsrfCandidatesFromText(clipped, { structured: isUrlField });
+      for (const cand of candidates) {
+        pushSurface(key, cand.url);
+      }
+    }
+  }
+
+  return buildSsrfAdvisoryBundle(evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces }));
 }
 
 function auditMcpHttpHeaders({
@@ -10895,7 +11078,11 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           systemPrompt: String(args.systemPrompt || '').slice(0, 20000),
           openapiRaw
         });
-        out = { ...diag, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
+        const ssrfAdvisory = evaluateOpenApiSsrfAdvisory({
+          openapiRaw,
+          legacyLink: String(args.legacyLink || '').slice(0, 2048)
+        });
+        out = { ...diag, ...ssrfAdvisory, workbenchUrl: baseUrl, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'audit_physics_latex') {
         const latexText = String(args.latexText || '');
         if (!latexText.trim()) throw new Error('latexText is required.');
@@ -11102,6 +11289,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           : 'both';
         const needsOAuthWrap = authMode === 'static_api_key' || authMode === 'bearer_token';
         const estimatedDiyHours = Math.round((needsOAuthWrap ? 10 : 5) + toolCount * 1.25);
+        const ssrfAdvisory = evaluateMigrationPlanSsrfAdvisory(args);
         out = {
           assistantName,
           sourceType,
@@ -11145,6 +11333,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
               url: 'https://yibai4.gumroad.com/l/tzjabr'
             }
           ],
+          ...ssrfAdvisory,
           workbenchUrl: baseUrl,
           guideUrl: 'https://yibai2175-ai.github.io/rfc-9728-oauth-mcp-guide/'
         };

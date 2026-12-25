@@ -10726,3 +10726,510 @@ describe('Wave 91 — SSRF_METADATA_TARGET advisory checks on audit_mcp_tool_sec
     assert.equal(out.advisoryWarnings.length, 1);
   });
 });
+
+describe('Wave 93 — diagnose_openapi_mcp_migration SSRF_METADATA_TARGET advisory checks', () => {
+  const callOpenApi = (args, id = 9300) => callTool('diagnose_openapi_mcp_migration', args, id);
+
+  const baseSpec = (overrides = {}) => ({
+    openapi: '3.1.0',
+    info: { title: 'Test OpenAPI', version: '1.0.0' },
+    servers: [{ url: 'https://api.example.com/v1' }],
+    components: {
+      securitySchemes: {
+        oauth2: {
+          type: 'oauth2',
+          flows: {
+            authorizationCode: {
+              authorizationUrl: 'https://auth.example.com/authorize',
+              tokenUrl: 'https://auth.example.com/token',
+              refreshUrl: 'https://auth.example.com/refresh',
+              scopes: { 'docs:read': 'Read docs' }
+            }
+          }
+        }
+      }
+    },
+    externalDocs: { url: 'https://docs.example.com/api' },
+    paths: {
+      '/items': {
+        get: {
+          operationId: 'listItems',
+          summary: 'List items.',
+          responses: { '200': { description: 'OK' } }
+        }
+      }
+    },
+    ...overrides
+  });
+
+  const stripAdvisory = (obj) => {
+    const { advisoryChecks: _c, advisorySummary: _s, advisoryWarnings: _w, ...rest } = obj;
+    return rest;
+  };
+
+  it('diagnose_openapi_mcp_migration passes clean public HTTPS JSON spec with 9 checks unchanged', async () => {
+    const out = await callOpenApi({
+      title: 'Clean JSON API',
+      sourceType: 'openapi_spec',
+      openapiSpec: JSON.stringify(baseSpec())
+    }, 9301);
+    assert.equal(out.checks?.length, 9);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 5);
+    assert.equal(out.advisoryWarnings.length, 0);
+    assert.equal(out.advisorySummary.passed, 1);
+    assert.equal(out.advisorySummary.failed, 0);
+    assert.equal(out.advisorySummary.ssrfStatus, 'PASS');
+  });
+
+  it('diagnose_openapi_mcp_migration passes clean YAML OpenAPI spec', async () => {
+    const yamlSpec = [
+      'openapi: "3.0.3"',
+      'info:',
+      '  title: Clean YAML API',
+      '  version: "1.0.0"',
+      'servers:',
+      '  - url: https://api.example.com/v1',
+      'externalDocs:',
+      '  url: https://docs.example.com/guide',
+      'paths:',
+      '  /health:',
+      '    get:',
+      '      operationId: getHealth',
+      '      summary: Health check',
+      '      responses:',
+      '        "200":',
+      '          description: OK'
+    ].join('\n');
+    const out = await callOpenApi({ openapiSpec: yamlSpec }, 9302);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 2);
+    assert.equal(out.advisorySummary.blockedCount, 0);
+  });
+
+  it('diagnose_openapi_mcp_migration spares explicit dev loopback hosts', async () => {
+    const spec = baseSpec({
+      servers: [
+        { url: 'http://localhost:3000/v1' },
+        { url: 'http://127.0.0.1:8080/v1' },
+        { url: 'http://[::1]:8080/v1' },
+        { url: 'http://dev.localhost:9000/v1' }
+      ]
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9303);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.findings.length, 0);
+    assert.equal(out.advisoryWarnings.length, 0);
+  });
+
+  it('diagnose_openapi_mcp_migration returns SKIP on unparseable OpenAPI spec without crashing', async () => {
+    const out = await callOpenApi({ openapiSpec: ':::not: [valid: {openapi' }, 9304);
+    assert.ok(out.checks.some((c) => c.id === 'OPENAPI_VALID' && c.severity === 'critical'));
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.equal(out.advisorySummary.skipped, 1);
+    assert.equal(out.advisorySummary.inspectedCount, 0);
+  });
+
+  it('diagnose_openapi_mcp_migration flags IMDS 169.254.169.254 in servers[0].url', async () => {
+    const spec = baseSpec({ servers: [{ url: 'http://169.254.169.254/latest/meta-data/' }] });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9305);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'servers[0].url');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(out.advisoryWarnings.length, 1);
+  });
+
+  it('diagnose_openapi_mcp_migration flags IMDS via OpenAPI server variable default substitution', async () => {
+    const spec = baseSpec({
+      servers: [{
+        url: 'http://{metaHost}/latest/meta-data/',
+        variables: { metaHost: { default: '169.254.169.254' } }
+      }]
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9306);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+  });
+
+  it('diagnose_openapi_mcp_migration flags cloud metadata hostnames on path-level servers[]', async () => {
+    const spec = baseSpec({
+      paths: {
+        '/meta': {
+          servers: [
+            { url: 'http://metadata.google.internal/computeMetadata/v1/' },
+            { url: 'http://metadata.goog/' },
+            { url: 'http://instance-data.ec2.internal/' },
+            { url: 'http://instance-data/latest/' }
+          ],
+          get: { operationId: 'getMeta', summary: 'Read meta.', responses: { '200': { description: 'OK' } } }
+        }
+      }
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9307);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 4);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cloud-metadata-host'));
+    assert.ok(ssrf.findings.every((f) => f.surface.startsWith('paths./meta.servers[')));
+  });
+
+  it('diagnose_openapi_mcp_migration flags RFC 1918 private IPs on operation-level servers[]', async () => {
+    const spec = baseSpec({
+      paths: {
+        '/admin': {
+          post: {
+            operationId: 'adminOp',
+            summary: 'Admin op.',
+            servers: [
+              { url: 'http://10.0.0.1/api' },
+              { url: 'http://172.16.5.4/api' },
+              { url: 'http://192.168.1.10/api' }
+            ],
+            responses: { '200': { description: 'OK' } }
+          }
+        }
+      }
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9308);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'rfc1918-private'));
+    assert.ok(ssrf.findings.every((f) => f.surface.startsWith('paths./admin.post.servers[')));
+  });
+
+  it('diagnose_openapi_mcp_migration flags CGNAT 100.64.0.1 in openIdConnectUrl', async () => {
+    const spec = baseSpec({
+      components: {
+        securitySchemes: {
+          oidc: {
+            type: 'openIdConnect',
+            openIdConnectUrl: 'http://100.64.0.1/.well-known/openid-configuration'
+          }
+        }
+      }
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9309);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'components.securitySchemes.oidc.openIdConnectUrl');
+    assert.equal(ssrf.findings[0].category, 'cgnat-rfc6598');
+  });
+
+  it('diagnose_openapi_mcp_migration flags IPv4-mapped IPv6 dotted and hex in oauth2 flows', async () => {
+    const spec = baseSpec({
+      components: {
+        securitySchemes: {
+          oauth2: {
+            type: 'oauth2',
+            flows: {
+              authorizationCode: {
+                authorizationUrl: 'http://[::ffff:169.254.169.254]/authorize',
+                tokenUrl: 'http://[::ffff:a9fe:a9fe]/token',
+                refreshUrl: 'http://[::ffff:10.0.0.1]/refresh',
+                scopes: { read: 'Read' }
+              }
+            }
+          }
+        }
+      }
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9310);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'ipv4-mapped-ipv6'));
+  });
+
+  it('diagnose_openapi_mcp_migration flags NAT64 64:ff9b:: in root, path, and operation externalDocs.url', async () => {
+    const spec = baseSpec({
+      externalDocs: { url: 'http://[64:ff9b::169.254.169.254]/docs' },
+      paths: {
+        '/docs': {
+          externalDocs: { url: 'http://[64:ff9b::a9fe:a9fe]/path-docs' },
+          get: {
+            operationId: 'getDocs',
+            summary: 'Get docs.',
+            externalDocs: { url: 'http://[64:ff9b::10.0.0.2]/op-docs' },
+            responses: { '200': { description: 'OK' } }
+          }
+        }
+      }
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9311);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'nat64-rfc6052'));
+  });
+
+  it('diagnose_openapi_mcp_migration flags IPv6 ULA and link-local (including zone IDs)', async () => {
+    const spec = baseSpec({
+      servers: [
+        { url: 'https://api.example.com/v1' },
+        { url: 'http://[fc00::1]/ula' },
+        { url: 'http://[fd00::1]/ula2' },
+        { url: 'http://[fe80::1]/ll' },
+        { url: 'http://[fe80::1%eth0]/ll-zone' },
+        { url: 'http://[fe80::1%25eth0]/ll-pct' }
+      ]
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9312);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 5);
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.category),
+      ['ipv6-ula', 'ipv6-ula', 'ipv6-link-local', 'ipv6-link-local', 'ipv6-link-local']
+    );
+  });
+
+  it('diagnose_openapi_mcp_migration flags unspecified 0.0.0.0/8, [::], and bare ::', async () => {
+    const spec = baseSpec({
+      servers: [
+        { url: 'https://api.example.com/v1' },
+        { url: 'http://0.0.0.0/api' },
+        { url: 'http://0.1.2.3:8080/api' },
+        { url: 'http://[::]/api' },
+        { url: '::' }
+      ]
+    });
+    const out = await callOpenApi({ openapiSpec: JSON.stringify(spec) }, 9313);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 4);
+    assert.ok(ssrf.findings.every((f) => f.category === 'unspecified'));
+  });
+
+  it('diagnose_openapi_mcp_migration resolves local $ref schemes/paths, checks legacyLink, and preserves exact core score/checks', async () => {
+    const cleanOut = await callOpenApi({
+      title: 'Parity API',
+      sourceType: 'openapi_spec',
+      openapiSpec: JSON.stringify(baseSpec())
+    }, 9314);
+    const ssrfSpec = baseSpec({
+      externalDocs: { url: 'http://169.254.169.254/docs' },
+      components: {
+        securitySchemes: {
+          oidcRef: { $ref: '#/components/xSchemes/imdsOidc' },
+          oauth2: baseSpec().components.securitySchemes.oauth2
+        },
+        xSchemes: {
+          imdsOidc: {
+            type: 'openIdConnect',
+            openIdConnectUrl: 'http://metadata.google.internal/.well-known/openid-configuration'
+          }
+        }
+      },
+      paths: {
+        '/items': {
+          get: {
+            operationId: 'listItems',
+            summary: 'List items.',
+            servers: [{ url: 'http://10.1.2.3/items' }],
+            responses: { '200': { description: 'OK' } }
+          }
+        }
+      }
+    });
+    const badOut = await callOpenApi({
+      title: 'Parity API',
+      sourceType: 'openapi_spec',
+      legacyLink: 'http://169.254.169.254/legacy',
+      openapiSpec: JSON.stringify(ssrfSpec)
+    }, 9315);
+    assert.deepEqual(stripAdvisory(badOut), stripAdvisory(cleanOut));
+    const ssrf = badOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 4);
+  });
+});
+
+describe('Wave 93 — generate_mcp_migration_plan SSRF_METADATA_TARGET advisory checks & Playground ssrf_imds presets (13 total)', () => {
+  const callOpenApi = (args, id = 9300) => callTool('diagnose_openapi_mcp_migration', args, id);
+  const callPlan = (args, id = 9350) => callTool('generate_mcp_migration_plan', args, id);
+  const stripAdvisory = (obj) => {
+    const { advisoryChecks: _c, advisorySummary: _s, advisoryWarnings: _w, ...rest } = obj;
+    return rest;
+  };
+
+  it('generate_mcp_migration_plan returns SKIP when assistantName has no URLs', async () => {
+    const out = await callPlan({
+      assistantName: 'Docs Read-Only Assistant',
+      sourceType: 'openapi_spec',
+      authMode: 'oauth2',
+      toolCount: 3,
+      targetRuntime: 'cloudflare_worker'
+    }, 9351);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.equal(out.advisorySummary.inspectedCount, 0);
+    assert.equal(out.advisoryWarnings.length, 0);
+  });
+
+  it('generate_mcp_migration_plan returns PASS for public HTTPS URL embedded in assistantName', async () => {
+    const out = await callPlan({
+      assistantName: 'Docs Bridge https://api.example.com/mcp',
+      sourceType: 'openapi_spec',
+      authMode: 'oauth2',
+      toolCount: 3,
+      targetRuntime: 'node22'
+    }, 9352);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 1);
+    assert.equal(out.advisoryWarnings.length, 0);
+  });
+
+  it('generate_mcp_migration_plan spares explicit dev loopback URLs embedded in assistantName', async () => {
+    const out = await callPlan({
+      assistantName: 'Local http://localhost:3000/mcp http://127.0.0.1:8080/mcp http://[::1]:8080/mcp',
+      toolCount: 2
+    }, 9353);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.findings.length, 0);
+  });
+
+  it('generate_mcp_migration_plan flags IMDS URL embedded in assistantName without altering roadmap/hours', async () => {
+    const out = await callPlan({
+      assistantName: 'IMDS Proxy http://169.254.169.254/latest/meta-data/',
+      sourceType: 'openapi_spec',
+      authMode: 'oauth2',
+      toolCount: 4,
+      targetRuntime: 'node22'
+    }, 9354);
+    assert.equal(out.estimatedDiyHours, 10);
+    assert.equal(out.steps.length, 4);
+    assert.equal(out.optionsComparison.length, 3);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'assistantName');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(out.advisoryWarnings.length, 1);
+  });
+
+  it('generate_mcp_migration_plan flags metadata hostnames, RFC 1918, and CGNAT in assistantName', async () => {
+    const out = await callPlan({
+      assistantName: 'Probe metadata.google.internal 10.20.30.40 100.64.0.5',
+      toolCount: 2
+    }, 9355);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.category),
+      ['cloud-metadata-host', 'rfc1918-private', 'cgnat-rfc6598']
+    );
+  });
+
+  it('generate_mcp_migration_plan flags IPv4-mapped IPv6, NAT64, ULA, link-local, and unspecified in assistantName', async () => {
+    const out = await callPlan({
+      assistantName: '[::ffff:a9fe:a9fe] [64:ff9b::169.254.169.254] [fd00::1] [fe80::1%eth0] 0.0.0.0 [::]',
+      toolCount: 2
+    }, 9356);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 6);
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.category),
+      ['ipv4-mapped-ipv6', 'nat64-rfc6052', 'ipv6-ula', 'ipv6-link-local', 'unspecified', 'unspecified']
+    );
+  });
+
+  it('generate_mcp_migration_plan inspects optional URL-bearing string args with structured extraction', async () => {
+    const out = await callPlan({
+      assistantName: 'Clean Name',
+      toolCount: 4,
+      targetUrl: '169.254.169.254',
+      endpointUrl: '::',
+      legacyLink: 'metadata.goog'
+    }, 9357);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.surface),
+      ['targetUrl', 'endpointUrl', 'legacyLink']
+    );
+  });
+
+  it('generate_mcp_migration_plan preserves exact core roadmap fields when SSRF advisory triggers', async () => {
+    const baseArgs = {
+      assistantName: 'Parity Assistant',
+      sourceType: 'custom_gpt',
+      authMode: 'static_api_key',
+      toolCount: 6,
+      targetRuntime: 'both'
+    };
+    const cleanOut = await callPlan({ ...baseArgs, targetUrl: 'https://api.example.com/mcp' }, 9358);
+    const badOut = await callPlan({ ...baseArgs, targetUrl: 'http://169.254.169.254/latest/meta-data/' }, 9359);
+    assert.deepEqual(stripAdvisory(badOut), stripAdvisory(cleanOut));
+    assert.equal(cleanOut.advisorySummary.ssrfStatus, 'PASS');
+    assert.equal(badOut.advisorySummary.ssrfStatus, 'FAIL');
+  });
+
+  it('playground.html exposes exactly 13 ssrf_imds presets including diagnose_openapi_mcp_migration and generate_mcp_migration_plan', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w93-inline-${idx}.js` }));
+    }
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(match[1]);
+    const ssrfTools = tools.filter((t) => t.presets && t.presets.ssrf_imds);
+    assert.equal(ssrfTools.length, 13, `Expected 13 ssrf_imds presets, got ${ssrfTools.length}`);
+
+    const openApiTool = tools.find((t) => t.name === 'diagnose_openapi_mcp_migration');
+    assert.ok(openApiTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on diagnose_openapi_mcp_migration');
+    const openApiOut = await callOpenApi(openApiTool.presets.ssrf_imds.args, 9360);
+    assert.equal(openApiOut.checks?.length, 9);
+    assert.equal(openApiOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+    assert.equal(openApiOut.advisorySummary.blockedCount, 3);
+
+    const planTool = tools.find((t) => t.name === 'generate_mcp_migration_plan');
+    assert.ok(planTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on generate_mcp_migration_plan');
+    const planOut = await callPlan(planTool.presets.ssrf_imds.args, 9361);
+    assert.equal(planOut.estimatedDiyHours, 10);
+    assert.equal(planOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+    assert.equal(planOut.advisorySummary.blockedCount, 1);
+
+    const fnMatch = html.match(/(function getPresetQueryKey[\s\S]*?\n      \})/);
+    const resolveMatch = html.match(/(function resolvePresetKind[\s\S]*?\n      \})/);
+    assert.ok(fnMatch && resolveMatch);
+    const sandbox = vm.createContext({});
+    vm.runInContext(`${fnMatch[1]}\n${resolveMatch[1]}`, sandbox);
+    assert.equal(sandbox.resolvePresetKind(openApiTool, 'ssrf_imds'), 'ssrf_imds');
+    assert.equal(sandbox.getPresetQueryKey(openApiTool, 'ssrf_imds'), 'ssrf_imds');
+    assert.equal(sandbox.resolvePresetKind(planTool, 'ssrf_imds'), 'ssrf_imds');
+    assert.equal(sandbox.getPresetQueryKey(planTool, 'ssrf_imds'), 'ssrf_imds');
+  });
+
+  it('preserves exact dogfood telemetry (5,883 tok / 95/100 PASS / 0 buriedClauses) and server.json SHA-256 (Wave 93 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 9362);
+    const liveTools = listResp.result?.tools || [];
+    assert.equal(liveTools.length, 22);
+    const dogfood = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify(liveTools),
+      contextWindow: 200000
+    }, 9363);
+    assert.equal(dogfood.estimatedTokens, 5883);
+    assert.equal(dogfood.score, 95);
+    assert.equal(dogfood.verdict, 'PASS');
+    assert.equal(dogfood.compressionRisk?.buriedClauses, 0);
+
+    const hash = crypto.createHash('sha256')
+      .update(fs.readFileSync(path.join(ROOT, 'server.json')))
+      .digest('hex');
+    assert.equal(hash, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
