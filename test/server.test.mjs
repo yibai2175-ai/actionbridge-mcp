@@ -2126,13 +2126,13 @@ describe('Wave 27 — /showcase Bundle Savings & Currency Estimator + /llms.txt 
     assert.ok(html.includes('overflow-wrap: anywhere;'), 'showcase.html missing overflow-wrap: anywhere');
   });
 
-  it('OPSEC: showcase.html only references the 12 verified Gumroad slugs', () => {
+  it('OPSEC: showcase.html only references the 11 verified active Gumroad slugs (excluding yjrbd pending billing confirmation)', () => {
     const html = fs.readFileSync(path.join(ROOT, 'public/showcase.html'), 'utf8');
-    const allowed = new Set(['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'yjrbd', 'kodakm']);
+    const allowed = new Set(['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'kodakm']);
     const found = [...html.matchAll(/https:\/\/yibai4\.gumroad\.com\/l\/([a-z0-9-]+)/gi)].map((m) => m[1]);
-    assert.equal(new Set(found).size, 12, `Expected 12 unique verified Gumroad slugs, got ${new Set(found).size}`);
+    assert.equal(new Set(found).size, 11, `Expected 11 unique verified active Gumroad slugs, got ${new Set(found).size}`);
     for (const s of found) {
-      assert.ok(allowed.has(s), `Unexpected unverified Gumroad slug in showcase.html: ${s}`);
+      assert.ok(allowed.has(s), `Unexpected or paused Gumroad slug in showcase.html: ${s}`);
     }
   });
 });
@@ -5422,6 +5422,89 @@ describe('Wave 45 — Playground Compression Risk Pill, Markdown Report & Live S
     assert.equal(parsed.version, '2.2.0');
     const actualSha = crypto.createHash('sha256').update(raw).digest('hex');
     assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+describe('Wave 47 — /showcase, / & /claim Wave 45 CRO Sync & Honesty Guards', () => {
+  it('GET /showcase exposes 5,883 tok / 95/100 PASS, preset=dogfood CTA, BURIED_NORMATIVE_CONSTRAINT, Glama TDQS 4.2/5.0, EARLY19 copy button & Bundle v5.0', async () => {
+    const res = await fetch(`${BASE_URL}/showcase`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    for (const needle of [
+      '5,883',
+      '95/100 PASS',
+      'preset=dogfood',
+      'BURIED_NORMATIVE_CONSTRAINT',
+      'Self-Audit Live 22 Tools',
+      'Glama MCP Connector (TDQS 4.2/5.0)',
+      '30/30 EN/JP Browser Tools (60 pages)',
+      'data-copy-code="EARLY19"',
+      'All-Access Bundle v5.0 (Packs 01–06)'
+    ]) {
+      assert.ok(html.includes(needle), `/showcase missing "${needle}"`);
+    }
+    assert.equal(html.includes('v6.4 Master'), false, '/showcase still contains stale v6.4 Master bundle heading');
+    assert.equal(/Glama Grade A/i.test(html), false, '/showcase contains hardcoded Glama Grade A');
+    assert.equal(/pack06-production-mcp-oauth21-kit/i.test(html), false, '/showcase contains banned slug');
+    assert.equal(html.includes('yibai4.gumroad.com/l/yjrbd'), false, '/showcase must not link yjrbd pending billing confirmation');
+  });
+
+  it('GET / exposes 5,883 tok / 95/100 PASS, preset=dogfood CTA, BURIED_NORMATIVE_CONSTRAINT, EARLY19 copy control, Glama TDQS 4.2/5.0 & zero yjrbd link', async () => {
+    const res = await fetch(`${BASE_URL}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    for (const needle of [
+      '5,883',
+      '95/100 PASS',
+      'preset=dogfood',
+      'BURIED_NORMATIVE_CONSTRAINT',
+      'Self-Audit Live 22 Tools',
+      'Glama MCP Connector (TDQS 4.2/5.0)',
+      '30/30 EN/JP Browser Tools (60 pages)',
+      'data-copy-code="EARLY19"'
+    ]) {
+      assert.ok(html.includes(needle), `/ missing "${needle}"`);
+    }
+    assert.equal(/Glama Grade A/i.test(html), false, '/ contains hardcoded Glama Grade A');
+    assert.equal(/pack06-production-mcp-oauth21-kit/i.test(html), false, '/ contains banned slug');
+    assert.equal(html.includes('yibai4.gumroad.com/l/yjrbd'), false, '/ must not link yjrbd pending billing confirmation');
+  });
+
+  it('GET /claim lists exact verified vault ZIP sizes, preset=dogfood CTA, zero Glama Grade A, zero banned slug & valid HTML', async () => {
+    const res = await fetch(`${BASE_URL}/claim`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    for (const needle of [
+      'preset=dogfood',
+      'Self-Audit Live 22 Tools',
+      'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip (548 KB)',
+      'Yibai_Studio_All_Access_STEM_Creator_Bundle_v5.0.zip (20.35 MB)',
+      'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v4.0.zip (57 KB)',
+      'STEM_Visual_Explainer_Kit_v3.0.zip (3.46 MB)',
+      'AI_Physics_Referee_CrossAudit_SymPy_Kit_v3.0.zip (1.67 MB)',
+      'Pack03_Visual_Algorithms_Quantum_Python_Suite_v2.0.zip (3.92 MB)',
+      'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v2.0.zip (5.29 MB)',
+      'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v2.0.zip (5.95 MB)'
+    ]) {
+      assert.ok(html.includes(needle), `/claim missing "${needle}"`);
+    }
+    assert.equal(/Glama Grade A/i.test(html), false, '/claim contains hardcoded Glama Grade A');
+    assert.equal(/pack06-production-mcp-oauth21-kit/i.test(html), false, '/claim contains banned slug');
+  });
+
+  it('live 22-tool tools/list dogfood audit invariant stays 5,883 tok / 95/100 PASS / 0 buriedClauses (Wave 47 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 4701);
+    const tools = listResp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      contextWindow: 200000,
+      toolsJson: JSON.stringify(tools)
+    }, 4702);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.score, 95);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
   });
 });
 
