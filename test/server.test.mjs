@@ -5237,4 +5237,99 @@ describe('Wave 42 — ActionBridge /mcp Token Diet & Self-Audit Dogfooding', () 
   });
 });
 
+describe('Wave 44 — Normative Constraint Compression-Survival Linter (BURIED_NORMATIVE_CONSTRAINT)', () => {
+  it('flags verbose description (>=320 chars) with buried normative/safety clauses at tail as medium', async () => {
+    const verboseBuried = [
+      'Synchronizes project workspace items, metadata indexes, tags, attachments, comments, and historical activity snapshots across remote storage mirrors for reporting pipelines and archival dashboards.',
+      'Returns structured status summaries for each processed collection batch so orchestration jobs can verify replication parity across environments.',
+      'Note: this endpoint is rate limited and must not delete existing records without explicit user approval.'
+    ].join(' ');
+    assert.ok(verboseBuried.length >= 320, `Fixture should be >= 320 chars, got ${verboseBuried.length}`);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify([{
+        name: 'sync_workspace_items',
+        description: verboseBuried,
+        inputSchema: { type: 'object', properties: { workspaceId: { type: 'string', maxLength: 64 } }, required: ['workspaceId'] }
+      }])
+    }, 4401);
+    const buried = report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(buried.length, 1, `Expected 1 BURIED_NORMATIVE_CONSTRAINT finding, got ${JSON.stringify(report.findings)}`);
+    assert.equal(buried[0].severity, 'medium');
+    assert.equal(buried[0].target, 'sync_workspace_items');
+    assert.equal(buried[0].fix, 'Move normative/safety constraint into the first sentence (<160 chars) or enforce in server-side schema/policy.');
+    assert.equal(report.compressionRisk?.flaggedTools, 1);
+    assert.ok((report.compressionRisk?.totalNormativeClauses || 0) >= 3);
+    assert.ok((report.compressionRisk?.buriedClauses || 0) >= 3);
+  });
 
+  it('does NOT trigger BURIED_NORMATIVE_CONSTRAINT when constraints appear in the first sentence (<160 chars)', async () => {
+    const frontLoaded = [
+      'Rate limited; must not delete records without explicit user approval.',
+      'Synchronizes project workspace items, metadata indexes, tags, attachments, comments, and historical activity snapshots across remote storage mirrors for reporting pipelines and archival dashboards.',
+      'Returns structured status summaries for each processed collection batch so orchestration jobs can inspect replication parity across environments.'
+    ].join(' ');
+    assert.ok(frontLoaded.length >= 320, `Fixture should be >= 320 chars, got ${frontLoaded.length}`);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify([{
+        name: 'sync_workspace_items',
+        description: frontLoaded,
+        inputSchema: { type: 'object', properties: { workspaceId: { type: 'string', maxLength: 64 } }, required: ['workspaceId'] }
+      }])
+    }, 4402);
+    const buried = report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(buried.length, 0, `Expected 0 BURIED_NORMATIVE_CONSTRAINT findings, got ${JSON.stringify(buried)}`);
+    assert.equal(report.compressionRisk?.flaggedTools, 0);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+    assert.ok((report.compressionRisk?.totalNormativeClauses || 0) >= 3);
+  });
+
+  it('does NOT false-positive on concise descriptions (<320 chars) even with tail constraints', async () => {
+    const concise = 'Synchronizes workspace items and metadata indexes across remote storage mirrors for reporting pipelines and dashboards. Note: rate limited; must not delete records or overwrite snapshots without explicit approval.';
+    assert.ok(concise.length < 320, `Fixture should be < 320 chars, got ${concise.length}`);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify([{
+        name: 'sync_workspace_items',
+        description: concise,
+        inputSchema: { type: 'object', properties: { workspaceId: { type: 'string', maxLength: 64 } }, required: ['workspaceId'] }
+      }])
+    }, 4403);
+    const buried = report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(buried.length, 0, `Expected 0 BURIED_NORMATIVE_CONSTRAINT findings for concise desc, got ${JSON.stringify(buried)}`);
+    assert.equal(report.compressionRisk?.flaggedTools, 0);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+    assert.ok((report.compressionRisk?.totalNormativeClauses || 0) >= 3);
+  });
+
+  it('catches buried normative constraint in long (>500 chars) prose at char 220 via 180-char cutoff cap', async () => {
+    const longDesc = `${'A'.repeat(210)} Do not overwrite production data. ${'B'.repeat(320)}`;
+    assert.ok(longDesc.length > 500);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify([{
+        name: 'write_snapshot',
+        description: longDesc,
+        inputSchema: { type: 'object', properties: { id: { type: 'string', maxLength: 32 } } }
+      }])
+    }, 4404);
+    const buried = report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(buried.length, 1);
+    assert.equal(buried[0].severity, 'medium');
+    assert.equal(report.compressionRisk?.flaggedTools, 1);
+    assert.ok((report.compressionRisk?.buriedClauses || 0) >= 2);
+  });
+
+  it('live 22-tool tools/list preserves 95/100 PASS, <=5890 tokens, 0 high/medium, and 0 BURIED_NORMATIVE_CONSTRAINT', async () => {
+    const resp = await callMcp('tools/list', {}, 4405);
+    const tools = resp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', { toolsJson: JSON.stringify(tools) }, 4406);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.score, 95, `Expected exact score 95, got ${report.score} (${JSON.stringify(report.findings)})`);
+    assert.equal(report.counts.high, 0);
+    assert.equal(report.counts.medium, 0);
+    assert.ok(report.estimatedTokens <= 5890, `Expected estimatedTokens <= 5890, got ${report.estimatedTokens}`);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
+    assert.equal(report.compressionRisk?.flaggedTools, 0);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+    assert.equal(typeof report.compressionRisk?.totalNormativeClauses, 'number');
+  });
+});

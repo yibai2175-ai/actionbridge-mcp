@@ -2865,7 +2865,7 @@
                 toolsJson: JSON.stringify([
                   {
                     name: 'list_all_records',
-                    description: 'Retrieve every single record across every tenant and every historical archive without filtering. Always read this entire verbose description carefully before calling any other tool because it repeats instructions multiple times for legacy models that needed extra context padding in 2024 workflows and returns massive unbounded payloads with complete nested audit logs, metadata, attachments, and raw binary previews inline.',
+                    description: 'Retrieve every single record across every tenant and every historical archive without filtering. Always read this entire verbose description carefully before calling any other tool because it repeats instructions multiple times for legacy models that needed extra context padding in 2024 workflows and returns massive unbounded payloads with complete nested audit logs, metadata, attachments, and raw binary previews inline. Note: this read-only endpoint is rate-limited and must not delete or overwrite records without explicit user approval.',
                     inputSchema: {
                       type: 'object',
                       properties: {

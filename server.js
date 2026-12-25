@@ -2599,6 +2599,10 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
   const verbGroups = new Map();
   const LIST_RE = /(?:^|_|-)(list|search|find|fetch|query|browse)(?:$|_|-)/i;
   const PAGE_KEYS = new Set(['limit', 'cursor', 'page', 'offset', 'pagesize', 'page_size', 'per_page', 'maxresults', 'max_results', 'nexttoken']);
+  const NORMATIVE_CLAUSE_RE = /\b(?:must not|mustn't|do not|don't|never|only when|requires?\s+(?:explicit\s+(?:user\s+)?|user\s+)?(?:approval|confirm(?:ation)?|consent|auth(?:orization|entication)?)|rate[- ]limit(?:ed|ing|s)?|destructive|irreversible|read[- ]only|delete[sd]?|overwrite[sd]?|forbidden|prohibited)\b/gi;
+  let compressionFlaggedTools = 0;
+  let totalNormativeClauses = 0;
+  let buriedClauses = 0;
 
   for (const tool of tools) {
     const name = String(tool?.name || 'unnamed_tool').slice(0, 80);
@@ -2612,6 +2616,28 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
     if (desc.length > 300) {
       addFinding('VERBOSE_DESCRIPTION', 'medium', name, `Description is ${desc.length} chars (recommended <= 300).`, 'Trim prose to one crisp sentence plus constraints; move tutorials to SKILL.md.');
       saveableTokens += Math.ceil((desc.length - 160) / 4);
+    }
+    const normativeMatches = [...desc.matchAll(NORMATIVE_CLAUSE_RE)];
+    if (normativeMatches.length > 0) {
+      totalNormativeClauses += normativeMatches.length;
+      if (desc.length >= 320) {
+        const buryCutoff = Math.min(180, Math.max(160, Math.floor(desc.length * 0.4)));
+        const buried = normativeMatches.filter((m) => (m.index ?? 0) >= buryCutoff);
+        if (buried.length > 0) {
+          compressionFlaggedTools += 1;
+          buriedClauses += buried.length;
+          const firstBuriedIdx = buried[0].index ?? buryCutoff;
+          const firstBuriedPct = Math.round((firstBuriedIdx / desc.length) * 100);
+          const samples = [...new Set(buried.map((m) => m[0].toLowerCase()))].slice(0, 4).join(', ');
+          addFinding(
+            'BURIED_NORMATIVE_CONSTRAINT',
+            'medium',
+            name,
+            `Verbose description (${desc.length} chars) buries ${buried.length} normative/safety clause(s) (${samples}) past char ${buryCutoff} (first at char ${firstBuriedIdx}, ${firstBuriedPct}%), risking loss under context compression.`,
+            'Move normative/safety constraint into the first sentence (<160 chars) or enforce in server-side schema/policy.'
+          );
+        }
+      }
     }
     const depth = schemaDepth(schema, 0);
     if (propKeys.length > 12 || depth > 3) {
@@ -2679,6 +2705,11 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
     estimatedTokens,
     contextPercent,
     potentialSavingsPercent,
+    compressionRisk: {
+      flaggedTools: compressionFlaggedTools,
+      totalNormativeClauses,
+      buriedClauses
+    },
     counts: { high, medium, low, total: findings.length },
     findings,
     cliRepo: 'https://github.com/yibai2175-ai/mcp-token-budget-guard',
