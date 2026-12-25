@@ -3332,7 +3332,8 @@ function evaluateSsrfMetadataTargetAdvisory({
   prmResourceDocumentation = null,
   redirectLocations = [],
   targetUrl = null,
-  baseUrl = null
+  baseUrl = null,
+  extraSurfaces = []
 } = {}) {
   const findings = [];
   const seenKeys = new Set();
@@ -3382,6 +3383,13 @@ function evaluateSsrfMetadataTargetAdvisory({
   }
   if (targetUrl) {
     inspectSurface('targetUrl', targetUrl, null);
+  }
+  if (Array.isArray(extraSurfaces)) {
+    for (const entry of extraSurfaces) {
+      if (entry && typeof entry.surface === 'string' && typeof entry.url === 'string') {
+        inspectSurface(entry.surface, entry.url, null);
+      }
+    }
   }
 
   if (inspectedCount === 0) {
@@ -5442,6 +5450,38 @@ function inspectMcpJwtPkce({
     ? Object.keys(decoded_payload).filter((k) => SENSITIVE_JWT_KEY_RE.test(k))
     : [];
 
+  const ssrfSurfaces = [];
+  if (decoded_header && typeof decoded_header === 'object' && !Array.isArray(decoded_header)) {
+    if (typeof decoded_header.jku === 'string' && decoded_header.jku.trim()) {
+      ssrfSurfaces.push({ surface: 'JWT.header.jku', url: decoded_header.jku });
+    }
+    if (typeof decoded_header.x5u === 'string' && decoded_header.x5u.trim()) {
+      ssrfSurfaces.push({ surface: 'JWT.header.x5u', url: decoded_header.x5u });
+    }
+  }
+  if (decoded_payload && typeof decoded_payload === 'object' && !Array.isArray(decoded_payload)) {
+    if (typeof decoded_payload.iss === 'string' && decoded_payload.iss.trim()) {
+      ssrfSurfaces.push({ surface: 'JWT.payload.iss', url: decoded_payload.iss });
+    }
+    if (typeof decoded_payload.aud === 'string' && decoded_payload.aud.trim()) {
+      ssrfSurfaces.push({ surface: 'JWT.payload.aud', url: decoded_payload.aud });
+    } else if (Array.isArray(decoded_payload.aud)) {
+      for (let i = 0; i < decoded_payload.aud.length; i += 1) {
+        const entry = decoded_payload.aud[i];
+        if (typeof entry === 'string' && entry.trim()) {
+          ssrfSurfaces.push({ surface: `JWT.payload.aud[${i}]`, url: entry });
+        }
+      }
+    }
+  }
+  if (expResourceInput) {
+    ssrfSurfaces.push({ surface: 'expected_resource', url: expResourceInput });
+  }
+  if (expIssuerInput) {
+    ssrfSurfaces.push({ surface: 'expected_issuer', url: expIssuerInput });
+  }
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces });
+
   const advisoryChecks = [
     {
       id: 'OVERBROAD_SCOPE_WILDCARD',
@@ -5486,7 +5526,8 @@ function inspectMcpJwtPkce({
         ? 'Remove password, secret, API key, private key, SSN, credit card, or CVV claims from JWT payloads; keep only opaque identifiers and minimal scopes.'
         : null,
       findings: sensitiveKeys
-    }
+    },
+    ssrfMetadataCheck
   ];
   const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
 
@@ -5543,7 +5584,7 @@ function maskSecretPreview(val) {
   return `${s.slice(0, 4)}***${s.slice(-2)}`;
 }
 
-function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_stack }) {
+function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_stack, issuer_url }) {
   if (typeof config_json !== 'string' || !config_json.trim()) {
     throw new Error('config_json is required and must be a non-empty JSON string containing mcpServers.');
   }
@@ -5602,7 +5643,20 @@ function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_sta
   try {
     parsedUrl = new URL(rawUrlInput);
   } catch {
-    throw new Error(`target_url "${rawUrlInput}" is not a valid URL.`);
+    const zoneMatch = rawUrlInput.match(/^(https?):\/\/(\[[0-9a-f:.]+%(?:25)?[a-z0-9_.-]+\](?::\d+)?)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i);
+    if (zoneMatch) {
+      const proto = `${zoneMatch[1].toLowerCase()}:`;
+      parsedUrl = {
+        protocol: proto,
+        origin: `${proto}//${zoneMatch[2]}`,
+        hostname: zoneMatch[2].replace(/:\d+$/, ''),
+        pathname: zoneMatch[3] || '/',
+        search: zoneMatch[4] || '',
+        hash: zoneMatch[5] || ''
+      };
+    } else {
+      throw new Error(`target_url "${rawUrlInput}" is not a valid URL.`);
+    }
   }
 
   const url_warnings = [];
@@ -6037,6 +6091,21 @@ function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_sta
     'Replace local stdio entries in Claude Code, Cursor, Claude Desktop (mcp-remote), and VS Code Copilot with the generated client_configs.'
   );
 
+  // Additive non-scoring advisory checks (never alter core score, total, verdict, checks, or url_warnings)
+  const ssrfIssuerCandidates = [];
+  if (typeof issuer_url === 'string' && issuer_url.trim()) {
+    ssrfIssuerCandidates.push(issuer_url.trim());
+  } else if (issuerUrl) {
+    ssrfIssuerCandidates.push(issuerUrl);
+  }
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({
+    targetUrl: rawUrlInput,
+    prmResource: canonical_url,
+    prmAuthorizationServers: ssrfIssuerCandidates
+  });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
   return {
     score,
     total,
@@ -6049,6 +6118,8 @@ function convertMcpStdioToHttp({ config_json, target_url, idp_preset, server_sta
     client_configs,
     server_snippet,
     migration_checklist,
+    advisoryChecks,
+    advisoryWarnings,
     summary: {
       message: `${score}/${total} migration readiness checks passed (${verdict}): ${serverEntries.length} server(s), ${flagged_secrets.length} secret env key(s), ${inline_arg_risks.length} inline arg risk(s), ${url_warnings.length} URL warning(s).`,
       idp_preset: resolvedPreset,
@@ -10521,7 +10592,8 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           config_json: args.config_json,
           target_url: args.target_url,
           idp_preset: args.idp_preset,
-          server_stack: args.server_stack
+          server_stack: args.server_stack,
+          issuer_url: args.issuer_url
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'simulate_mcp_transport_error') {

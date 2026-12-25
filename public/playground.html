@@ -3488,7 +3488,7 @@
           name: 'inspect_mcp_jwt_pkce',
           category: 'RFC 8707 / PKCE',
           catKey: 'security',
-          description: 'Offline Base64URL JWT decode (signature_verified: false), 6-point RFC 8707 audit (alg!=none, exact aud vs canonical expected_resource, iss, exp, nbf, scope/scp/permissions), and SHA-256 PKCE S256 challenge verification.',
+          description: 'Offline Base64URL JWT decode (signature_verified: false), 6-point RFC 8707 audit (alg!=none, exact aud vs canonical expected_resource, iss, exp, nbf, scope/scp/permissions), SHA-256 PKCE S256 challenge verification, and 4 additive non-scoring advisoryChecks/advisoryWarnings (incl. SSRF_METADATA_TARGET).',
           params: [
             { name: 'token', required: false, type: 'string', desc: 'Optional JWT access token (with or without Bearer prefix).' },
             { name: 'expected_resource', required: false, type: 'string', desc: 'Canonical MCP resource URI expected in aud (RFC 8707).' },
@@ -3522,6 +3522,17 @@
                 expected_code_challenge: 'WRONG_CHALLENGE_MISMATCH_000000000000000000',
                 now_epoch: 1797936000
               }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (jku 169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning via JWT header jku without altering core score/verdict',
+              args: {
+                token: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImFiLWRlbW8ta2V5LTIwMjYiLCJqa3UiOiJodHRwOi8vMTY5LjI1NC4xNjkuMjU0L2p3a3MuanNvbiJ9.eyJpc3MiOiJodHRwczovL3lvdXItdGVuYW50LnVzLmF1dGgwLmNvbS8iLCJzdWIiOiJhdXRoMHxkZW1vLW1jcC1jbGllbnQiLCJhdWQiOiJodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AiLCJpYXQiOjE3OTc5MzI0MDAsIm5iZiI6MTc5NzkzMjQwMCwiZXhwIjoxODkzNDU2MDAwLCJzY29wZSI6Im1jcDp0b29sczpyZWFkIG1jcDp0b29sczpjYWxsIG9wZW5pZCBwcm9maWxlIn0.ZGVtby1zaWduYXR1cmUtbm90LXZlcmlmaWVkLW9mZmxpbmU',
+                expected_resource: 'https://mcp.example.com/mcp',
+                expected_issuer: 'https://your-tenant.us.auth0.com/',
+                required_scope: 'mcp:tools:read',
+                now_epoch: 1797936000
+              }
             }
           }
         },
@@ -3529,7 +3540,7 @@
           name: 'convert_mcp_stdio_to_http',
           category: 'stdio → HTTP',
           catKey: 'migration',
-          description: 'Offline converter & auditor for migrating local stdio .mcp.json / claude_desktop_config.json (mcpServers) into remote Streamable HTTP configs. Flags static env secrets & inline CLI credential flags, canonicalizes target_url, and emits 4 client configs + Express/Cloudflare/FastAPI snippet.',
+          description: 'Offline converter & auditor for migrating local stdio .mcp.json / claude_desktop_config.json (mcpServers) into remote Streamable HTTP configs. Flags static env secrets & inline CLI credential flags, canonicalizes target_url, emits 4 client configs + Express/Cloudflare/FastAPI snippet, and includes additive non-scoring advisoryChecks/advisoryWarnings (SSRF_METADATA_TARGET).',
           params: [
             { name: 'config_json', required: true, type: 'string', desc: 'Raw JSON string of local stdio .mcp.json or claude_desktop_config.json containing mcpServers.' },
             { name: 'target_url', required: false, type: 'string', desc: 'Target Streamable HTTP MCP endpoint URL (e.g. https://mcp.example.com/mcp).' },
@@ -3575,6 +3586,26 @@
                 target_url: 'http://mcp.example.com/mcp/',
                 idp_preset: 'workos',
                 server_stack: 'cloudflare'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning without altering core migration readiness score/verdict',
+              args: {
+                config_json: JSON.stringify({
+                  mcpServers: {
+                    'postgres-readonly': {
+                      command: 'npx',
+                      args: ['-y', '@example/mcp-postgres-readonly', '--read-only'],
+                      env: {
+                        PG_MODE: 'readonly'
+                      }
+                    }
+                  }
+                }, null, 2),
+                target_url: 'http://169.254.169.254/mcp',
+                idp_preset: 'auth0',
+                server_stack: 'express'
               }
             }
           }

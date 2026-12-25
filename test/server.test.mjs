@@ -7363,7 +7363,9 @@ describe('Wave 67 — inspect_mcp_jwt_pkce advisory checks, 3-stack JWKS verific
     assert.equal(out.summary.rfc8707_score, 6);
     assert.equal(out.summary.rfc8707_total, 6);
     assert.equal(out.verdict, 'PASS');
-    assert.equal(out.advisoryChecks.length, 3);
+    assert.equal(out.advisoryChecks.length, 4);
+    assert.equal(out.advisoryChecks[3].id, 'SSRF_METADATA_TARGET');
+    assert.equal(out.advisoryChecks[3].status, 'PASS');
     assert.equal(out.advisoryWarnings.length, 3);
     assert.deepEqual(out.advisoryWarnings.map((c) => c.id), [
       'OVERBROAD_SCOPE_WILDCARD',
@@ -9127,6 +9129,395 @@ describe('Wave 83 — generate_rfc9728_prm_bundle & design_mcp_oauth_scopes SSRF
     assert.ok(scopeTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on design_mcp_oauth_scopes');
     const scopeOut = await designScopes(scopeTool.presets.ssrf_imds.args, 8376);
     assert.equal(scopeOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+  });
+});
+
+describe('Wave 85 — inspect_mcp_jwt_pkce & convert_mcp_stdio_to_http SSRF_METADATA_TARGET Advisory Checks', () => {
+  const NOW = 1797936000;
+  const b64u = (obj) => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+  const makeJwt = (header, payload, sig = 'ZGVtby1zaWduYXR1cmUtbm90LXZlcmlmaWVkLW9mZmxpbmU') =>
+    `${b64u(header)}.${b64u(payload)}.${sig}`;
+  const cleanPayload = {
+    iss: 'https://auth.example.com',
+    sub: 'user-123',
+    aud: 'https://mcp.example.com/mcp',
+    iat: NOW - 60,
+    nbf: NOW - 60,
+    exp: NOW + 1800,
+    scope: 'mcp:tools:read'
+  };
+  const cleanConfig = JSON.stringify({
+    mcpServers: {
+      'postgres-readonly': {
+        command: 'npx',
+        args: ['-y', '@example/mcp-postgres-readonly', '--read-only'],
+        env: { PG_MODE: 'readonly' }
+      }
+    }
+  });
+  const callJwt = (args, id = 8500) => callTool('inspect_mcp_jwt_pkce', args, id);
+  const callStdio = (args, id = 8550) => callTool('convert_mcp_stdio_to_http', args, id);
+
+  it('inspect_mcp_jwt_pkce passes SSRF_METADATA_TARGET on public HTTPS across all 6 URL surfaces', async () => {
+    const token = makeJwt(
+      { alg: 'RS256', typ: 'JWT', jku: 'https://auth.example.com/.well-known/jwks.json', x5u: 'https://auth.example.com/certs.pem' },
+      cleanPayload
+    );
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8501);
+    assert.equal(out.score, 6);
+    assert.equal(out.total, 6);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.advisoryChecks.length, 4);
+    assert.deepEqual(out.advisoryWarnings, []);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf?.evidence.inspectedCount, 6);
+    assert.deepEqual(ssrf?.findings, []);
+  });
+
+  it('inspect_mcp_jwt_pkce flags IMDS 169.254.169.254 in decoded_header.jku without altering core score/verdict', async () => {
+    const token = makeJwt(
+      { alg: 'RS256', typ: 'JWT', jku: 'http://169.254.169.254/jwks.json' },
+      cleanPayload
+    );
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8502);
+    assert.equal(out.score, 6);
+    assert.equal(out.total, 6);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(out.advisoryWarnings.length, 1);
+    assert.equal(out.advisoryWarnings[0].id, 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf.findings[0].surface, 'JWT.header.jku');
+    assert.equal(ssrf.findings[0].host, '169.254.169.254');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+  });
+
+  it('inspect_mcp_jwt_pkce flags metadata.google.internal in decoded_header.x5u', async () => {
+    const token = makeJwt(
+      { alg: 'RS256', typ: 'JWT', x5u: 'https://metadata.google.internal/computeMetadata/v1/certs' },
+      cleanPayload
+    );
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8503);
+    assert.equal(out.score, 6);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'JWT.header.x5u');
+    assert.equal(ssrf.findings[0].category, 'cloud-metadata-host');
+  });
+
+  it('inspect_mcp_jwt_pkce flags RFC 1918 private IP in decoded_payload.iss', async () => {
+    const token = makeJwt(
+      { alg: 'RS256', typ: 'JWT' },
+      { ...cleanPayload, iss: 'https://10.0.0.5/oauth' }
+    );
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://10.0.0.5/oauth',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8504);
+    assert.equal(out.score, 6);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.ok(ssrf.findings.some((f) => f.surface === 'JWT.payload.iss' && f.category === 'rfc1918-private'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'expected_issuer' && f.category === 'rfc1918-private'));
+  });
+
+  it('inspect_mcp_jwt_pkce flags CGNAT 100.64.0.1 in decoded_payload.aud array alongside public HTTPS', async () => {
+    const token = makeJwt(
+      { alg: 'RS256', typ: 'JWT' },
+      { ...cleanPayload, aud: ['https://mcp.example.com/mcp', 'https://100.64.0.1/mcp', 'non-url-aud'] }
+    );
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8505);
+    assert.equal(out.score, 6);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 1);
+    assert.equal(ssrf.findings[0].surface, 'JWT.payload.aud[1]');
+    assert.equal(ssrf.findings[0].category, 'cgnat-rfc6598');
+  });
+
+  it('inspect_mcp_jwt_pkce flags NAT64 64:ff9b::169.254.169.254 in expected_resource', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, cleanPayload);
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://[64:ff9b::169.254.169.254]/mcp',
+      expected_issuer: 'https://auth.example.com',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8506);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'expected_resource');
+    assert.equal(ssrf.findings[0].category, 'nat64-rfc6052');
+  });
+
+  it('inspect_mcp_jwt_pkce flags IPv6 link-local with zone ID fe80::1%eth0 in expected_issuer', async () => {
+    const token = makeJwt({ alg: 'RS256', typ: 'JWT' }, cleanPayload);
+    const out = await callJwt({
+      token,
+      expected_resource: 'https://mcp.example.com/mcp',
+      expected_issuer: 'http://[fe80::1%eth0]/auth',
+      required_scope: 'mcp:tools:read',
+      now_epoch: NOW
+    }, 8507);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'expected_issuer');
+    assert.equal(ssrf.findings[0].category, 'ipv6-link-local');
+  });
+
+  it('inspect_mcp_jwt_pkce flags dotted and hex IPv4-mapped IPv6 in JWT header jku', async () => {
+    for (const [idx, jku] of [
+      'http://[::ffff:169.254.169.254]/jwks.json',
+      'http://[::ffff:a9fe:a9fe]/jwks.json'
+    ].entries()) {
+      const token = makeJwt({ alg: 'RS256', typ: 'JWT', jku }, cleanPayload);
+      const out = await callJwt({
+        token,
+        expected_resource: 'https://mcp.example.com/mcp',
+        expected_issuer: 'https://auth.example.com',
+        required_scope: 'mcp:tools:read',
+        now_epoch: NOW
+      }, 8508 + idx);
+      assert.equal(out.score, 6, jku);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', jku);
+      assert.equal(ssrf.findings[0].category, 'ipv4-mapped-ipv6', jku);
+    }
+  });
+
+  it('inspect_mcp_jwt_pkce flags IPv6 ULA and ULA with zone ID in JWT header x5u', async () => {
+    for (const [idx, x5u] of [
+      'https://[fd12:3456::1]/certs.pem',
+      'http://[fd00::1%eth0]/certs.pem'
+    ].entries()) {
+      const token = makeJwt({ alg: 'RS256', typ: 'JWT', x5u }, cleanPayload);
+      const out = await callJwt({
+        token,
+        expected_resource: 'https://mcp.example.com/mcp',
+        expected_issuer: 'https://auth.example.com',
+        required_scope: 'mcp:tools:read',
+        now_epoch: NOW
+      }, 8510 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', x5u);
+      assert.equal(ssrf.findings[0].category, 'ipv6-ula', x5u);
+    }
+  });
+
+  it('inspect_mcp_jwt_pkce spares dev loopback hosts (localhost, 127.0.0.1, [::1])', async () => {
+    for (const [idx, base] of [
+      'http://localhost:3000',
+      'http://127.0.0.1:8787',
+      'http://[::1]:8080'
+    ].entries()) {
+      const token = makeJwt(
+        { alg: 'RS256', typ: 'JWT', jku: `${base}/jwks.json`, x5u: `${base}/certs.pem` },
+        { ...cleanPayload, iss: base, aud: `${base}/mcp` }
+      );
+      const out = await callJwt({
+        token,
+        expected_resource: `${base}/mcp`,
+        expected_issuer: base,
+        required_scope: 'mcp:tools:read',
+        now_epoch: NOW
+      }, 8512 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'PASS', base);
+      assert.deepEqual(out.advisoryWarnings, [], base);
+    }
+  });
+
+  it('inspect_mcp_jwt_pkce returns SSRF_METADATA_TARGET SKIP in pkce_only mode', async () => {
+    const out = await callJwt({
+      code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+      expected_code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+    }, 8515);
+    assert.equal(out.score, 2);
+    assert.equal(out.total, 2);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.deepEqual(out.advisoryWarnings, []);
+  });
+
+  it('convert_mcp_stdio_to_http passes SSRF_METADATA_TARGET on public HTTPS across target_url, canonical_url, and issuerUrl', async () => {
+    const out = await callStdio({
+      config_json: cleanConfig,
+      target_url: 'https://mcp.example.com/mcp',
+      idp_preset: 'auth0',
+      server_stack: 'express'
+    }, 8551);
+    assert.equal(out.score, 6);
+    assert.equal(out.total, 6);
+    assert.equal(out.verdict, 'PASS');
+    assert.deepEqual(out.url_warnings, []);
+    assert.deepEqual(out.advisoryWarnings, []);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf?.evidence.inspectedCount, 3);
+    assert.deepEqual(ssrf?.findings, []);
+  });
+
+  it('convert_mcp_stdio_to_http flags IMDS 169.254.169.254 on target_url and PRM.resource without altering url_warnings', async () => {
+    const out = await callStdio({
+      config_json: cleanConfig,
+      target_url: 'http://169.254.169.254/mcp',
+      idp_preset: 'auth0',
+      server_stack: 'express'
+    }, 8552);
+    assert.equal(out.score, 5);
+    assert.equal(out.total, 6);
+    assert.equal(out.verdict, 'FAIL');
+    assert.equal(out.url_warnings.length, 1);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(out.advisoryWarnings.length, 1);
+    assert.equal(out.advisoryWarnings[0].id, 'SSRF_METADATA_TARGET');
+    assert.ok(ssrf.findings.some((f) => f.surface === 'targetUrl' && f.category === 'imds-link-local'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'PRM.resource' && f.category === 'imds-link-local'));
+  });
+
+  it('convert_mcp_stdio_to_http flags metadata.google.internal in target_url while keeping core score 6/6 PASS', async () => {
+    const out = await callStdio({
+      config_json: cleanConfig,
+      target_url: 'https://metadata.google.internal/mcp',
+      idp_preset: 'auth0',
+      server_stack: 'express'
+    }, 8553);
+    assert.equal(out.score, 6);
+    assert.equal(out.total, 6);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'cloud-metadata-host');
+  });
+
+  it('convert_mcp_stdio_to_http flags CGNAT 100.64.0.10 in target_url while keeping core score 6/6 PASS', async () => {
+    const out = await callStdio({
+      config_json: cleanConfig,
+      target_url: 'https://100.64.0.10/mcp',
+      idp_preset: 'auth0',
+      server_stack: 'cloudflare'
+    }, 8554);
+    assert.equal(out.score, 6);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'cgnat-rfc6598');
+  });
+
+  it('convert_mcp_stdio_to_http flags RFC 1918 private IPs (10/8, 172.16/12, 192.168/16) in target_url', async () => {
+    for (const [idx, url] of ['https://10.0.0.1/mcp', 'https://172.16.0.1/mcp', 'https://192.168.1.1/mcp'].entries()) {
+      const out = await callStdio({ config_json: cleanConfig, target_url: url, idp_preset: 'auth0' }, 8555 + idx);
+      assert.equal(out.score, 6, url);
+      assert.equal(out.verdict, 'PASS', url);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'rfc1918-private', url);
+    }
+  });
+
+  it('convert_mcp_stdio_to_http flags IPv4-mapped IPv6, NAT64, and IPv6 link-local with zone ID in target_url', async () => {
+    const cases = [
+      ['http://[::ffff:169.254.169.254]/mcp', 'ipv4-mapped-ipv6'],
+      ['http://[::ffff:a9fe:a9fe]/mcp', 'ipv4-mapped-ipv6'],
+      ['https://[64:ff9b::10.0.0.1]/mcp', 'nat64-rfc6052'],
+      ['http://[fe80::1%eth0]/mcp', 'ipv6-link-local']
+    ];
+    for (const [idx, [url, expectedCat]] of cases.entries()) {
+      const out = await callStdio({ config_json: cleanConfig, target_url: url, idp_preset: 'auth0' }, 8558 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, expectedCat, url);
+    }
+  });
+
+  it('convert_mcp_stdio_to_http flags IMDS, metadata, and RFC 1918 in optional issuer_url without altering core score or summary.issuer_url', async () => {
+    const cases = [
+      ['http://169.254.169.254/issuer', 'imds-link-local'],
+      ['https://metadata.google.internal/issuer', 'cloud-metadata-host'],
+      ['https://192.168.1.50/issuer', 'rfc1918-private']
+    ];
+    for (const [idx, [issuerUrl, expectedCat]] of cases.entries()) {
+      const out = await callStdio({
+        config_json: cleanConfig,
+        target_url: 'https://mcp.example.com/mcp',
+        idp_preset: 'auth0',
+        issuer_url: issuerUrl
+      }, 8562 + idx);
+      assert.equal(out.score, 6, issuerUrl);
+      assert.equal(out.verdict, 'PASS', issuerUrl);
+      assert.equal(out.summary.issuer_url, 'https://your-tenant.us.auth0.com/', issuerUrl);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', issuerUrl);
+      assert.equal(ssrf.findings[0].surface, 'PRM.authorization_servers[0]', issuerUrl);
+      assert.equal(ssrf.findings[0].category, expectedCat, issuerUrl);
+    }
+  });
+
+  it('convert_mcp_stdio_to_http spares dev loopback target_url (localhost, 127.0.0.1, [::1])', async () => {
+    for (const [idx, url] of [
+      'http://localhost:3000/mcp',
+      'http://127.0.0.1:8787/mcp',
+      'http://[::1]:8080/mcp'
+    ].entries()) {
+      const out = await callStdio({ config_json: cleanConfig, target_url: url, idp_preset: 'auth0' }, 8565 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'PASS', url);
+      assert.deepEqual(out.advisoryWarnings, [], url);
+    }
+  });
+
+  it('playground.html exposes valid ssrf_imds presets for inspect_mcp_jwt_pkce and convert_mcp_stdio_to_http', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'Could not locate TOOLS array in public/playground.html');
+    const tools = vm.runInNewContext(match[1]);
+
+    const jwtTool = tools.find((t) => t.name === 'inspect_mcp_jwt_pkce');
+    assert.ok(jwtTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on inspect_mcp_jwt_pkce');
+    const jwtOut = await callJwt(jwtTool.presets.ssrf_imds.args, 8568);
+    assert.equal(jwtOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+    assert.equal(jwtOut.score, 6);
+    assert.equal(jwtOut.verdict, 'PASS');
+
+    const stdioTool = tools.find((t) => t.name === 'convert_mcp_stdio_to_http');
+    assert.ok(stdioTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on convert_mcp_stdio_to_http');
+    const stdioOut = await callStdio(stdioTool.presets.ssrf_imds.args, 8569);
+    assert.equal(stdioOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+    assert.equal(stdioOut.score, 5);
+    assert.equal(stdioOut.verdict, 'FAIL');
   });
 });
 
