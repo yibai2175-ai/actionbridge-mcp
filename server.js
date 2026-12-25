@@ -7826,6 +7826,131 @@ function designMcpOauthScopes({ preset, tools, resource_url, stack }) {
   };
 }
 
+function classifyBlockedSsrfHost(rawHost) {
+  const h = String(rawHost || '').trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!h) return { blocked: true, reason: 'empty_host' };
+
+  const classifyIpv4 = (ip) => {
+    const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m) return null;
+    const parts = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+    if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const [a, b] = parts;
+    if (a === 0) return 'unspecified_ipv4';
+    if (a === 127) return 'loopback_ipv4';
+    if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) return 'rfc1918_private';
+    if (a === 169 && b === 254) return 'link_local_or_imds';
+    if (a === 100 && b >= 64 && b <= 127) return 'cgnat_rfc6598';
+    return null;
+  };
+
+  if (h === 'localhost' || h.endsWith('.localhost')) {
+    return { blocked: true, reason: 'loopback_hostname' };
+  }
+  if (
+    h === 'metadata.google.internal' ||
+    h.endsWith('.metadata.google.internal') ||
+    h === 'metadata.goog' ||
+    h.endsWith('.metadata.goog') ||
+    h === 'instance-data' ||
+    h.endsWith('.instance-data')
+  ) {
+    return { blocked: true, reason: 'cloud_metadata_host' };
+  }
+
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) {
+    const r = classifyIpv4(h);
+    return r ? { blocked: true, reason: r } : { blocked: false, reason: null };
+  }
+
+  if (h.includes(':')) {
+    let addr = h.split('%')[0];
+    // Convert trailing dotted IPv4 (e.g. ::ffff:169.254.169.254 or 64:ff9b::100.64.0.1) to two hex groups.
+    const trailingV4 = addr.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (trailingV4) {
+      const octets = [Number(trailingV4[2]), Number(trailingV4[3]), Number(trailingV4[4]), Number(trailingV4[5])];
+      if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+        return { blocked: true, reason: 'malformed_ipv6' };
+      }
+      const hi = (octets[0] << 8) | octets[1];
+      const lo = (octets[2] << 8) | octets[3];
+      addr = `${trailingV4[1]}${hi.toString(16)}:${lo.toString(16)}`;
+    }
+
+    const halves = addr.split('::');
+    if (halves.length > 2) return { blocked: true, reason: 'malformed_ipv6' };
+    const parseGroups = (seg) => {
+      if (!seg) return [];
+      const parts = seg.split(':');
+      const nums = [];
+      for (const p of parts) {
+        if (!/^[0-9a-f]{1,4}$/.test(p)) return null;
+        nums.push(parseInt(p, 16));
+      }
+      return nums;
+    };
+
+    const left = parseGroups(halves[0]);
+    const right = halves.length === 2 ? parseGroups(halves[1]) : [];
+    if (!left || !right) return { blocked: true, reason: 'malformed_ipv6' };
+
+    let groups;
+    if (halves.length === 2) {
+      const missing = 8 - left.length - right.length;
+      if (missing < 1) return { blocked: true, reason: 'malformed_ipv6' };
+      groups = [...left, ...Array(missing).fill(0), ...right];
+    } else {
+      if (left.length !== 8) return { blocked: true, reason: 'malformed_ipv6' };
+      groups = left;
+    }
+
+    if (groups.every((g) => g === 0)) return { blocked: true, reason: 'unspecified_ipv6' };
+    if (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) return { blocked: true, reason: 'loopback_ipv6' };
+
+    const groupsToIpv4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
+    // IPv4-mapped IPv6 (::ffff:0:0/96) — handles both dotted and Node 22 hex-normalized forms.
+    if (
+      groups[0] === 0 &&
+      groups[1] === 0 &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      groups[5] === 0xffff
+    ) {
+      const r = classifyIpv4(groupsToIpv4(groups[6], groups[7]));
+      return r ? { blocked: true, reason: `ipv4_mapped_${r}` } : { blocked: false, reason: null };
+    }
+
+    // RFC 6052 NAT64 well-known prefix (64:ff9b::/96) — handles hex, dotted, and zero-padded forms.
+    if (
+      groups[0] === 0x0064 &&
+      groups[1] === 0xff9b &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      groups[5] === 0
+    ) {
+      const r = classifyIpv4(groupsToIpv4(groups[6], groups[7]));
+      return r ? { blocked: true, reason: `nat64_${r}` } : { blocked: false, reason: null };
+    }
+
+    // IPv6 Unique Local Address (fc00::/7)
+    if ((groups[0] & 0xfe00) === 0xfc00) {
+      return { blocked: true, reason: 'ipv6_ula' };
+    }
+
+    // IPv6 Link-Local (fe80::/10)
+    if ((groups[0] & 0xffc0) === 0xfe80) {
+      return { blocked: true, reason: 'ipv6_link_local' };
+    }
+
+    return { blocked: false, reason: null };
+  }
+
+  return { blocked: false, reason: null };
+}
+
 function adviseMcpClientRegistration({
   preset,
   mode,
@@ -8048,34 +8173,7 @@ function adviseMcpClientRegistration({
     return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
   };
 
-  const isPrivateIpv4 = (ip) => {
-    const parts = ip.split('.').map(Number);
-    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-    const [a, b] = parts;
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  };
-
-  const isSuspiciousSsrfHost = (host) => {
-    const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (!h) return true;
-    if (h === 'localhost' || h === '::1' || h === '0.0.0.0' || h === '::') return true;
-    if (h.includes('metadata.google.internal')) return true;
-    const mappedHex = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-    if (mappedHex) {
-      const hi = parseInt(mappedHex[1], 16);
-      const lo = parseInt(mappedHex[2], 16);
-      const ipv4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-      return isPrivateIpv4(ipv4);
-    }
-    if (h.startsWith('::ffff:')) {
-      return isPrivateIpv4(h.slice(7));
-    }
-    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) {
-      return isPrivateIpv4(h);
-    }
-    if (/^(fc|fd|fe80)/i.test(h)) return true;
-    return false;
-  };
+  const isSuspiciousSsrfHost = (host) => classifyBlockedSsrfHost(host).blocked;
 
   const safeIssuerOrigin = (raw) => {
     try {
@@ -8292,9 +8390,10 @@ function adviseMcpClientRegistration({
   if (resolvedClientId) {
     try {
       const cidObj = new URL(resolvedClientId);
+      const ssrfCheck = classifyBlockedSsrfHost(cidObj.hostname);
       if (isSuspiciousSsrfHost(cidObj.hostname)) {
         cimdSsrfHost = true;
-        cimdBadUrl = `Blocked internal/metadata host (${cidObj.hostname}) — IPv4-mapped IPv6 [::ffff:a9fe:a9fe] / private range SSRF risk.`;
+        cimdBadUrl = `Blocked internal/metadata host (${cidObj.hostname}) [${ssrfCheck.reason}] — IPv4-mapped IPv6 [::ffff:a9fe:a9fe] / NAT64 / CGNAT / private range SSRF risk.`;
       } else if (cidObj.protocol !== 'https:') {
         cimdBadUrl = 'CIMD client_id URL must use https:// scheme.';
       } else if (!cidObj.pathname || cidObj.pathname === '/') {
@@ -9300,7 +9399,6 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const HIDDEN_RE = /(<!--[\s\S]*?-->|<script\b|<style\b|[A-Za-z0-9+/]{80,}={0,2})/i;
   const SECRET_RE = /\b(?:sk_live_[A-Za-z0-9]{10,}|sk_test_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/;
   const MUTATING_RE = /(?:^|_|-)(delete|remove|drop|create|update|write|post|send|triage|refund|modify|execute|run)(?:$|_|-)/i;
-  const PRIVATE_HOST_RE = /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|169\.254\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\])$/i;
 
   const buriedFindings = [];
   let compressionFlaggedTools = 0;
@@ -9383,8 +9481,9 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
           if (u.protocol !== 'https:') {
             addFinding('NON_HTTPS_ENDPOINT', 'high', slug, `Remote MCP endpoint "${srv.url}" uses non-HTTPS protocol.`, 'Serve remote Streamable HTTP MCP endpoints strictly over HTTPS.');
           }
-          if (PRIVATE_HOST_RE.test(u.hostname)) {
-            addFinding('SSRF_PRIVATE_HOST', 'high', slug, `Endpoint host "${u.hostname}" targets loopback/private/metadata IP space (SSRF risk).`, 'Restrict remote MCP endpoints to public HTTPS hostnames.');
+          const ssrfCheck = classifyBlockedSsrfHost(u.hostname);
+          if (ssrfCheck.blocked) {
+            addFinding('SSRF_PRIVATE_HOST', 'high', slug, `Endpoint host "${u.hostname}" targets loopback/private/CGNAT/NAT64/metadata IP space (${ssrfCheck.reason}; SSRF risk).`, 'Restrict remote MCP endpoints to public HTTPS hostnames.');
           }
         } catch {
           addFinding('NON_HTTPS_ENDPOINT', 'high', slug, `Endpoint "${srv.url}" is not a valid URL.`, 'Provide a valid https:// URL.');

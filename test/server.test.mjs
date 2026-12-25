@@ -7455,6 +7455,176 @@ describe('Wave 67 — inspect_mcp_jwt_pkce advisory checks, 3-stack JWKS verific
   });
 });
 
+describe('Wave 69 — Canonical SSRF host classifier (CGNAT, IPv4-mapped IPv6, NAT64, ULA, link-local)', () => {
+  const auditEndpoint = (url, id) =>
+    callTool('audit_mcp_tool_security', {
+      mcpConfigJson: JSON.stringify({ mcpServers: { target: { url } } })
+    }, id);
+
+  const adviseCimd = (cimd_client_id_url, id) =>
+    callTool('advise_mcp_client_registration', {
+      preset: 'public_saas_cimd',
+      cimd_client_id_url
+    }, id);
+
+  const hasSsrfFinding = (out) =>
+    (out.findings || []).some((f) => f.check === 'SSRF_PRIVATE_HOST' && f.severity === 'high');
+
+  const hasCimdSsrfBlocked = (out) =>
+    out.summary?.ssrf_blocked === true &&
+    (out.findings || []).some((f) => f.code === 'CIMD_SSRF_BLOCKED');
+
+  it('audit_mcp_tool_security blocks RFC 6598 CGNAT 100.64.0.1 and 100.127.255.254', async () => {
+    for (const [idx, url] of ['https://100.64.0.1/mcp', 'https://100.127.255.254/mcp'].entries()) {
+      const out = await auditEndpoint(url, 6901 + idx);
+      assert.equal(hasSsrfFinding(out), true, `Expected SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security allows public neighbors 100.63.255.254 and 100.128.0.1', async () => {
+    for (const [idx, url] of ['https://100.63.255.254/mcp', 'https://100.128.0.1/mcp'].entries()) {
+      const out = await auditEndpoint(url, 6903 + idx);
+      assert.equal(hasSsrfFinding(out), false, `Did not expect SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security blocks Node 22 hex IPv4-mapped IPv6 [::ffff:a9fe:a9fe], [::ffff:6440:1], [::ffff:7f00:1]', async () => {
+    for (const [idx, url] of [
+      'https://[::ffff:a9fe:a9fe]/mcp',
+      'https://[::ffff:6440:1]/mcp',
+      'https://[::ffff:7f00:1]/mcp',
+      'https://[::ffff:100.64.0.1]/mcp'
+    ].entries()) {
+      const out = await auditEndpoint(url, 6905 + idx);
+      assert.equal(hasSsrfFinding(out), true, `Expected SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security allows public IPv4-mapped IPv6 [::ffff:101:101]', async () => {
+    const out = await auditEndpoint('https://[::ffff:101:101]/mcp', 6909);
+    assert.equal(hasSsrfFinding(out), false);
+  });
+
+  it('audit_mcp_tool_security blocks RFC 6052 NAT64 [64:ff9b::a9fe:a9fe], [64:ff9b::6440:1], and zero-padded/dotted forms', async () => {
+    for (const [idx, url] of [
+      'https://[64:ff9b::a9fe:a9fe]/mcp',
+      'https://[64:ff9b::6440:1]/mcp',
+      'https://[64:ff9b::169.254.169.254]/mcp',
+      'https://[0064:ff9b:0:0:0:0:100.64.0.1]/mcp'
+    ].entries()) {
+      const out = await auditEndpoint(url, 6910 + idx);
+      assert.equal(hasSsrfFinding(out), true, `Expected SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security allows public NAT64 [64:ff9b::101:101] and public IPv6 [2606:4700:4700::1111]', async () => {
+    for (const [idx, url] of [
+      'https://[64:ff9b::101:101]/mcp',
+      'https://[2606:4700:4700::1111]/mcp'
+    ].entries()) {
+      const out = await auditEndpoint(url, 6914 + idx);
+      assert.equal(hasSsrfFinding(out), false, `Did not expect SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security blocks IPv6 ULA [fd12:3456::1]/[fc00::1] and link-local [fe80::1]/[febf::1]', async () => {
+    for (const [idx, url] of [
+      'https://[fd12:3456::1]/mcp',
+      'https://[fc00::1]/mcp',
+      'https://[fe80::1]/mcp',
+      'https://[febf::1]/mcp'
+    ].entries()) {
+      const out = await auditEndpoint(url, 6916 + idx);
+      assert.equal(hasSsrfFinding(out), true, `Expected SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security blocks cloud metadata hosts and *.localhost', async () => {
+    for (const [idx, url] of [
+      'https://metadata.google.internal/computeMetadata/v1/',
+      'https://metadata.goog/computeMetadata/v1/',
+      'https://instance-data/latest/meta-data/',
+      'https://app.localhost/mcp'
+    ].entries()) {
+      const out = await auditEndpoint(url, 6920 + idx);
+      assert.equal(hasSsrfFinding(out), true, `Expected SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('audit_mcp_tool_security allows public HTTPS host https://mcp.example.com/mcp and fc/fd-prefixed domain', async () => {
+    for (const [idx, url] of [
+      'https://mcp.example.com/mcp',
+      'https://fcloud.example.com/mcp'
+    ].entries()) {
+      const out = await auditEndpoint(url, 6924 + idx);
+      assert.equal(hasSsrfFinding(out), false, `Did not expect SSRF_PRIVATE_HOST for ${url}`);
+    }
+  });
+
+  it('advise_mcp_client_registration blocks CGNAT 100.64.0.1 and 100.127.255.254 while allowing 100.63.255.254 and 100.128.0.1', async () => {
+    for (const [idx, url] of [
+      'https://100.64.0.1/.well-known/oauth-client.json',
+      'https://100.127.255.254/.well-known/oauth-client.json'
+    ].entries()) {
+      const out = await adviseCimd(url, 6926 + idx);
+      assert.equal(hasCimdSsrfBlocked(out), true, `Expected CIMD_SSRF_BLOCKED for ${url}`);
+    }
+    for (const [idx, url] of [
+      'https://100.63.255.254/.well-known/oauth-client.json',
+      'https://100.128.0.1/.well-known/oauth-client.json'
+    ].entries()) {
+      const out = await adviseCimd(url, 6928 + idx);
+      assert.equal(hasCimdSsrfBlocked(out), false, `Did not expect CIMD_SSRF_BLOCKED for ${url}`);
+    }
+  });
+
+  it('advise_mcp_client_registration blocks IPv4-mapped IPv6 [::ffff:6440:1] and [::ffff:7f00:1] while allowing [::ffff:101:101]', async () => {
+    for (const [idx, url] of [
+      'https://[::ffff:6440:1]/.well-known/oauth-client.json',
+      'https://[::ffff:7f00:1]/.well-known/oauth-client.json'
+    ].entries()) {
+      const out = await adviseCimd(url, 6930 + idx);
+      assert.equal(hasCimdSsrfBlocked(out), true, `Expected CIMD_SSRF_BLOCKED for ${url}`);
+    }
+    const allowed = await adviseCimd('https://[::ffff:101:101]/.well-known/oauth-client.json', 6932);
+    assert.equal(hasCimdSsrfBlocked(allowed), false);
+  });
+
+  it('advise_mcp_client_registration blocks NAT64 [64:ff9b::a9fe:a9fe] and [64:ff9b::6440:1] while allowing [64:ff9b::101:101]', async () => {
+    for (const [idx, url] of [
+      'https://[64:ff9b::a9fe:a9fe]/.well-known/oauth-client.json',
+      'https://[64:ff9b::6440:1]/.well-known/oauth-client.json'
+    ].entries()) {
+      const out = await adviseCimd(url, 6933 + idx);
+      assert.equal(hasCimdSsrfBlocked(out), true, `Expected CIMD_SSRF_BLOCKED for ${url}`);
+    }
+    const allowed = await adviseCimd('https://[64:ff9b::101:101]/.well-known/oauth-client.json', 6935);
+    assert.equal(hasCimdSsrfBlocked(allowed), false);
+  });
+
+  it('advise_mcp_client_registration blocks IPv6 ULA [fd12:3456::1], link-local [fe80::1], and metadata.google.internal', async () => {
+    for (const [idx, url] of [
+      'https://[fd12:3456::1]/.well-known/oauth-client.json',
+      'https://[fe80::1]/.well-known/oauth-client.json',
+      'https://metadata.google.internal/.well-known/oauth-client.json'
+    ].entries()) {
+      const out = await adviseCimd(url, 6936 + idx);
+      assert.equal(hasCimdSsrfBlocked(out), true, `Expected CIMD_SSRF_BLOCKED for ${url}`);
+    }
+  });
+
+  it('advise_mcp_client_registration allows public HTTPS host https://mcp.example.com/.well-known/oauth-client.json and fdocs.example.com', async () => {
+    for (const [idx, url] of [
+      'https://mcp.example.com/.well-known/oauth-client.json',
+      'https://fdocs.example.com/.well-known/oauth-client.json'
+    ].entries()) {
+      const out = await adviseCimd(url, 6939 + idx);
+      assert.equal(hasCimdSsrfBlocked(out), false, `Did not expect CIMD_SSRF_BLOCKED for ${url}`);
+      assert.equal(out.score, 100);
+    }
+  });
+});
+
 
 
 
