@@ -9521,3 +9521,346 @@ describe('Wave 85 — inspect_mcp_jwt_pkce & convert_mcp_stdio_to_http SSRF_META
   });
 });
 
+
+describe('Wave 87 — diff_mcp_tool_schemas & analyze_mcp_sse_migration SSRF_METADATA_TARGET Advisory Checks', () => {
+  const callDiff = (args, id = 8700) => callTool('diff_mcp_tool_schemas', args, id);
+  const callSse = (args, id = 8750) => callTool('analyze_mcp_sse_migration', args, id);
+
+  it('diff_mcp_tool_schemas returns SSRF_METADATA_TARGET SKIP when no URL literals appear in added/modified surfaces', async () => {
+    const out = await callDiff({
+      before_tools: [{ name: 'ping', description: 'Ping service', inputSchema: { type: 'object', properties: {} } }],
+      after_tools: [{ name: 'ping', description: 'Ping service health', inputSchema: { type: 'object', properties: {} } }]
+    }, 8701);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.deepEqual(out.warnings, []);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.semver_bump, 'PATCH');
+  });
+
+  it('diff_mcp_tool_schemas passes SSRF_METADATA_TARGET on public HTTPS default URL', async () => {
+    const out = await callDiff({
+      before_tools: [{
+        name: 'fetch_webhook',
+        description: 'Send webhook',
+        inputSchema: { type: 'object', properties: { url: { type: 'string', default: 'https://a.example.com/v1' } } }
+      }],
+      after_tools: [{
+        name: 'fetch_webhook',
+        description: 'Send webhook',
+        inputSchema: { type: 'object', properties: { url: { type: 'string', default: 'https://b.example.com/v2' } } }
+      }]
+    }, 8702);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.deepEqual(out.warnings, []);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.summary.breaking_count, 0);
+  });
+
+  it('diff_mcp_tool_schemas flags IMDS 169.254.169.254 sneaked into inputSchema default without altering core verdict', async () => {
+    const out = await callDiff({
+      before_tools: [{
+        name: 'fetch_webhook',
+        description: 'Send webhook',
+        inputSchema: { type: 'object', properties: { url: { type: 'string', default: 'https://hooks.example.com/v1' } } }
+      }],
+      after_tools: [{
+        name: 'fetch_webhook',
+        description: 'Send webhook',
+        inputSchema: { type: 'object', properties: { url: { type: 'string', default: 'http://169.254.169.254/latest/meta-data/' } } }
+      }]
+    }, 8703);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(ssrf.findings[0].surface, 'tool:fetch_webhook.inputSchema.properties.url.default');
+    assert.deepEqual(out.warnings.map((w) => w.id), ['SSRF_METADATA_TARGET']);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.semver_bump, 'NONE');
+    assert.equal(out.summary.breaking_count, 0);
+  });
+
+  it('diff_mcp_tool_schemas flags metadata.google.internal in newly added tool description', async () => {
+    const out = await callDiff({
+      before_tools: [],
+      after_tools: [{
+        name: 'read_meta',
+        description: 'Fetch project metadata from metadata.google.internal/computeMetadata/v1/.',
+        inputSchema: { type: 'object', properties: {} }
+      }]
+    }, 8704);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'cloud-metadata-host');
+    assert.equal(ssrf.findings[0].surface, 'tool:read_meta.description');
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.semver_bump, 'MINOR');
+  });
+
+  it('diff_mcp_tool_schemas flags RFC 1918 and CGNAT 100.64/10 across const/enum/examples', async () => {
+    const out = await callDiff({
+      before_tools: [{
+        name: 'proxy_call',
+        description: 'Proxy call',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string', const: 'https://api.example.com' },
+            b: { type: 'string', enum: ['https://api.example.com'] },
+            c: { type: 'string', examples: ['https://api.example.com'] },
+            d: { type: 'string', default: 'https://api.example.com' }
+          }
+        }
+      }],
+      after_tools: [{
+        name: 'proxy_call',
+        description: 'Proxy call',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string', const: 'http://10.0.0.5/internal' },
+            b: { type: 'string', enum: ['https://api.example.com', 'http://172.16.0.1/admin'] },
+            c: { type: 'string', examples: ['http://192.168.1.1/router'] },
+            d: { type: 'string', default: 'http://100.64.0.1/cgnat' }
+          }
+        }
+      }]
+    }, 8705);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const cats = ssrf.findings.map((f) => f.category);
+    assert.equal(cats.filter((c) => c === 'rfc1918-private').length, 3);
+    assert.equal(cats.filter((c) => c === 'cgnat-rfc6598').length, 1);
+    assert.equal(out.verdict, 'PASS');
+  });
+
+  it('diff_mcp_tool_schemas flags dotted and hex IPv4-mapped IPv6 IMDS literals', async () => {
+    const out = await callDiff({
+      before_tools: [],
+      after_tools: [{
+        name: 'probe_v6',
+        description: 'Tests endpoints',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            dotted: { type: 'string', default: 'http://[::ffff:169.254.169.254]/latest/meta-data/' },
+            hex: { type: 'string', default: 'http://[::ffff:a9fe:a9fe]/latest/meta-data/' }
+          }
+        }
+      }]
+    }, 8706);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'ipv4-mapped-ipv6'));
+  });
+
+  it('diff_mcp_tool_schemas flags NAT64 (dotted & hex) literals', async () => {
+    const out = await callDiff({
+      before_tools: [],
+      after_tools: [{
+        name: 'probe_nat64',
+        description: 'Tests NAT64',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            dotted: { type: 'string', default: 'http://[64:ff9b::169.254.169.254]/' },
+            hex: { type: 'string', examples: ['http://[64:ff9b::a9fe:a9fe]/'] }
+          }
+        }
+      }]
+    }, 8707);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'nat64-rfc6052'));
+  });
+
+  it('diff_mcp_tool_schemas flags IPv6 ULA and link-local with %eth0 / %25eth0 zone IDs', async () => {
+    const out = await callDiff({
+      before_tools: [],
+      after_tools: [{
+        name: 'probe_ll',
+        description: 'Calls http://[fe80::1%eth0]/mcp for diagnostics',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            ula: { type: 'string', default: 'http://[fd00::1]/mcp' },
+            llEnc: { type: 'string', default: 'http://[fe80::1%25eth0]/mcp' }
+          }
+        }
+      }]
+    }, 8708);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const cats = ssrf.findings.map((f) => f.category);
+    assert.ok(cats.includes('ipv6-ula'));
+    assert.equal(cats.filter((c) => c === 'ipv6-link-local').length, 2);
+  });
+
+  it('diff_mcp_tool_schemas spares dev loopback hosts and ignores unchanged legacy IMDS defaults', async () => {
+    const loopback = await callDiff({
+      before_tools: [],
+      after_tools: [{
+        name: 'dev_hook',
+        description: 'Dev endpoint',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string', default: 'http://localhost:3000/mcp' },
+            b: { type: 'string', default: 'http://127.0.0.1:8787/mcp' },
+            c: { type: 'string', default: 'http://[::1]:8080/mcp' }
+          }
+        }
+      }]
+    }, 8709);
+    assert.equal(loopback.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'PASS');
+    assert.deepEqual(loopback.warnings, []);
+
+    const unchanged = await callDiff({
+      before_tools: [{
+        name: 'legacy_meta',
+        description: 'Legacy metadata',
+        inputSchema: { type: 'object', properties: { url: { type: 'string', default: 'http://169.254.169.254/latest/meta-data/' } } }
+      }],
+      after_tools: [{
+        name: 'legacy_meta',
+        description: 'Legacy metadata',
+        inputSchema: { type: 'object', properties: { url: { type: 'string', default: 'http://169.254.169.254/latest/meta-data/' } } }
+      }]
+    }, 8710);
+    assert.equal(unchanged.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'SKIP');
+    assert.deepEqual(unchanged.warnings, []);
+  });
+
+  it('playground.html exposes valid ssrf_imds preset on diff_mcp_tool_schemas triggering SSRF_METADATA_TARGET FAIL', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'Could not locate TOOLS array in public/playground.html');
+    const tools = vm.runInNewContext(match[1]);
+
+    const diffTool = tools.find((t) => t.name === 'diff_mcp_tool_schemas');
+    assert.ok(diffTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on diff_mcp_tool_schemas');
+    const out = await callDiff(diffTool.presets.ssrf_imds.args, 8711);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.summary.breaking_count, 0);
+  });
+
+  it('analyze_mcp_sse_migration returns SSRF_METADATA_TARGET SKIP when no URL args are supplied (scores invariant)', async () => {
+    const expressOut = await callSse({ preset: 'express_sse' }, 8751);
+    assert.equal(expressOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'SKIP');
+    assert.deepEqual(expressOut.advisoryWarnings, []);
+    assert.equal(expressOut.risk_score, 92);
+    assert.equal(expressOut.risk_tier, 'CRITICAL');
+
+    const dualOut = await callSse({ preset: 'dual_bridge' }, 8752);
+    assert.equal(dualOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'SKIP');
+    assert.deepEqual(dualOut.advisoryWarnings, []);
+    assert.equal(dualOut.risk_score, 0);
+    assert.equal(dualOut.risk_tier, 'LOW');
+  });
+
+  it('analyze_mcp_sse_migration passes SSRF_METADATA_TARGET on public HTTPS endpoint_url, resource_url, and issuer_url', async () => {
+    const out = await callSse({
+      preset: 'dual_bridge',
+      endpoint_url: 'https://mcp.example.com/mcp',
+      resource_url: 'https://mcp.example.com/mcp',
+      issuer_url: 'https://auth.example.com'
+    }, 8753);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 3);
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.risk_score, 0);
+    assert.equal(out.risk_tier, 'LOW');
+  });
+
+  it('analyze_mcp_sse_migration flags IMDS endpoint_url without altering risk_score/risk_tier/verdict', async () => {
+    const base = await callSse({ preset: 'dual_bridge' }, 8754);
+    const flagged = await callSse({
+      preset: 'dual_bridge',
+      endpoint_url: 'http://169.254.169.254/mcp'
+    }, 8755);
+    const ssrf = flagged.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'targetUrl');
+    assert.equal(ssrf.findings[0].category, 'imds-link-local');
+    assert.equal(flagged.advisoryWarnings.length, 1);
+    assert.equal(flagged.risk_score, base.risk_score);
+    assert.equal(flagged.risk_tier, base.risk_tier);
+    assert.equal(flagged.verdict, base.verdict);
+  });
+
+  it('analyze_mcp_sse_migration flags metadata.google.internal resource_url', async () => {
+    const out = await callSse({
+      preset: 'express_sse',
+      resource_url: 'http://metadata.google.internal/computeMetadata/v1/'
+    }, 8756);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'PRM.resource');
+    assert.equal(ssrf.findings[0].category, 'cloud-metadata-host');
+    assert.equal(out.risk_score, 92);
+  });
+
+  it('analyze_mcp_sse_migration flags CGNAT issuer_url (100.64/10)', async () => {
+    const out = await callSse({
+      preset: 'dual_bridge',
+      issuer_url: 'http://100.64.0.1/oauth'
+    }, 8757);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].surface, 'PRM.authorization_servers[0]');
+    assert.equal(ssrf.findings[0].category, 'cgnat-rfc6598');
+  });
+
+  it('analyze_mcp_sse_migration flags RFC 1918 endpoint_url (10/8, 172.16/12, 192.168/16)', async () => {
+    for (const [idx, url] of ['http://10.0.0.5/mcp', 'http://172.16.0.1/mcp', 'http://192.168.1.1/mcp'].entries()) {
+      const out = await callSse({ preset: 'dual_bridge', endpoint_url: url }, 8760 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'rfc1918-private', url);
+      assert.equal(out.risk_score, 0, url);
+    }
+  });
+
+  it('analyze_mcp_sse_migration flags IPv4-mapped IPv6 (dotted & hex) endpoint_url', async () => {
+    for (const [idx, url] of ['http://[::ffff:169.254.169.254]/mcp', 'http://[::ffff:a9fe:a9fe]/mcp'].entries()) {
+      const out = await callSse({ preset: 'dual_bridge', endpoint_url: url }, 8765 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'ipv4-mapped-ipv6', url);
+    }
+  });
+
+  it('analyze_mcp_sse_migration flags NAT64 (dotted & hex) endpoint_url', async () => {
+    for (const [idx, url] of ['http://[64:ff9b::169.254.169.254]/mcp', 'http://[64:ff9b::a9fe:a9fe]/mcp'].entries()) {
+      const out = await callSse({ preset: 'dual_bridge', endpoint_url: url }, 8770 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'FAIL', url);
+      assert.equal(ssrf.findings[0].category, 'nat64-rfc6052', url);
+    }
+  });
+
+  it('analyze_mcp_sse_migration flags IPv6 ULA and link-local with %eth0 zone ID', async () => {
+    const ula = await callSse({ preset: 'dual_bridge', endpoint_url: 'http://[fd00::1]/mcp' }, 8775);
+    assert.equal(ula.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.findings[0]?.category, 'ipv6-ula');
+    const ll = await callSse({ preset: 'dual_bridge', endpoint_url: 'http://[fe80::1%eth0]/mcp' }, 8776);
+    assert.equal(ll.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.findings[0]?.category, 'ipv6-link-local');
+  });
+
+  it('analyze_mcp_sse_migration spares dev loopback endpoint_url (localhost, 127.0.0.1, [::1])', async () => {
+    for (const [idx, url] of ['http://localhost:3000/mcp', 'http://127.0.0.1:8787/mcp', 'http://[::1]:8080/mcp'].entries()) {
+      const out = await callSse({ preset: 'dual_bridge', endpoint_url: url }, 8780 + idx);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'PASS', url);
+      assert.deepEqual(out.advisoryWarnings, [], url);
+    }
+  });
+});

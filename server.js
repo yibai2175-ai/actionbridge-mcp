@@ -1937,6 +1937,122 @@ function buildBuriedConstraintChange(toolName, afterDesc, newlyBuried) {
   };
 }
 
+function extractSsrfCandidatesFromText(rawText, { structured = false } = {}) {
+  const s = String(rawText || '').trim();
+  if (!s) return [];
+  const candidates = [];
+  const coveredSpans = [];
+  const isCovered = (start, end) => coveredSpans.some(([a, b]) => start >= a && end <= b);
+
+  if (structured && (/^(?:https?|wss?):\/\//i.test(s) || s.startsWith('//')) && !/\s/.test(s)) {
+    const parsed = extractSsrfUrlHost(s, null);
+    if (parsed) return [{ url: s, host: parsed.host }];
+  }
+
+  const urlRe = /(?:https?|wss?):\/\/(?:\[[0-9a-f:.]+(?:%(?:25)?[a-z0-9_.-]+)?\]|[^\s"'<>)\]}]+)[^\s"'<>)\]}]*/gi;
+  let m;
+  while ((m = urlRe.exec(s)) !== null) {
+    const rawMatch = m[0];
+    const cleaned = rawMatch.replace(/[.,;:!?]+$/, '');
+    const parsed = extractSsrfUrlHost(cleaned, null);
+    if (parsed) {
+      candidates.push({ url: cleaned, host: parsed.host });
+      coveredSpans.push([m.index, m.index + rawMatch.length]);
+    }
+  }
+
+  const metaRe = /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)*(?:metadata\.google\.internal|metadata\.goog|instance-data\.ec2\.internal|instance-data))(?![a-z0-9.-])/gi;
+  while ((m = metaRe.exec(s)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (isCovered(start, end)) continue;
+    candidates.push({ url: m[1], host: m[1] });
+    coveredSpans.push([start, end]);
+  }
+
+  const bracketIpv6Re = /\[([0-9a-f:.]+(?:%(?:25)?[a-z0-9_.-]+)?)\]/gi;
+  while ((m = bracketIpv6Re.exec(s)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (isCovered(start, end)) continue;
+    const inner = m[1];
+    if (!inner.includes(':')) continue;
+    const res = classifyBlockedSsrfHost(inner);
+    if (res.reason !== 'malformed_ipv6') {
+      candidates.push({ url: m[0], host: m[0] });
+      coveredSpans.push([start, end]);
+    }
+  }
+
+  const ipv4Re = /(?<![0-9.a-zA-Z])(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?![0-9.])/g;
+  while ((m = ipv4Re.exec(s)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (isCovered(start, end)) continue;
+    const octets = m[1].split('.').map(Number);
+    if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) continue;
+    candidates.push({ url: m[1], host: m[1] });
+    coveredSpans.push([start, end]);
+  }
+
+  if (structured && candidates.length === 0) {
+    if (s.includes(':') && /^[0-9a-f:.]+(?:%(?:25)?[a-z0-9_.-]+)?$/i.test(s)) {
+      const res = classifyBlockedSsrfHost(s);
+      if (res.reason !== 'malformed_ipv6') {
+        candidates.push({ url: s, host: s });
+      }
+    } else {
+      const lower = s.toLowerCase().replace(/\.+$/, '');
+      if (lower === 'localhost' || lower.endsWith('.localhost')) {
+        candidates.push({ url: s, host: s });
+      }
+    }
+  }
+
+  return candidates;
+}
+
+function collectSchemaSsrfStrings(node, basePath, out, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 10) return;
+  const collectLeaves = (val, p, d) => {
+    if (d > 10 || out.length >= 2000) return;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed) out.push({ path: p, value: trimmed, structured: true });
+    } else if (Array.isArray(val)) {
+      for (let i = 0; i < Math.min(val.length, 100); i += 1) {
+        collectLeaves(val[i], `${p}[${i}]`, d + 1);
+      }
+    } else if (val && typeof val === 'object') {
+      const keys = Object.keys(val).slice(0, 100);
+      for (const k of keys) {
+        collectLeaves(val[k], `${p}.${k}`, d + 1);
+      }
+    }
+  };
+  if (Array.isArray(node)) {
+    for (let i = 0; i < Math.min(node.length, 100); i += 1) {
+      collectSchemaSsrfStrings(node[i], `${basePath}[${i}]`, out, depth + 1);
+    }
+    return;
+  }
+  const keys = Object.keys(node).slice(0, 200);
+  for (const k of keys) {
+    const v = node[k];
+    if (k === 'default' || k === 'const') {
+      collectLeaves(v, `${basePath}.${k}`, depth + 1);
+    } else if (k === 'enum' || k === 'examples') {
+      if (Array.isArray(v)) {
+        for (let i = 0; i < Math.min(v.length, 100); i += 1) {
+          collectLeaves(v[i], `${basePath}.${k}[${i}]`, depth + 1);
+        }
+      }
+    } else if (v && typeof v === 'object') {
+      collectSchemaSsrfStrings(v, `${basePath}.${k}`, out, depth + 1);
+    }
+  }
+}
+
 function diffMcpToolSchemas({ before_tools, after_tools }) {
   const beforeList = normalizeMcpToolArray(before_tools, 'before_tools');
   const afterList = normalizeMcpToolArray(after_tools, 'after_tools');
@@ -1948,6 +2064,7 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
   const additions = [];
   const security_alerts = [];
   const buriedNormativeConstraints = [];
+  const ssrfSurfaces = [];
   let descriptionDriftCount = 0;
 
   // Scan all after_tools for prompt-injection / hidden unicode patterns
@@ -1966,6 +2083,22 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
       }
     }
 
+    // Collect newly-added or modified SSRF candidate strings (descriptions + inputSchema default/const/enum/examples)
+    const beforeSchemaObj = beforeTool && beforeTool.inputSchema && typeof beforeTool.inputSchema === 'object' ? beforeTool.inputSchema : null;
+    const afterSchemaObj = afterTool.inputSchema && typeof afterTool.inputSchema === 'object' ? afterTool.inputSchema : null;
+    const beforeSchemaStrings = [];
+    if (beforeSchemaObj) collectSchemaSsrfStrings(beforeSchemaObj, `tool:${toolName}.inputSchema`, beforeSchemaStrings);
+    const beforeSchemaSet = new Set(beforeSchemaStrings.map((e) => `${e.path}\0${e.value}`));
+    if (afterSchemaObj) {
+      const afterSchemaStrings = [];
+      collectSchemaSsrfStrings(afterSchemaObj, `tool:${toolName}.inputSchema`, afterSchemaStrings);
+      for (const entry of afterSchemaStrings) {
+        if (!beforeTool || !beforeSchemaSet.has(`${entry.path}\0${entry.value}`)) {
+          ssrfSurfaces.push({ surface: entry.path, value: entry.value, structured: true });
+        }
+      }
+    }
+
     if (!beforeTool) {
       additions.push({
         type: 'ADDED_TOOL',
@@ -1973,9 +2106,17 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         message: `New tool "${toolName}" added.`
       });
       if (typeof afterTool.description === 'string') {
+        if (afterTool.description.trim()) {
+          ssrfSurfaces.push({ surface: `tool:${toolName}.description`, value: afterTool.description, structured: false });
+        }
         const newlyBuried = findNewBuriedNormativeConstraints('', afterTool.description);
         if (newlyBuried.length > 0) {
           buriedNormativeConstraints.push(buildBuriedConstraintChange(toolName, afterTool.description, newlyBuried));
+        }
+      }
+      for (const [paramName, paramDef] of Object.entries(afterProps)) {
+        if (paramDef && typeof paramDef === 'object' && typeof paramDef.description === 'string' && paramDef.description.trim()) {
+          ssrfSurfaces.push({ surface: `tool:${toolName}.params.${paramName}.description`, value: paramDef.description, structured: false });
         }
       }
       continue;
@@ -1993,6 +2134,9 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         before: beforeDesc.slice(0, 160),
         after: afterDesc.slice(0, 160)
       });
+      if (afterDesc) {
+        ssrfSurfaces.push({ surface: `tool:${toolName}.description`, value: afterDesc, structured: false });
+      }
       const beforeRawDesc = typeof beforeTool.description === 'string' ? beforeTool.description : '';
       const afterRawDesc = typeof afterTool.description === 'string' ? afterTool.description : '';
       const newlyBuried = findNewBuriedNormativeConstraints(beforeRawDesc, afterRawDesc);
@@ -2084,6 +2228,9 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
           param: paramName,
           message: `Parameter "${paramName}" description on "${toolName}" changed.`
         });
+        if (aPDesc) {
+          ssrfSurfaces.push({ surface: `tool:${toolName}.params.${paramName}.description`, value: aPDesc, structured: false });
+        }
       }
     }
 
@@ -2120,6 +2267,10 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
           param: paramName,
           message: `New ${afterReq.has(paramName) ? 'required' : 'optional'} parameter "${paramName}" added to tool "${toolName}".`
         });
+        const newProp = afterProps[paramName];
+        if (newProp && typeof newProp === 'object' && typeof newProp.description === 'string' && newProp.description.trim()) {
+          ssrfSurfaces.push({ surface: `tool:${toolName}.params.${paramName}.description`, value: newProp.description, structured: false });
+        }
       }
     }
   }
@@ -2166,6 +2317,62 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         : `PASS: 0 breaking changes, 0 security alerts, ${additions.length} addition(s). Recommend ${semver_bump} bump.`
   };
 
+  // Evaluate additive non-scoring SSRF_METADATA_TARGET advisory on newly-added/modified surfaces
+  const ssrfFindings = [];
+  const ssrfSeenKeys = new Set();
+  let ssrfInspectedCount = 0;
+  for (const srf of ssrfSurfaces) {
+    const candidates = extractSsrfCandidatesFromText(srf.value, { structured: srf.structured });
+    for (const cand of candidates) {
+      ssrfInspectedCount += 1;
+      if (isHeaderSsrfLoopbackHost(cand.host)) continue;
+      const ssrf = classifyBlockedSsrfHost(cand.host);
+      if (!ssrf.blocked) continue;
+      const key = `${srf.surface}|${cand.url}`;
+      if (ssrfSeenKeys.has(key)) continue;
+      ssrfSeenKeys.add(key);
+      ssrfFindings.push({
+        surface: srf.surface,
+        url: cand.url,
+        host: cand.host,
+        category: classifySsrfCategory(ssrf.reason),
+        reason: ssrf.reason
+      });
+    }
+  }
+  const ssrfMetadataCheck = ssrfInspectedCount === 0
+    ? {
+      id: 'SSRF_METADATA_TARGET',
+      title: 'Metadata/discovery URL points to blocked SSRF target',
+      status: 'SKIP',
+      severity: 'warning',
+      detail: 'No URL or host literals present in newly-added or modified tool descriptions or inputSchema default/const/enum/examples fields.',
+      findings: [],
+      remediation: null,
+      evidence: { inspectedCount: 0, blockedTargets: [] }
+    }
+    : ssrfFindings.length > 0
+      ? {
+        id: 'SSRF_METADATA_TARGET',
+        title: 'Metadata/discovery URL points to blocked SSRF target',
+        status: 'FAIL',
+        severity: 'warning',
+        detail: `Blocked SSRF target(s) detected in newly-added or modified tool schema surface(s): ${ssrfFindings.map((f) => `${f.surface} -> "${f.url}" (${f.category}: ${f.reason})`).join('; ')}.`,
+        findings: ssrfFindings,
+        remediation: 'Publish only public HTTPS (or explicit dev loopback: localhost, 127.0.0.1, [::1]) URLs in tool descriptions and inputSchema default/const/enum/examples fields; never embed IMDS (169.254.0.0/16), cloud metadata hostnames (metadata.google.internal, metadata.goog, instance-data), RFC 1918 private IPs, CGNAT (100.64.0.0/10), IPv4-mapped IPv6 (::ffff:0:0/96), NAT64 (64:ff9b::/96), IPv6 ULA (fc00::/7), or IPv6 link-local (fe80::/10).',
+        evidence: { inspectedCount: ssrfInspectedCount, blockedTargets: ssrfFindings }
+      }
+      : {
+        id: 'SSRF_METADATA_TARGET',
+        title: 'Metadata/discovery URL points to blocked SSRF target',
+        status: 'PASS',
+        severity: 'warning',
+        detail: `Inspected ${ssrfInspectedCount} URL/host literal(s) in newly-added or modified schema surfaces; no blocked SSRF/IMDS/private targets detected.`,
+        findings: [],
+        remediation: null,
+        evidence: { inspectedCount: ssrfInspectedCount, blockedTargets: [] }
+      };
+
   // Additive compression-survival advisory check (parity with mcp-schema-diff 549a7cb)
   const advisoryChecks = [
     {
@@ -2181,9 +2388,10 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         ? 'Move normative/safety clauses into the first sentence (<160 chars) or enforce them in server-side schema/policy.'
         : null,
       findings: buriedNormativeConstraints
-    }
+    },
+    ssrfMetadataCheck
   ];
-  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+  const warnings = advisoryChecks.filter((c) => c.status === 'WARN' || c.status === 'FAIL');
 
   return {
     semver_bump,
@@ -6935,7 +7143,10 @@ function analyzeMcpSseMigration({
   has_protocol_version,
   has_delete_session,
   has_oauth_prm,
-  stack
+  stack,
+  endpoint_url,
+  resource_url,
+  issuer_url
 }) {
   const ALLOWED_PRESETS = [
     'express_sse',
@@ -7487,6 +7698,18 @@ function analyzeMcpSseMigration({
   const checksPassed = checks.filter((c) => c.passed).length;
   const breakingIssues = checks.length - checksPassed;
 
+  // Additive non-scoring advisory checks (never alter risk_score, risk_tier, verdict, checks, or summary)
+  const ssrfEndpointUrl = typeof endpoint_url === 'string' && endpoint_url.trim() ? endpoint_url.trim() : null;
+  const ssrfResourceUrl = typeof resource_url === 'string' && resource_url.trim() ? resource_url.trim() : null;
+  const ssrfIssuerUrl = typeof issuer_url === 'string' && issuer_url.trim() ? issuer_url.trim() : null;
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({
+    targetUrl: ssrfEndpointUrl,
+    prmResource: ssrfResourceUrl,
+    prmAuthorizationServers: ssrfIssuerUrl ? [ssrfIssuerUrl] : []
+  });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+
   return {
     preset: resolvedPreset,
     label: base.label,
@@ -7505,6 +7728,8 @@ function analyzeMcpSseMigration({
     protocol_diff,
     checks,
     migration_snippet,
+    advisoryChecks,
+    advisoryWarnings,
     summary: {
       message: `${riskTier} risk (${riskScore}/100) — ${checksPassed}/${checks.length} Streamable HTTP checks passed for "${resolvedPreset}" (stack: ${resolvedStack}, ${breakingIssues} breaking/gap item(s)).`,
       preset: resolvedPreset,
@@ -10621,7 +10846,10 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           has_protocol_version: args.has_protocol_version,
           has_delete_session: args.has_delete_session,
           has_oauth_prm: args.has_oauth_prm,
-          stack: args.stack
+          stack: args.stack,
+          endpoint_url: args.endpoint_url,
+          resource_url: args.resource_url,
+          issuer_url: args.issuer_url
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'design_mcp_oauth_scopes') {
