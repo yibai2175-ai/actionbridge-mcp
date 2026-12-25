@@ -3566,10 +3566,13 @@
           name: 'score_mcp_readiness',
           category: 'Readiness Score',
           catKey: 'security',
-          description: 'Deterministic 10-dimension MCP production readiness scorecard (1:1 parity with Tool #30). Computes weighted score (0-100 or null if all N/A), band (PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A), pass/partial/fail/na counts, and prioritized remediation_roadmap[] linked to live EN tools (#21-#29).',
+          description: 'Deterministic 10-dimension MCP production readiness scorecard (1:1 parity with Tool #30). Computes weighted score (0-100 or null if all N/A), band (PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A), pass/partial/fail/na counts, optional edgeAdvisories checks (-5 pts each), and prioritized remediation_roadmap[] linked to live EN tools (#21-#29).',
           params: [
             { name: 'preset', required: false, type: 'string', desc: 'Preset: mvp_local, public_oauth_saas, legacy_sse_upgrade, enterprise_high_compliance, hardened_reference, or custom.' },
-            { name: 'dimensions', required: false, type: 'object', desc: 'Optional map of dimension IDs (prm, aud, pkce, scopes, dcr, cors, slash, poison, budget, transport) to pass, partial, fail, or na.' }
+            { name: 'dimensions', required: false, type: 'object', desc: 'Optional map of dimension IDs (prm, aud, pkce, scopes, dcr, cors, slash, poison, budget, transport) to pass, partial, fail, or na.' },
+            { name: 'httpsDowngradeRedirect', required: false, type: 'boolean', desc: 'Optional edge advisory signal (-5 pts): true if trailing-slash redirect downgrades HTTPS to http:// (alias: https_downgrade_redirect).' },
+            { name: 'browserOriginBlocked', required: false, type: 'boolean', desc: 'Optional edge advisory signal (-5 pts): true if browser Origin requests return HTTP 403 (alias: browser_origin_blocked).' },
+            { name: 'buriedNormativeConstraints', required: false, type: 'boolean | integer', desc: 'Optional edge advisory signal (-5 pts): true or integer >= 1 if safety clauses are buried past char 180 (alias: buried_normative_constraints).' }
           ],
           presets: {
             clean: {
@@ -3582,6 +3585,16 @@
               label: 'Public OAuth SaaS 61/100',
               args: {
                 preset: 'public_oauth_saas'
+              }
+            },
+            advisory: {
+              label: 'Edge Advisories Failing (85/100)',
+              title: 'Triggers HTTPS_DOWNGRADE_REDIRECT, BROWSER_ORIGIN_BLOCKED, and BURIED_NORMATIVE_CONSTRAINT (-15 pts)',
+              args: {
+                preset: 'hardened_reference',
+                httpsDowngradeRedirect: true,
+                browserOriginBlocked: true,
+                buriedNormativeConstraints: 1
               }
             }
           }
@@ -3651,6 +3664,9 @@
           : ((kind === 'advisory' && tool && tool.presets && tool.presets.advisory)
             ? 'advisory'
             : (kind === 'broken' ? 'broken' : 'clean'));
+        if (safeKind === 'advisory') {
+          return 'advisory';
+        }
         var preset = tool && tool.presets ? tool.presets[safeKind] : null;
         var args = preset && preset.args && typeof preset.args === 'object' ? preset.args : null;
         if (args && typeof args.preset === 'string' && args.preset.trim()) {
@@ -3876,6 +3892,7 @@
           elPresetAdvisory.classList.toggle('active', safeKind === 'advisory');
           if (hasAdvisory) {
             elPresetAdvisory.textContent = tool.presets.advisory.label;
+            elPresetAdvisory.title = tool.presets.advisory.title || 'Triggers both HTTPS_DOWNGRADE_REDIRECT and BROWSER_ORIGIN_BLOCKED advisory warnings';
           }
         }
         elArgs.value = JSON.stringify(preset.args, null, 2);
@@ -3977,12 +3994,15 @@
 
       function getAdvisorySummary(parsed) {
         if (!parsed || typeof parsed !== 'object') return null;
-        var hasAdvisoryChecks = Array.isArray(parsed.advisoryChecks);
+        var hasLegacyChecks = Array.isArray(parsed.advisoryChecks);
+        var hasEdgeAdvisories = Array.isArray(parsed.edgeAdvisories);
+        var hasAdvisoryChecks = hasLegacyChecks || hasEdgeAdvisories;
         var hasWarnings = Array.isArray(parsed.warnings);
         if (!hasAdvisoryChecks && !hasWarnings) return null;
+        var sourceChecks = hasLegacyChecks ? parsed.advisoryChecks : (hasEdgeAdvisories ? parsed.edgeAdvisories : []);
         var warnings = hasWarnings
           ? parsed.warnings
-          : parsed.advisoryChecks.filter(function (c) {
+          : sourceChecks.filter(function (c) {
               var st = String((c && c.status) || '').toUpperCase();
               return st === 'FAIL' || st === 'WARN' || st === 'WARNING';
             });
@@ -3992,7 +4012,8 @@
         }).filter(Boolean);
         return {
           hasAdvisoryChecks: hasAdvisoryChecks,
-          totalChecks: hasAdvisoryChecks ? parsed.advisoryChecks.length : 0,
+          hasEdgeAdvisories: hasEdgeAdvisories,
+          totalChecks: sourceChecks.length,
           warnings: warnings,
           ids: ids
         };
@@ -4472,13 +4493,16 @@
           }
         }
 
-        var hasAdvChecks = Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.advisoryChecks));
+        var hasLegacyAdvChecks = Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.advisoryChecks));
+        var hasEdgeAdvisories = Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.edgeAdvisories));
+        var hasAdvChecks = hasLegacyAdvChecks || hasEdgeAdvisories;
         var hasAdvWarnings = Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.warnings));
         var advInfo = null;
         if (hasAdvChecks || hasAdvWarnings) {
+          var advSource = hasLegacyAdvChecks ? parsed.advisoryChecks : (hasEdgeAdvisories ? parsed.edgeAdvisories : []);
           var advList = hasAdvWarnings
             ? parsed.warnings
-            : parsed.advisoryChecks.filter(function (c) {
+            : advSource.filter(function (c) {
                 var st = String((c && c.status) || '').toUpperCase();
                 return st === 'FAIL' || st === 'WARN' || st === 'WARNING';
               });
@@ -4486,8 +4510,20 @@
             if (typeof w === 'string') return w;
             return (w && (w.id || w.check || w.code)) || 'WARNING';
           }).filter(Boolean);
+          var edgeCounts = null;
+          if (hasEdgeAdvisories) {
+            edgeCounts = { pass: 0, fail: 0, skip: 0 };
+            parsed.edgeAdvisories.forEach(function (c) {
+              var st = String((c && c.status) || '').toUpperCase();
+              if (st === 'FAIL' || st === 'WARN' || st === 'WARNING') edgeCounts.fail += 1;
+              else if (st === 'PASS') edgeCounts.pass += 1;
+              else edgeCounts.skip += 1;
+            });
+          }
           advInfo = {
             hasAdvisoryChecks: hasAdvChecks,
+            hasEdgeAdvisories: hasEdgeAdvisories,
+            edgeCounts: edgeCounts,
             warnings: advList,
             ids: advIds
           };
@@ -4541,7 +4577,9 @@
         }
         if (advInfo && (advInfo.hasAdvisoryChecks || advInfo.warnings.length > 0)) {
           var advStatus = advInfo.warnings.length === 0
-            ? 'PASS (0 warnings)'
+            ? (advInfo.edgeCounts
+              ? ('PASS (0 warnings; ' + advInfo.edgeCounts.pass + ' pass, ' + advInfo.edgeCounts.skip + ' skip)')
+              : 'PASS (0 warnings)')
             : ('WARN (' + advInfo.warnings.length + ': ' + advInfo.ids.join(', ') + ')');
           md.push('- **Advisory Warnings:** **' + advStatus + '**');
         }

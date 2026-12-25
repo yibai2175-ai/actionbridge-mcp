@@ -5961,4 +5961,201 @@ describe('Wave 53 — score_mcp_readiness Edge Advisories Parity', () => {
   });
 });
 
+describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pill & Markdown Export', () => {
+  it('playground.html exposes score_mcp_readiness advisory preset, edgeAdvisories param docs, getAdvisorySummary, and valid inline JS', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+    const readinessTool = tools.find((t) => t.name === 'score_mcp_readiness');
+    assert.ok(readinessTool, 'Missing score_mcp_readiness in TOOLS');
+
+    const paramNames = readinessTool.params.map((p) => p.name);
+    assert.ok(paramNames.includes('httpsDowngradeRedirect'), 'Missing httpsDowngradeRedirect param doc');
+    assert.ok(paramNames.includes('browserOriginBlocked'), 'Missing browserOriginBlocked param doc');
+    assert.ok(paramNames.includes('buriedNormativeConstraints'), 'Missing buriedNormativeConstraints param doc');
+
+    assert.ok(readinessTool.presets?.advisory?.args, 'Missing advisory preset on score_mcp_readiness');
+    assert.equal(readinessTool.presets.advisory.label, 'Edge Advisories Failing (85/100)');
+    assert.equal(readinessTool.presets.advisory.args.preset, 'hardened_reference');
+    assert.equal(readinessTool.presets.advisory.args.httpsDowngradeRedirect, true);
+    assert.equal(readinessTool.presets.advisory.args.browserOriginBlocked, true);
+    assert.equal(readinessTool.presets.advisory.args.buriedNormativeConstraints, 1);
+
+    const keyFnMatch = html.match(/(      function getPresetQueryKey\(tool, kind\) \{[\s\S]*?\n      \})/);
+    assert.ok(keyFnMatch, 'Missing getPresetQueryKey in playground.html');
+    const keySandbox = {};
+    vm.runInNewContext(keyFnMatch[1], keySandbox);
+    assert.equal(keySandbox.getPresetQueryKey(readinessTool, 'advisory'), 'advisory');
+    assert.equal(keySandbox.getPresetQueryKey(readinessTool, 'clean'), 'hardened_reference');
+
+    assert.ok(html.includes('Array.isArray(parsed.edgeAdvisories)'), 'Missing edgeAdvisories check in playground.html');
+    assert.ok(html.includes('[ADVISORY WARN]'), 'Missing [ADVISORY WARN] in playground.html');
+
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    assert.ok(scripts.length >= 1, 'Expected inline JS script block in playground.html');
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w55-inline-${idx}.js` }));
+    }
+  });
+
+  it('score_mcp_readiness advisory preset args produce 85/100 (base 100, penalty 15, 3 warnings) and integrate with getAdvisorySummary + buildMarkdownAuditReport', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+    const readinessTool = tools.find((t) => t.name === 'score_mcp_readiness');
+    assert.ok(readinessTool?.presets?.advisory?.args, 'Missing score_mcp_readiness advisory preset args');
+
+    const advOut = await callTool('score_mcp_readiness', readinessTool.presets.advisory.args, 5501);
+    assert.equal(advOut.score, 85);
+    assert.equal(advOut.base_score, 100);
+    assert.equal(advOut.advisory_penalty, 15);
+    assert.equal(advOut.band, 'NEEDS WORK');
+    assert.equal(advOut.warnings.length, 3);
+    assert.deepEqual(
+      advOut.warnings.map((w) => w.id),
+      ['HTTPS_DOWNGRADE_REDIRECT', 'BROWSER_ORIGIN_BLOCKED', 'BURIED_NORMATIVE_CONSTRAINT']
+    );
+
+    const cleanOut = await callTool('score_mcp_readiness', readinessTool.presets.clean.args, 5502);
+    assert.equal(cleanOut.score, 100);
+    assert.equal(cleanOut.band, 'PRODUCTION READY');
+    assert.equal(cleanOut.warnings.length, 0);
+    assert.ok(Array.isArray(cleanOut.edgeAdvisories) && cleanOut.edgeAdvisories.length === 3);
+
+    const advFnMatch = html.match(/(      function getAdvisorySummary\(parsed\) \{[\s\S]*?\n      \})/);
+    assert.ok(advFnMatch, 'Could not extract getAdvisorySummary from playground.html');
+    const advSandbox = {};
+    vm.runInNewContext(advFnMatch[1], advSandbox);
+
+    const failSummary = advSandbox.getAdvisorySummary(advOut);
+    assert.ok(failSummary, 'Expected advisory summary for failing edgeAdvisories');
+    assert.equal(failSummary.hasAdvisoryChecks, true);
+    assert.equal(failSummary.totalChecks, 3);
+    assert.equal(failSummary.warnings.length, 3);
+    assert.deepEqual(
+      failSummary.ids,
+      ['HTTPS_DOWNGRADE_REDIRECT', 'BROWSER_ORIGIN_BLOCKED', 'BURIED_NORMATIVE_CONSTRAINT']
+    );
+
+    const cleanSummary = advSandbox.getAdvisorySummary(cleanOut);
+    assert.ok(cleanSummary, 'Expected advisory summary for clean/skip edgeAdvisories');
+    assert.equal(cleanSummary.hasAdvisoryChecks, true);
+    assert.equal(cleanSummary.totalChecks, 3);
+    assert.equal(cleanSummary.warnings.length, 0);
+
+    const mdFnMatch = html.match(/(      function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(mdFnMatch, 'Could not extract buildMarkdownAuditReport from playground.html');
+    const mdSandbox = {
+      TOOL_BROWSER_URLS: {
+        score_mcp_readiness: 'https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/'
+      }
+    };
+    vm.runInNewContext(mdFnMatch[1], mdSandbox);
+
+    const failMd = mdSandbox.buildMarkdownAuditReport(
+      { name: 'score_mcp_readiness', category: 'Readiness Score' },
+      advOut,
+      { httpStatus: 200, latencyMs: 10, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
+    );
+    assert.ok(
+      failMd.includes('- **Advisory Warnings:** **WARN (3: HTTPS_DOWNGRADE_REDIRECT, BROWSER_ORIGIN_BLOCKED, BURIED_NORMATIVE_CONSTRAINT)**'),
+      failMd
+    );
+    assert.ok(failMd.includes('**[ADVISORY WARN]** `HTTPS_DOWNGRADE_REDIRECT`'), failMd);
+    assert.ok(failMd.includes('**[ADVISORY WARN]** `BROWSER_ORIGIN_BLOCKED`'), failMd);
+    assert.ok(failMd.includes('**[ADVISORY WARN]** `BURIED_NORMATIVE_CONSTRAINT`'), failMd);
+
+    const cleanMd = mdSandbox.buildMarkdownAuditReport(
+      { name: 'score_mcp_readiness', category: 'Readiness Score' },
+      cleanOut,
+      { httpStatus: 200, latencyMs: 8, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
+    );
+    assert.ok(cleanMd.includes('- **Advisory Warnings:** **PASS (0 warnings; 0 pass, 3 skip)**'), cleanMd);
+    assert.ok(!cleanMd.includes('[ADVISORY WARN]'), cleanMd);
+  });
+
+  it('handles explicit all-PASS edgeAdvisories and missing warnings[] fallback in getAdvisorySummary and buildMarkdownAuditReport', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const explicitClean = await callTool('score_mcp_readiness', {
+      preset: 'hardened_reference',
+      httpsDowngradeRedirect: false,
+      browserOriginBlocked: false,
+      buriedNormativeConstraints: 0
+    }, 5503);
+    assert.equal(explicitClean.score, 100);
+    assert.equal(explicitClean.warnings.length, 0);
+
+    const advFnMatch = html.match(/(      function getAdvisorySummary\(parsed\) \{[\s\S]*?\n      \})/);
+    assert.ok(advFnMatch, 'Could not extract getAdvisorySummary from playground.html');
+    const advSandbox = {};
+    vm.runInNewContext(advFnMatch[1], advSandbox);
+
+    const mdFnMatch = html.match(/(      function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(mdFnMatch, 'Could not extract buildMarkdownAuditReport from playground.html');
+    const mdSandbox = {
+      TOOL_BROWSER_URLS: {
+        score_mcp_readiness: 'https://yibai2175-ai.github.io/tools/mcp-compliance-readiness-scorecard/'
+      }
+    };
+    vm.runInNewContext(mdFnMatch[1], mdSandbox);
+
+    const explicitMd = mdSandbox.buildMarkdownAuditReport(
+      { name: 'score_mcp_readiness', category: 'Readiness Score' },
+      explicitClean,
+      { httpStatus: 200, latencyMs: 7, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
+    );
+    assert.ok(explicitMd.includes('- **Advisory Warnings:** **PASS (0 warnings; 3 pass, 0 skip)**'), explicitMd);
+    assert.ok(!explicitMd.includes('[ADVISORY WARN]'), explicitMd);
+
+    const noWarningsField = {
+      score: 90,
+      band: 'NEEDS WORK',
+      edgeAdvisories: [
+        { id: 'HTTPS_DOWNGRADE_REDIRECT', status: 'FAIL', title: 'Downgrade', detail: '307 to http://' },
+        { id: 'BROWSER_ORIGIN_BLOCKED', status: 'PASS', title: 'Origin OK', detail: '200 OK' },
+        { id: 'BURIED_NORMATIVE_CONSTRAINT', status: 'SKIP', title: 'Buried skipped', detail: 'Omitted' }
+      ],
+      remediation_roadmap: [{ id: 'HTTPS_DOWNGRADE_REDIRECT', status: 'warn', title: 'Downgrade', fix: 'Use 308 https://' }]
+    };
+    const fallbackSummary = advSandbox.getAdvisorySummary(noWarningsField);
+    assert.deepEqual(fallbackSummary.ids, ['HTTPS_DOWNGRADE_REDIRECT']);
+    assert.equal(fallbackSummary.warnings.length, 1);
+
+    const fallbackMd = mdSandbox.buildMarkdownAuditReport(
+      { name: 'score_mcp_readiness', category: 'Readiness Score' },
+      noWarningsField,
+      { httpStatus: 200, latencyMs: 9, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
+    );
+    assert.ok(fallbackMd.includes('- **Advisory Warnings:** **WARN (1: HTTPS_DOWNGRADE_REDIRECT)**'), fallbackMd);
+    assert.ok(fallbackMd.includes('**[ADVISORY WARN]** `HTTPS_DOWNGRADE_REDIRECT`'), fallbackMd);
+  });
+
+  it('resolvePresetKind and getPresetQueryKey round-trip ?tool=score_mcp_readiness&preset=advisory&autorun=1 and keep server.json untouched (Wave 55 guard)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+    const readinessTool = tools.find((t) => t.name === 'score_mcp_readiness');
+
+    const resolveFnMatch = html.match(/(      function resolvePresetKind\(tool, rawPreset\) \{[\s\S]*?\n      \})/);
+    const keyFnMatch = html.match(/(      function getPresetQueryKey\(tool, kind\) \{[\s\S]*?\n      \})/);
+    assert.ok(resolveFnMatch && keyFnMatch, 'Missing URL preset helpers in playground.html');
+    const sandbox = {};
+    vm.runInNewContext(`${resolveFnMatch[1]}\n${keyFnMatch[1]}`, sandbox);
+
+    const kind = sandbox.resolvePresetKind(readinessTool, 'advisory');
+    assert.equal(kind, 'advisory');
+    assert.equal(sandbox.getPresetQueryKey(readinessTool, kind), 'advisory');
+    assert.equal(sandbox.resolvePresetKind(readinessTool, 'hardened_reference'), 'clean');
+
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+
 
