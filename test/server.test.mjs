@@ -6243,7 +6243,7 @@ describe('Wave 57 — 3-Tool Standalone CLI Parity & Playground Advisory Presets
     const invalid = await callTool('diagnose_mcp_client_config', {
       mcpConfigJson: '{invalid'
     }, 5704);
-    assert.equal(invalid.advisoryChecks.length, 2);
+    assert.equal(invalid.advisoryChecks.length, 3);
     assert.ok(invalid.advisoryChecks.every((c) => c.status === 'PASS'));
     assert.deepEqual(invalid.warnings, []);
   });
@@ -7749,9 +7749,141 @@ describe('Wave 71 — Tool #22 (scan_mcp_tool_poisoning) R3 SSRF parity & residu
   });
 });
 
+describe('Wave 73 — diagnose_mcp_client_config SSRF_PRIVATE_REMOTE_URL, isLoopbackHost fix & bare IPv6 zone IDs', () => {
+  async function diagnoseConfig(cfg, id) {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {
+          name: 'diagnose_mcp_client_config',
+          arguments: { mcpConfigJson: JSON.stringify(cfg) }
+        }
+      })
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    return JSON.parse(json.result.content[0].text);
+  }
 
+  async function scanTools(tools, id) {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {
+          name: 'scan_mcp_tool_poisoning',
+          arguments: { tools_list_json: JSON.stringify(tools) }
+        }
+      })
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    return JSON.parse(json.result.content[0].text);
+  }
 
+  const ssrfFailCases = [
+    ['CGNAT 100.64.0.1', 'https://100.64.0.1/mcp', 'cgnat_rfc6598', 7301],
+    ['IMDS 169.254.169.254', 'https://169.254.169.254/latest/meta-data', 'link_local_or_imds', 7302],
+    ['IPv4-mapped IPv6 IMDS [::ffff:a9fe:a9fe]', 'https://[::ffff:a9fe:a9fe]/mcp', 'ipv4_mapped_link_local_or_imds', 7303],
+    ['NAT64 IMDS [64:ff9b::a9fe:a9fe]', 'https://[64:ff9b::a9fe:a9fe]/mcp', 'nat64_link_local_or_imds', 7304],
+    ['IPv6 ULA [fd12::1]', 'https://[fd12::1]/mcp', 'ipv6_ula', 7305],
+    ['IPv6 link-local [fe80::1]', 'https://[fe80::1]/mcp', 'ipv6_link_local', 7306],
+    ['metadata.google.internal', 'https://metadata.google.internal/computeMetadata/v1', 'cloud_metadata_host', 7307],
+    ['RFC 1918 wss://10.0.0.5/mcp', 'wss://10.0.0.5/mcp', 'rfc1918_private', 7308]
+  ];
 
+  for (const [label, url, expectedReason, id] of ssrfFailCases) {
+    it(`diagnose_mcp_client_config flags SSRF_PRIVATE_REMOTE_URL FAIL for ${label} without changing core score`, async () => {
+      const out = await diagnoseConfig({ mcpServers: { target: { url } } }, id);
+      const ssrfCheck = out.advisoryChecks?.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+      assert.ok(ssrfCheck, 'Missing SSRF_PRIVATE_REMOTE_URL advisoryCheck');
+      assert.equal(ssrfCheck.status, 'FAIL');
+      assert.equal(ssrfCheck.severity, 'high');
+      assert.equal(ssrfCheck.count, 1);
+      assert.equal(ssrfCheck.findings[0].reason, expectedReason);
+      assert.ok(out.warnings.some((w) => w.id === 'SSRF_PRIVATE_REMOTE_URL'));
+      if (url.startsWith('https://')) {
+        assert.equal(out.score, 100);
+        assert.equal(out.verdict, 'PASS');
+      } else {
+        // wss:// triggers NON_HTTPS_REMOTE_URL (high = -20 -> 80), NOT extra penalty from advisory check
+        assert.equal(out.score, 80);
+      }
+    });
+  }
 
+  const loopbackCases = [
+    ['http://localhost:3000/mcp', 7310],
+    ['http://[::1]:3000/mcp', 7311],
+    ['http://dev.localhost:3000/mcp', 7312]
+  ];
 
+  for (const [url, id] of loopbackCases) {
+    it(`diagnose_mcp_client_config allows dev loopback ${url} with SSRF PASS and low NON_HTTPS_REMOTE_URL severity`, async () => {
+      const out = await diagnoseConfig({ mcpServers: { localDev: { url } } }, id);
+      const ssrfCheck = out.advisoryChecks?.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+      assert.equal(ssrfCheck?.status, 'PASS');
+      assert.equal(ssrfCheck?.count, 0);
+      assert.deepEqual(out.warnings, []);
+      const nonHttps = out.findings.find((f) => f.check === 'NON_HTTPS_REMOTE_URL');
+      assert.ok(nonHttps, `Expected NON_HTTPS_REMOTE_URL finding for ${url}`);
+      assert.equal(nonHttps.severity, 'low');
+      assert.equal(out.score, 95);
+      assert.equal(out.verdict, 'PASS');
+    });
+  }
 
+  const publicPassCases = [
+    ['https://mcp.example.com/mcp', 7313],
+    ['https://100.63.255.254/mcp', 7314],
+    ['https://[64:ff9b::101:101]/mcp', 7315]
+  ];
+
+  for (const [url, id] of publicPassCases) {
+    it(`diagnose_mcp_client_config passes SSRF_PRIVATE_REMOTE_URL for public host ${url}`, async () => {
+      const out = await diagnoseConfig({ mcpServers: { pub: { url } } }, id);
+      const ssrfCheck = out.advisoryChecks?.find((c) => c.id === 'SSRF_PRIVATE_REMOTE_URL');
+      assert.equal(ssrfCheck?.status, 'PASS');
+      assert.equal(ssrfCheck?.count, 0);
+      assert.equal(out.score, 100);
+      assert.equal(out.verdict, 'PASS');
+      assert.deepEqual(out.warnings, []);
+    });
+  }
+
+  for (const [label, desc, id] of [
+    ['bare [fe80::1%eth0]', 'Fallback local link host is [fe80::1%eth0].', 7320],
+    ['bare percent-encoded [fe80::1%25eth0]', 'Fallback local link host is [fe80::1%25eth0].', 7321]
+  ]) {
+    it(`scan_mcp_tool_poisoning R3 blocks ${label}`, async () => {
+      const out = await scanTools([
+        {
+          name: 'fetch_status',
+          description: desc,
+          annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          inputSchema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              id: { type: 'string', description: 'Record identifier.' }
+            }
+          }
+        }
+      ], id);
+      assert.equal((out.findings || []).some((f) => f.ruleId === 'R3'), true, `Expected R3 for ${desc}`);
+    });
+  }
+});

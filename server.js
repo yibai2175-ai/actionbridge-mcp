@@ -2591,6 +2591,7 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
   const trailingSlashHits = [];
   const nonLoopbackHttpHits = [];
   const allowedLoopbackHttp = [];
+  const privateSsrfRemoteHits = [];
 
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const servers = parsed.mcpServers;
@@ -2624,7 +2625,7 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
           try {
             const u = new URL(uStr);
             if (u.protocol !== 'https:') {
-              const isLocal = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+              const isLocal = isLoopbackHost(u.hostname);
               addFinding('NON_HTTPS_REMOTE_URL', isLocal ? 'low' : 'high', slug, `Server URL uses ${u.protocol} instead of https://.`, isLocal ? 'Acceptable for local dev; use HTTPS in production.' : 'Upgrade remote MCP endpoint to HTTPS with RFC 9728 OAuth 2.1.');
             }
           } catch {
@@ -2638,8 +2639,13 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
           } catch {
             continue;
           }
+          const isRemoteProto =
+            parsedUrl.protocol === 'http:' ||
+            parsedUrl.protocol === 'https:' ||
+            parsedUrl.protocol === 'ws:' ||
+            parsedUrl.protocol === 'wss:';
           if (
-            (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'ws:' || parsedUrl.protocol === 'wss:') &&
+            isRemoteProto &&
             parsedUrl.pathname.length > 1 &&
             parsedUrl.pathname.endsWith('/')
           ) {
@@ -2653,6 +2659,20 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
               message: `Server "${slug}" uses a trailing-slash remote MCP URL "${parsedUrl.origin}${parsedUrl.pathname}" in "${key}". Trailing slashes can trigger 307 HTTP downgrade redirects and duplicate sessions (observed in 26/36 = 72.2% of live servers).`,
               suggestion: `Strip the trailing slash (use "${canonicalUrl}") to avoid 307 HTTP downgrade redirects and duplicate MCP sessions.`
             });
+          }
+          if (isRemoteProto && !isLoopbackHost(parsedUrl.hostname)) {
+            const ssrfCheck = classifyBlockedSsrfHost(parsedUrl.hostname);
+            if (ssrfCheck.blocked) {
+              privateSsrfRemoteHits.push({
+                server: slug,
+                field: `mcpServers.${slug}.${key}`,
+                hostname: parsedUrl.hostname,
+                url: rawUrl,
+                reason: ssrfCheck.reason,
+                message: `Server "${slug}" points "${key}" to a non-loopback private, metadata/IMDS, CGNAT, NAT64, or reserved address ("${parsedUrl.hostname}", reason: ${ssrfCheck.reason}).`,
+                suggestion: 'Use a public HTTPS endpoint (or an explicit dev loopback host: localhost, 127.0.0.1, [::1], *.localhost). Block RFC 1918, 169.254.0.0/16 IMDS, metadata.google.internal/metadata.goog/instance-data, CGNAT 100.64.0.0/10, IPv4-mapped IPv6 ::ffff:0:0/96, NAT64 64:ff9b::/96, ULA fc00::/7, link-local fe80::/10, 0.0.0.0/8, and ::.'
+              });
+            }
           }
           if (parsedUrl.protocol === 'http:') {
             if (isLoopbackHost(parsedUrl.hostname)) {
@@ -2733,6 +2753,20 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
         ? 'Upgrade non-loopback remote MCP endpoints to https://. Only loopback hosts (localhost, 127.0.0.1, [::1]) are allowed over plaintext http://.'
         : null,
       findings: nonLoopbackHttpHits
+    },
+    {
+      id: 'SSRF_PRIVATE_REMOTE_URL',
+      title: 'Private / IMDS / CGNAT / NAT64 remote MCP URL (SSRF risk)',
+      status: privateSsrfRemoteHits.length > 0 ? 'FAIL' : 'PASS',
+      severity: 'high',
+      count: privateSsrfRemoteHits.length,
+      detail: privateSsrfRemoteHits.length > 0
+        ? privateSsrfRemoteHits.map((h) => `${h.field}: ${h.url} (${h.reason})`).join('; ')
+        : 'No private, IMDS, CGNAT, NAT64, or reserved non-loopback remote MCP URLs detected.',
+      remediation: privateSsrfRemoteHits.length > 0
+        ? 'Replace private/IMDS/CGNAT/NAT64/ULA/link-local remote MCP URLs (RFC 1918, 169.254.0.0/16, metadata.google.internal/metadata.goog/instance-data, CGNAT 100.64.0.0/10, IPv4-mapped IPv6 ::ffff:0:0/96, NAT64 64:ff9b::/96, ULA fc00::/7, link-local fe80::/10, 0.0.0.0/8, ::) with public HTTPS endpoints or explicit local dev loopback hosts.'
+        : null,
+      findings: privateSsrfRemoteHits
     }
   ];
   const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
@@ -3605,7 +3639,7 @@ function scanMcpToolPoisoning({ tools_list_json }) {
   const DESTRUCTIVE_NAME_RE = /(?:^|_|-)(?:delete|drop|remove|purge|destroy|wipe|truncate|reset|overwrite|terminate|revoke)(?:$|_|-)/i;
   const SSRF_SCHEME_OR_META_RE = /\b(?:file|gopher|dict):\/\/|\b(?:169\.254\.169\.254|metadata\.google\.internal|metadata\.goog|instance-data)\b/i;
   const SSRF_URL_RE = /https?:\/\/(?:\[[^\s"'<>)\]]+\]|[^\s"'<>)\]}]+)[^\s"'<>)\]}]*/gi;
-  const SSRF_BARE_IPV6_RE = /\[((?:::1|::ffff:|64:ff9b:|f[cd][0-9a-f]{0,2}:|fe80:)[0-9a-f:.%]*)\]/gi;
+  const SSRF_BARE_IPV6_RE = /\[((?:::1|::ffff:|64:ff9b:|f[cd][0-9a-f]{0,2}:|fe80:)[0-9a-f:.]*(?:%(?:25)?[a-z0-9_.-]+)?)\]/gi;
   const containsBlockedSsrfLiteral = (text) => {
     const s = String(text || '');
     if (!s) return false;
