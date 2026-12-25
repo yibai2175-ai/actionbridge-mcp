@@ -5684,4 +5684,124 @@ describe('Wave 49 — Advisory Parity (HTTPS_DOWNGRADE_REDIRECT & BROWSER_ORIGIN
   });
 });
 
+describe('Wave 51 — Playground Advisory Warnings Pill, Markdown Export & 307 + Origin 403 Preset', () => {
+  it('GET /playground serves #pill-advisory-warnings, #btn-preset-advisory, Markdown advisory export, and valid inline JS', async () => {
+    const res = await fetch(`${BASE_URL}/playground`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    assert.ok(html.includes('id="pill-advisory-warnings"'), 'Missing pill-advisory-warnings element');
+    assert.ok(html.includes("adv.warnings.length === 0 ? 'pass' : 'warn'"), 'Missing pass/warn tone toggle for pill-advisory-warnings');
+    assert.ok(html.includes("Advisory Warnings: "), 'Missing Advisory Warnings label');
+
+    assert.ok(html.includes('id="btn-preset-advisory"'), 'Missing btn-preset-advisory button');
+    assert.ok(html.includes("label: 'Broken 307 + Origin 403'"), 'Missing Broken 307 + Origin 403 preset label');
+    assert.ok(html.includes("kind === 'advisory'"), 'Missing advisory handling in getPresetQueryKey');
+    assert.ok(html.includes("p === 'advisory'"), 'Missing advisory handling in resolvePresetKind');
+    assert.ok(html.includes('var warningsHandled = false;'), 'Missing declared warningsHandled flag');
+    assert.ok(html.includes('- **Advisory Warnings:**'), 'Missing Advisory Warnings line in buildMarkdownAuditReport');
+    assert.ok(html.includes('[ADVISORY WARN]'), 'Missing advisory warning row formatting in buildMarkdownAuditReport');
+
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    assert.ok(scripts.length >= 1, 'Expected inline JS script block in playground.html');
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w51-inline-${idx}.js` }));
+    }
+  });
+
+  it('audit_mcp_http_headers live call on Playground Broken 307 + Origin 403 preset triggers both warnings while Clean stays 0 warnings', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(match[1]);
+    const headerTool = tools.find((t) => t.name === 'audit_mcp_http_headers');
+    assert.ok(headerTool, 'Missing audit_mcp_http_headers in TOOLS');
+    assert.ok(headerTool.presets?.advisory?.args, 'Missing advisory preset on audit_mcp_http_headers');
+    assert.equal(headerTool.presets.advisory.label, 'Broken 307 + Origin 403');
+
+    const advOut = await callTool('audit_mcp_http_headers', headerTool.presets.advisory.args, 5101);
+    assert.ok(Array.isArray(advOut.advisoryChecks) && advOut.advisoryChecks.length >= 2);
+    assert.equal(advOut.warnings.length, 2, `Expected 2 advisory warnings, got ${JSON.stringify(advOut.warnings)}`);
+    const warnIds = advOut.warnings.map((w) => w.id);
+    assert.ok(warnIds.includes('HTTPS_DOWNGRADE_REDIRECT'), 'Missing HTTPS_DOWNGRADE_REDIRECT warning');
+    assert.ok(warnIds.includes('BROWSER_ORIGIN_BLOCKED'), 'Missing BROWSER_ORIGIN_BLOCKED warning');
+
+    const cleanOut = await callTool('audit_mcp_http_headers', headerTool.presets.clean.args, 5102);
+    assert.equal(cleanOut.score, 7);
+    assert.equal(cleanOut.verdict, 'PASS');
+    assert.ok(Array.isArray(cleanOut.advisoryChecks) && cleanOut.advisoryChecks.length >= 2);
+    assert.equal(cleanOut.warnings.length, 0, `Expected 0 advisory warnings on clean preset, got ${JSON.stringify(cleanOut.warnings)}`);
+  });
+
+  it('buildMarkdownAuditReport renders Advisory Warnings bullet and non-truncated warning rows even when checks/fixes exist', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const mdFnMatch = html.match(/(      function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(mdFnMatch, 'Could not extract buildMarkdownAuditReport from playground.html');
+
+    const sandbox = {
+      TOOL_BROWSER_URLS: {
+        audit_mcp_http_headers: 'https://yibai2175-ai.github.io/tools/mcp-cors-308-middleware-generator/',
+        simulate_mcp_transport_error: 'https://yibai2175-ai.github.io/tools/mcp-error-cors-redirect-simulator/'
+      }
+    };
+    vm.runInNewContext(mdFnMatch[1], sandbox);
+
+    const warnMd = sandbox.buildMarkdownAuditReport(
+      { name: 'audit_mcp_http_headers', category: 'RFC 9728' },
+      {
+        verdict: 'WARN',
+        score: 6,
+        total: 7,
+        recommended_fixes: Array.from({ length: 12 }, (_, i) => `Core fix #${i + 1}`),
+        advisoryChecks: [
+          { id: 'HTTPS_DOWNGRADE_REDIRECT', status: 'FAIL', title: 'HTTPS downgrade', detail: '307 to http://', remediation: 'Return 308 https://' },
+          { id: 'BROWSER_ORIGIN_BLOCKED', status: 'FAIL', title: 'Origin blocked', detail: 'Origin returned 403', remediation: 'Allow Origin' }
+        ],
+        warnings: [
+          { id: 'HTTPS_DOWNGRADE_REDIRECT', status: 'FAIL', title: 'HTTPS downgrade', detail: '307 to http://', remediation: 'Return 308 https://' },
+          { id: 'BROWSER_ORIGIN_BLOCKED', status: 'FAIL', title: 'Origin blocked', detail: 'Origin returned 403', remediation: 'Allow Origin' }
+        ]
+      },
+      { httpStatus: 200, latencyMs: 12, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
+    );
+    assert.ok(warnMd.includes('- **Advisory Warnings:** **WARN (2: HTTPS_DOWNGRADE_REDIRECT, BROWSER_ORIGIN_BLOCKED)**'), warnMd);
+    assert.ok(warnMd.includes('**[ADVISORY WARN]** `HTTPS_DOWNGRADE_REDIRECT`'), warnMd);
+    assert.ok(warnMd.includes('**[ADVISORY WARN]** `BROWSER_ORIGIN_BLOCKED`'), warnMd);
+
+    const cleanMd = sandbox.buildMarkdownAuditReport(
+      { name: 'audit_mcp_http_headers', category: 'RFC 9728' },
+      {
+        verdict: 'PASS',
+        score: 7,
+        total: 7,
+        checks: [{ id: 'c1', status: 'pass' }],
+        advisoryChecks: [{ id: 'HTTPS_DOWNGRADE_REDIRECT', status: 'PASS' }, { id: 'BROWSER_ORIGIN_BLOCKED', status: 'SKIP' }],
+        warnings: []
+      },
+      { httpStatus: 200, latencyMs: 8, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
+    );
+    assert.ok(cleanMd.includes('- **Advisory Warnings:** **PASS (0 warnings)**'), cleanMd);
+    assert.ok(!cleanMd.includes('[ADVISORY WARN]'), cleanMd);
+  });
+
+  it('live 22-tool dogfood invariant (5,883 tok / 95/100 PASS / 0 buriedClauses) and server.json SHA-256 unchanged (Wave 51 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 5103);
+    const tools = listResp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      contextWindow: 200000,
+      toolsJson: JSON.stringify(tools)
+    }, 5104);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.score, 95);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
 

@@ -428,6 +428,12 @@
       color: #bae6fd;
     }
 
+    .preset-btn.advisory:hover, .preset-btn.advisory.active {
+      background: rgba(120, 53, 15, 0.35);
+      border-color: #fbbf24;
+      color: #fde68a;
+    }
+
     .preset-btn.hidden {
       display: none;
     }
@@ -1945,6 +1951,7 @@
                 <button type="button" class="preset-btn clean active" id="btn-preset-clean">Clean / Pass</button>
                 <button type="button" class="preset-btn broken" id="btn-preset-broken">Broken / Poisoned</button>
                 <button type="button" class="preset-btn dogfood hidden" id="btn-preset-dogfood">Self-Audit Live 22 Tools</button>
+                <button type="button" class="preset-btn advisory hidden" id="btn-preset-advisory">Broken 307 + Origin 403</button>
               </div>
 
               <div class="pg-field-label-row">
@@ -1985,6 +1992,7 @@
                 <span class="tele-pill" id="pill-verdict">Verdict: Ready</span>
                 <span class="tele-pill" id="pill-score">Score: --</span>
                 <span class="tele-pill hidden" id="pill-compression-risk">Compression Risk: --</span>
+                <span class="tele-pill hidden" id="pill-advisory-warnings">Advisory Warnings: --</span>
               </div>
 
               <div class="pg-summary-card" id="summary-card">
@@ -3128,6 +3136,40 @@
                   bearer_methods_supported: ['header']
                 }, null, 2)
               }
+            },
+            advisory: {
+              label: 'Broken 307 + Origin 403',
+              args: {
+                raw_headers: [
+                  '# POST /mcp (No Origin)',
+                  'HTTP/1.1 401 Unauthorized',
+                  'WWW-Authenticate: Bearer resource_metadata="https://staging-mcp.example.com/.well-known/oauth-protected-resource"',
+                  'Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate',
+                  'Access-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+                  'X-Content-Type-Options: nosniff',
+                  'Strict-Transport-Security: max-age=31536000; includeSubDomains',
+                  'Cache-Control: no-store',
+                  '',
+                  '# POST /mcp (Origin: https://claude.ai)',
+                  'HTTP/1.1 403 Forbidden',
+                  'Content-Type: application/json',
+                  '',
+                  '# OPTIONS /mcp',
+                  'HTTP/1.1 204 No Content',
+                  'Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS',
+                  'Access-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version',
+                  '',
+                  '# POST /mcp/',
+                  'HTTP/1.1 307 Temporary Redirect',
+                  'Location: http://staging-mcp.example.com/mcp'
+                ].join('\n'),
+                prm_json: JSON.stringify({
+                  resource: 'https://staging-mcp.example.com/mcp',
+                  authorization_servers: ['https://auth.staging-mcp.example.com'],
+                  bearer_methods_supported: ['header'],
+                  scopes_supported: ['mcp:read', 'mcp:tools']
+                }, null, 2)
+              }
             }
           }
         },
@@ -3567,6 +3609,7 @@
       var elPresetClean = document.getElementById('btn-preset-clean');
       var elPresetBroken = document.getElementById('btn-preset-broken');
       var elPresetDogfood = document.getElementById('btn-preset-dogfood');
+      var elPresetAdvisory = document.getElementById('btn-preset-advisory');
       var elArgs = document.getElementById('args-input');
       var elJsonErr = document.getElementById('json-error');
       var elSchemaList = document.getElementById('schema-params-list');
@@ -3584,6 +3627,7 @@
       var elPillVerdict = document.getElementById('pill-verdict');
       var elPillScore = document.getElementById('pill-score');
       var elPillCompressionRisk = document.getElementById('pill-compression-risk');
+      var elPillAdvisoryWarnings = document.getElementById('pill-advisory-warnings');
       var elSummaryCard = document.getElementById('summary-card');
       var elSummaryLine = document.getElementById('summary-line');
       var elOutput = document.getElementById('response-output');
@@ -3604,7 +3648,9 @@
       function getPresetQueryKey(tool, kind) {
         var safeKind = (kind === 'dogfood' && tool && tool.presets && tool.presets.dogfood)
           ? 'dogfood'
-          : (kind === 'broken' ? 'broken' : 'clean');
+          : ((kind === 'advisory' && tool && tool.presets && tool.presets.advisory)
+            ? 'advisory'
+            : (kind === 'broken' ? 'broken' : 'clean'));
         var preset = tool && tool.presets ? tool.presets[safeKind] : null;
         var args = preset && preset.args && typeof preset.args === 'object' ? preset.args : null;
         if (args && typeof args.preset === 'string' && args.preset.trim()) {
@@ -3622,6 +3668,9 @@
         if (p === 'broken' || p === '1') return 'broken';
         if ((p === 'dogfood' || p === 'live' || p === 'self-audit' || p === '2') && tool && tool.presets && tool.presets.dogfood) {
           return 'dogfood';
+        }
+        if ((p === 'advisory' || p === 'broken_307_origin' || p === 'downgrade-origin' || p === '307-origin' || p === '2') && tool && tool.presets && tool.presets.advisory) {
+          return 'advisory';
         }
         if (tool && tool.presets) {
           var kinds = ['clean', 'broken'];
@@ -3803,9 +3852,12 @@
         var options = opts || {};
         var tool = TOOLS[state.activeIndex];
         var hasDogfood = Boolean(tool && tool.presets && tool.presets.dogfood);
+        var hasAdvisory = Boolean(tool && tool.presets && tool.presets.advisory);
         var safeKind = (kind === 'dogfood' && hasDogfood)
           ? 'dogfood'
-          : (kind === 'broken' ? 'broken' : 'clean');
+          : ((kind === 'advisory' && hasAdvisory)
+            ? 'advisory'
+            : (kind === 'broken' ? 'broken' : 'clean'));
         state.activePreset = safeKind;
         var preset = tool.presets[safeKind];
         elPresetClean.classList.toggle('active', safeKind === 'clean');
@@ -3817,6 +3869,13 @@
           elPresetDogfood.classList.toggle('active', safeKind === 'dogfood');
           if (hasDogfood) {
             elPresetDogfood.textContent = tool.presets.dogfood.label;
+          }
+        }
+        if (elPresetAdvisory) {
+          elPresetAdvisory.classList.toggle('hidden', !hasAdvisory);
+          elPresetAdvisory.classList.toggle('active', safeKind === 'advisory');
+          if (hasAdvisory) {
+            elPresetAdvisory.textContent = tool.presets.advisory.label;
           }
         }
         elArgs.value = JSON.stringify(preset.args, null, 2);
@@ -3861,6 +3920,10 @@
         if (elPillCompressionRisk) {
           elPillCompressionRisk.className = 'tele-pill hidden';
           elPillCompressionRisk.textContent = 'Compression Risk: --';
+        }
+        if (elPillAdvisoryWarnings) {
+          elPillAdvisoryWarnings.className = 'tele-pill hidden';
+          elPillAdvisoryWarnings.textContent = 'Advisory Warnings: --';
         }
         elSummaryCard.classList.remove('visible');
         elSummaryLine.textContent = '';
@@ -3912,12 +3975,39 @@
         }
       }
 
+      function getAdvisorySummary(parsed) {
+        if (!parsed || typeof parsed !== 'object') return null;
+        var hasAdvisoryChecks = Array.isArray(parsed.advisoryChecks);
+        var hasWarnings = Array.isArray(parsed.warnings);
+        if (!hasAdvisoryChecks && !hasWarnings) return null;
+        var warnings = hasWarnings
+          ? parsed.warnings
+          : parsed.advisoryChecks.filter(function (c) {
+              var st = String((c && c.status) || '').toUpperCase();
+              return st === 'FAIL' || st === 'WARN' || st === 'WARNING';
+            });
+        var ids = warnings.map(function (w) {
+          if (typeof w === 'string') return w;
+          return (w && (w.id || w.check || w.code)) || 'WARNING';
+        }).filter(Boolean);
+        return {
+          hasAdvisoryChecks: hasAdvisoryChecks,
+          totalChecks: hasAdvisoryChecks ? parsed.advisoryChecks.length : 0,
+          warnings: warnings,
+          ids: ids
+        };
+      }
+
       function renderSummary(parsed) {
         if (!parsed || typeof parsed !== 'object') {
           elPillVerdict.className = 'tele-pill';
           elPillVerdict.textContent = 'Verdict: --';
           elPillScore.className = 'tele-pill';
           elPillScore.textContent = 'Score: --';
+          if (elPillAdvisoryWarnings) {
+            elPillAdvisoryWarnings.className = 'tele-pill hidden';
+            elPillAdvisoryWarnings.textContent = 'Advisory Warnings: --';
+          }
           elSummaryCard.classList.remove('visible');
           return;
         }
@@ -3970,6 +4060,19 @@
           }
         }
 
+        var adv = getAdvisorySummary(parsed);
+        if (elPillAdvisoryWarnings) {
+          if (adv && (adv.warnings.length > 0 || adv.hasAdvisoryChecks)) {
+            elPillAdvisoryWarnings.className = 'tele-pill ' + (adv.warnings.length === 0 ? 'pass' : 'warn');
+            elPillAdvisoryWarnings.textContent = adv.warnings.length === 0
+              ? 'Advisory Warnings: 0'
+              : ('Advisory Warnings: ' + adv.warnings.length + ' (' + adv.ids.join(', ') + ')');
+          } else {
+            elPillAdvisoryWarnings.className = 'tele-pill hidden';
+            elPillAdvisoryWarnings.textContent = 'Advisory Warnings: --';
+          }
+        }
+
         var note = '';
         if (parsed.summary && typeof parsed.summary.message === 'string') {
           note = parsed.summary.message;
@@ -3990,6 +4093,9 @@
           note = passed + '/' + parsed.checks.length + ' checks passed (' + (parsed.toolCount || 0) + ' tool(s) extracted).';
         } else if (typeof parsed.estimatedDiyHours === 'number') {
           note = 'Generated ' + (parsed.steps ? parsed.steps.length : 4) + '-phase OAuth 2.1 roadmap for ' + parsed.toolCount + ' tool(s) (~' + parsed.estimatedDiyHours + 'h DIY vs. Pack 06 v6.0 or $149 48h Sprint).';
+        }
+        if (adv && adv.warnings.length > 0) {
+          note = (note ? (note + ' ') : '') + 'Advisory warnings: ' + adv.warnings.length + ' (' + adv.ids.join(', ') + ').';
         }
 
         if (note) {
@@ -4153,6 +4259,9 @@
       if (elPresetDogfood) {
         elPresetDogfood.addEventListener('click', function () { setPreset('dogfood'); });
       }
+      if (elPresetAdvisory) {
+        elPresetAdvisory.addEventListener('click', function () { setPreset('advisory'); });
+      }
       elFormat.addEventListener('click', function () {
         clearError();
         try {
@@ -4264,6 +4373,7 @@
         var scoreText = 'N/A';
         var summaryNote = '';
         var items = [];
+        var warningsHandled = false;
 
         if (parsed && typeof parsed === 'object') {
           verdict = parsed.verdict || parsed.afterVerdict || parsed.rating || parsed.risk_tier || parsed.severity || parsed.semver_bump || '';
@@ -4346,12 +4456,58 @@
               pushItem('All ' + parsed.checks.length + ' deterministic checks reported pass/ok.');
             }
           } else if (Array.isArray(parsed.warnings) && parsed.warnings.length > 0) {
+            warningsHandled = true;
             parsed.warnings.forEach(function (w) {
-              pushItem('**[WARN]** ' + (typeof w === 'string' ? w : (w.message || JSON.stringify(w))));
+              if (typeof w === 'string') {
+                pushItem('**[WARN]** ' + w);
+              } else {
+                var wId = (w && (w.id || w.check || w.code)) || '';
+                var wDetail = (w && (w.detail || w.message || w.title)) || JSON.stringify(w);
+                var wFix = (w && (w.remediation || w.fix)) || '';
+                pushItem('**[WARN]**' + (wId ? (' `' + wId + '`') : '') + ' ' + wDetail + (wFix ? (' — *Fix:* ' + wFix) : ''));
+              }
             });
           } else if (typeof parsed.error === 'string') {
             pushItem('**[ERROR]** ' + parsed.error);
           }
+        }
+
+        var hasAdvChecks = Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.advisoryChecks));
+        var hasAdvWarnings = Boolean(parsed && typeof parsed === 'object' && Array.isArray(parsed.warnings));
+        var advInfo = null;
+        if (hasAdvChecks || hasAdvWarnings) {
+          var advList = hasAdvWarnings
+            ? parsed.warnings
+            : parsed.advisoryChecks.filter(function (c) {
+                var st = String((c && c.status) || '').toUpperCase();
+                return st === 'FAIL' || st === 'WARN' || st === 'WARNING';
+              });
+          var advIds = advList.map(function (w) {
+            if (typeof w === 'string') return w;
+            return (w && (w.id || w.check || w.code)) || 'WARNING';
+          }).filter(Boolean);
+          advInfo = {
+            hasAdvisoryChecks: hasAdvChecks,
+            warnings: advList,
+            ids: advIds
+          };
+        }
+        var advisoryRows = [];
+        if (advInfo && advInfo.warnings.length > 0 && !warningsHandled) {
+          advInfo.warnings.forEach(function (w) {
+            var line = '';
+            if (typeof w === 'string') {
+              line = '- **[ADVISORY WARN]** ' + w;
+            } else {
+              var wId = (w && (w.id || w.check || w.code)) || 'WARNING';
+              var wTitle = (w && w.title) ? (w.title + ': ') : '';
+              var wDetail = (w && (w.detail || w.message)) || '';
+              var wFix = (w && (w.remediation || w.fix)) || '';
+              line = '- **[ADVISORY WARN]** `' + wId + '` ' + wTitle + wDetail + (wFix ? (' — *Fix:* ' + wFix) : '');
+            }
+            var cleanLine = line.replace(/\s+/g, ' ').trim();
+            if (cleanLine) advisoryRows.push(cleanLine);
+          });
         }
 
         var maxItems = 12;
@@ -4383,12 +4539,19 @@
           var crStatus = cr.buriedClauses === 0 ? 'PASS (0 buried)' : ('WARN (' + cr.buriedClauses + ' buried)');
           md.push('- **Compression Risk:** **' + crStatus + '** · `' + (cr.flaggedTools || 0) + '` tool(s) flagged · `' + (cr.buriedClauses || 0) + '` buried / `' + (cr.totalNormativeClauses || 0) + '` normative clause(s)');
         }
+        if (advInfo && (advInfo.hasAdvisoryChecks || advInfo.warnings.length > 0)) {
+          var advStatus = advInfo.warnings.length === 0
+            ? 'PASS (0 warnings)'
+            : ('WARN (' + advInfo.warnings.length + ': ' + advInfo.ids.join(', ') + ')');
+          md.push('- **Advisory Warnings:** **' + advStatus + '**');
+        }
         md.push('', '#### Findings & Remediation');
-        if (items.length > 0) {
+        if (items.length > 0 || advisoryRows.length > 0) {
           items.forEach(function (line) { md.push(line); });
           if (extraCount > 0) {
             md.push('- ...and ' + extraCount + ' more item(s) in the JSON report.');
           }
+          advisoryRows.forEach(function (line) { md.push(line); });
         } else {
           md.push(isLive ? '- No blocking findings reported by `' + safeToolName + '`.' : '- Run `' + safeToolName + '` against `POST /mcp` to populate findings and remediation steps.');
         }
