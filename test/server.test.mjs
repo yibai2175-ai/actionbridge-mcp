@@ -7036,6 +7036,193 @@ describe('Wave 63 — Hardened Snippets (simulate_mcp_transport_error & analyze_
   });
 });
 
+describe('Wave 65 — Own /mcp CORS Dogfood & Hardened OAuth Scopes / DCR-CIMD Snippets', () => {
+  it('OPTIONS /mcp returns 204 with MCP-Protocol-Version, Last-Event-ID, and WWW-Authenticate CORS headers', async () => {
+    const res = await fetch(`${BASE_URL}/mcp`, { method: 'OPTIONS' });
+    assert.equal(res.status, 204);
+    const allow = (res.headers.get('access-control-allow-headers') || '').toLowerCase();
+    const expose = (res.headers.get('access-control-expose-headers') || '').toLowerCase();
+    assert.ok(allow.includes('mcp-protocol-version'), `Allow-Headers missing MCP-Protocol-Version: ${allow}`);
+    assert.ok(allow.includes('last-event-id'), `Allow-Headers missing Last-Event-ID: ${allow}`);
+    assert.ok(expose.includes('mcp-session-id'), `Expose-Headers missing Mcp-Session-Id: ${expose}`);
+    assert.ok(expose.includes('www-authenticate'), `Expose-Headers missing WWW-Authenticate: ${expose}`);
+    assert.ok(expose.includes('mcp-protocol-version'), `Expose-Headers missing MCP-Protocol-Version: ${expose}`);
+  });
+
+  it('POST /mcp returns expanded Access-Control-Allow-Headers and Access-Control-Expose-Headers', async () => {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 6501, method: 'tools/list', params: {} })
+    });
+    assert.equal(res.status, 200);
+    const allow = (res.headers.get('access-control-allow-headers') || '').toLowerCase();
+    const expose = (res.headers.get('access-control-expose-headers') || '').toLowerCase();
+    assert.ok(allow.includes('mcp-protocol-version'), `Allow-Headers missing MCP-Protocol-Version: ${allow}`);
+    assert.ok(allow.includes('last-event-id'), `Allow-Headers missing Last-Event-ID: ${allow}`);
+    assert.ok(expose.includes('mcp-session-id'), `Expose-Headers missing Mcp-Session-Id: ${expose}`);
+    assert.ok(expose.includes('www-authenticate'), `Expose-Headers missing WWW-Authenticate: ${expose}`);
+    assert.ok(expose.includes('mcp-protocol-version'), `Expose-Headers missing MCP-Protocol-Version: ${expose}`);
+  });
+
+  it('POST /mcp/ returns 308 relative Location: /mcp and Access-Control-Expose-Headers', async () => {
+    const res = await fetch(`${BASE_URL}/mcp/`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 6502, method: 'tools/list', params: {} })
+    });
+    assert.equal(res.status, 308);
+    assert.equal(res.headers.get('location'), '/mcp');
+    const expose = (res.headers.get('access-control-expose-headers') || '').toLowerCase();
+    assert.ok(expose.includes('mcp-session-id'), `Expose-Headers missing Mcp-Session-Id: ${expose}`);
+    assert.ok(expose.includes('www-authenticate'), `Expose-Headers missing WWW-Authenticate: ${expose}`);
+    assert.ok(expose.includes('mcp-protocol-version'), `Expose-Headers missing MCP-Protocol-Version: ${expose}`);
+
+    const resQs = await fetch(`${BASE_URL}/mcp/?probe=1`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    assert.equal(resQs.status, 308);
+    assert.equal(resQs.headers.get('location'), '/mcp?probe=1');
+  });
+
+  for (const [idx, stack] of ['express', 'cloudflare', 'fastapi'].entries()) {
+    it(`design_mcp_oauth_scopes (${stack}) emits ALLOWED_ORIGINS, Vary: Origin, origin_not_allowed, no-store, and Expose-Headers`, async () => {
+      const out = await callTool('design_mcp_oauth_scopes', {
+        preset: 'saas_billing',
+        stack
+      }, 6510 + idx);
+      const s = out.enforcement_snippet;
+      assert.ok(s.includes('ALLOWED_ORIGINS'), `${stack}: missing ALLOWED_ORIGINS`);
+      assert.ok(s.includes('Vary') && s.includes('Origin'), `${stack}: missing Vary: Origin`);
+      assert.ok(s.includes('origin_not_allowed'), `${stack}: missing origin_not_allowed`);
+      assert.ok(s.includes('Cache-Control') && s.includes('no-store'), `${stack}: missing Cache-Control: no-store`);
+      assert.ok(s.includes('Access-Control-Expose-Headers'), `${stack}: missing Access-Control-Expose-Headers`);
+      assert.ok(s.includes('WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version'), `${stack}: missing full Expose-Headers list`);
+      assert.ok(/without Origin/i.test(s), `${stack}: missing non-browser CLI no-Origin allowance comment`);
+    });
+  }
+
+  for (const [idx, stack] of ['express', 'cloudflare', 'fastapi'].entries()) {
+    it(`advise_mcp_client_registration (${stack}) blocks CGNAT 100.64.0.0/10, enforces ALLOWED_ORIGINS, and sets no-store on POST /register`, async () => {
+      const out = await callTool('advise_mcp_client_registration', {
+        preset: 'enterprise_auth0_dcr',
+        stack
+      }, 6520 + idx);
+      const s = out.guard_snippet;
+      assert.ok(s.includes('100.64.0.0/10'), `${stack}: missing RFC 6598 CGNAT 100.64.0.0/10 block`);
+      assert.ok(s.includes('ALLOWED_ORIGINS'), `${stack}: missing ALLOWED_ORIGINS`);
+      assert.ok(s.includes('Vary') && s.includes('Origin'), `${stack}: missing Vary: Origin`);
+      assert.ok(s.includes('origin_not_allowed'), `${stack}: missing origin_not_allowed`);
+      assert.ok(s.includes('Cache-Control') && s.includes('no-store'), `${stack}: missing Cache-Control: no-store`);
+      assert.ok(s.includes('Access-Control-Expose-Headers'), `${stack}: missing Access-Control-Expose-Headers`);
+      assert.ok(s.includes('WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version'), `${stack}: missing full Expose-Headers list`);
+      if (stack === 'express') {
+        assert.ok(s.includes('a === 100 && b >= 64 && b <= 127'), 'express: missing JS CGNAT range check');
+      } else if (stack === 'cloudflare') {
+        assert.ok(s.includes('64[4-7][0-9a-f]'), 'cloudflare: missing IPv4-mapped hex CGNAT regex');
+      } else {
+        assert.ok(s.includes('ipaddress.ip_network("100.64.0.0/10")'), 'fastapi: missing Python ip_network CGNAT check');
+      }
+    });
+  }
+
+  it('generated Express JS and FastAPI Python snippets pass syntax checks and block CGNAT 100.64.0.0/10 behaviorally', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-w65-syntax-'));
+    try {
+      const oauthExpress = await callTool('design_mcp_oauth_scopes', { preset: 'saas_billing', stack: 'express' }, 6530);
+      const oauthFastapi = await callTool('design_mcp_oauth_scopes', { preset: 'saas_billing', stack: 'fastapi' }, 6531);
+      const dcrExpress = await callTool('advise_mcp_client_registration', { preset: 'enterprise_auth0_dcr', stack: 'express' }, 6532);
+      const dcrFastapi = await callTool('advise_mcp_client_registration', { preset: 'enterprise_auth0_dcr', stack: 'fastapi' }, 6533);
+
+      const files = [
+        ['oauth_express.mjs', oauthExpress.enforcement_snippet, 'node'],
+        ['oauth_fastapi.py', oauthFastapi.enforcement_snippet, 'py'],
+        ['dcr_express.mjs', dcrExpress.guard_snippet, 'node'],
+        ['dcr_fastapi.py', dcrFastapi.guard_snippet, 'py']
+      ];
+      for (const [name, content, kind] of files) {
+        const fp = path.join(tmpDir, name);
+        fs.writeFileSync(fp, content, 'utf8');
+        if (kind === 'node') {
+          execFileSync(process.execPath, ['--check', fp], { stdio: 'pipe' });
+        } else {
+          execFileSync('python3', ['-m', 'py_compile', fp], { stdio: 'pipe' });
+        }
+      }
+
+      // Behavioral test of Express isBlockedIp
+      const jsMatch = dcrExpress.guard_snippet.match(/function isBlockedIp\(ip\) \{[\s\S]*?\n\}/);
+      assert.ok(jsMatch, 'Could not extract Express isBlockedIp');
+      const netMod = await import('node:net');
+      const isBlockedIp = vm.runInNewContext(`(${jsMatch[0]})`, { net: netMod.default });
+      assert.equal(isBlockedIp('100.64.0.1'), true);
+      assert.equal(isBlockedIp('100.127.255.254'), true);
+      assert.equal(isBlockedIp('::ffff:100.64.0.1'), true);
+      assert.equal(isBlockedIp('::ffff:6440:0001'), true);
+      assert.equal(isBlockedIp('100.63.255.254'), false);
+      assert.equal(isBlockedIp('100.128.0.1'), false);
+      assert.equal(isBlockedIp('93.184.216.34'), false);
+
+      // Behavioral test of Python is_blocked_ip
+      const pyCheck = [
+        'import ipaddress',
+        'CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")',
+        dcrFastapi.guard_snippet.match(/def is_blocked_ip\(ip_str: str\) -> bool:[\s\S]*?\n\s*\)/)[0],
+        'assert is_blocked_ip("100.64.0.1") is True',
+        'assert is_blocked_ip("100.127.255.254") is True',
+        'assert is_blocked_ip("::ffff:100.64.0.1") is True',
+        'assert is_blocked_ip("::ffff:6440:0001") is True',
+        'assert is_blocked_ip("100.63.255.254") is False',
+        'assert is_blocked_ip("100.128.0.1") is False',
+        'assert is_blocked_ip("93.184.216.34") is False'
+      ].join('\n');
+      execFileSync('python3', ['-c', pyCheck], { stdio: 'pipe' });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Cloudflare Worker isBlockedHost regex blocks CGNAT IPv4 and IPv4-mapped IPv6 accurately', async () => {
+    const out = await callTool('advise_mcp_client_registration', { preset: 'cf_worker_hybrid', stack: 'cloudflare' }, 6534);
+    const fnMatch = out.guard_snippet.match(/function isBlockedHost\(host: string\): boolean \{[\s\S]*?\n\}/);
+    assert.ok(fnMatch, 'Could not extract Cloudflare isBlockedHost');
+    const jsFn = fnMatch[0].replace('function isBlockedHost(host: string): boolean', 'function isBlockedHost(host)');
+    const isBlockedHost = vm.runInNewContext(`(${jsFn})`);
+    assert.equal(isBlockedHost('100.64.0.1'), true);
+    assert.equal(isBlockedHost('100.127.255.254'), true);
+    assert.equal(isBlockedHost('::ffff:6440:0001'), true);
+    assert.equal(isBlockedHost('::ffff:647f:ffff'), true);
+    assert.equal(isBlockedHost('100.63.255.254'), false);
+    assert.equal(isBlockedHost('100.128.0.1'), false);
+    assert.equal(isBlockedHost('::ffff:643f:0001'), false);
+    assert.equal(isBlockedHost('::ffff:6480:0001'), false);
+    assert.equal(isBlockedHost('93.184.216.34'), false);
+  });
+
+  it('preserves live 22-tool dogfood budget (5,883 tok / 95/100 PASS / 0 buriedClauses) and server.json SHA-256 (Wave 65 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 6590);
+    const liveTools = listResp.result?.tools || [];
+    assert.equal(liveTools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify({ tools: liveTools }),
+      contextWindow: 200000
+    }, 6591);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.score, 95);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+
 
 
 
