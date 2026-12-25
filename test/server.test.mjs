@@ -10218,3 +10218,511 @@ describe('Wave 89 — SSRF_METADATA_TARGET advisory checks on advise_mcp_client_
   });
 });
 
+describe('Wave 91 — SSRF_METADATA_TARGET advisory checks on audit_mcp_token_budget', () => {
+  const callBudget = (args, id = 9100) => callTool('audit_mcp_token_budget', args, id);
+  const cleanTool = (overrides = {}) => ({
+    name: 'fetch_status',
+    description: 'Check remote endpoint status concisely.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', maxLength: 256, ...overrides }
+      },
+      required: ['url']
+    }
+  });
+
+  it('returns SSRF_METADATA_TARGET SKIP when no URLs or IP literals appear (core metrics invariant)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'ping_service',
+        description: 'Return service readiness flag.',
+        inputSchema: { type: 'object', properties: { verbose: { type: 'boolean' } } }
+      }])
+    }, 9101);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.advisorySummary?.total, 1);
+    assert.equal(out.advisorySummary?.skipped, 1);
+    assert.equal(out.advisorySummary?.ssrfStatus, 'SKIP');
+    assert.equal(out.advisorySummary?.blockedCount, 0);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+  });
+
+  it('passes SSRF_METADATA_TARGET on public HTTPS across mcpConfigJson (url/serverUrl/endpoint) and toolsJson', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'call_api',
+        description: 'Query https://docs.example.com/api for details.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            endpoint: { type: 'string', maxLength: 200, default: 'https://api.example.com/v1' }
+          }
+        }
+      }]),
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          a: { url: 'https://a.example.com/mcp' },
+          b: { serverUrl: 'https://b.example.com/mcp' },
+          c: { endpoint: 'https://c.example.com/mcp' }
+        }
+      })
+    }, 9102);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 5);
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.advisorySummary?.passed, 1);
+    assert.equal(out.advisorySummary?.failed, 0);
+  });
+
+  it('flags IMDS 169.254.169.254 in mcpConfigJson url/serverUrl/endpoint (mcpServers & servers) without altering token count or score', async () => {
+    const pub = await callBudget({
+      toolsJson: JSON.stringify([cleanTool()]),
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          s1: { url: 'https://mcp.example.com/mcp' },
+          s2: { serverUrl: 'https://mcp.example.com/mcp' },
+          s3: { endpoint: 'https://mcp.example.com/mcp' }
+        }
+      })
+    }, 9103);
+    const imds = await callBudget({
+      toolsJson: JSON.stringify([cleanTool()]),
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          s1: { url: 'http://169.254.169.254/latest/meta-data/' },
+          s2: { serverUrl: 'http://169.254.169.254/mcp' },
+          s3: { endpoint: '169.254.169.254' }
+        },
+        servers: {
+          alt: { url: 'http://169.254.169.254/alt' }
+        }
+      })
+    }, 9104);
+    assert.equal(imds.estimatedTokens, pub.estimatedTokens);
+    assert.equal(imds.score, pub.score);
+    assert.equal(imds.verdict, pub.verdict);
+    assert.deepEqual(imds.findings, pub.findings);
+    const ssrf = imds.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 4);
+    assert.ok(ssrf.findings.every((f) => f.category === 'imds-link-local'));
+    assert.equal(imds.advisoryWarnings.length, 1);
+    assert.equal(imds.advisorySummary?.blockedCount, 4);
+  });
+
+  it('flags IMDS 169.254.169.254 in toolsJson description and schema default/const/enum/examples', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'probe_meta',
+        description: 'Reads http://169.254.169.254/latest/meta-data/ directly.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string', maxLength: 120, default: 'http://169.254.169.254/a' },
+            b: { type: 'string', maxLength: 120, const: 'http://169.254.169.254/b' },
+            c: { type: 'string', maxLength: 120, enum: ['https://api.example.com', 'http://169.254.169.254/c'] },
+            d: { type: 'string', maxLength: 120, examples: ['http://169.254.169.254/d'] }
+          }
+        }
+      }])
+    }, 9105);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 5);
+    assert.ok(ssrf.findings.every((f) => f.category === 'imds-link-local'));
+  });
+
+  it('flags cloud metadata hostnames (metadata.google.internal, metadata.goog, instance-data.ec2.internal, instance-data)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'meta_lookup',
+        description: 'Queries metadata.google.internal and instance-data.ec2.internal.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            g: { type: 'string', maxLength: 120, default: 'https://metadata.goog/computeMetadata/v1/' },
+            e: { type: 'string', maxLength: 120, const: 'http://instance-data/latest/' }
+          }
+        }
+      }])
+    }, 9106);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 4);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cloud-metadata-host'));
+  });
+
+  it('flags RFC 1918 private IPs (10/8, 172.16/12, 192.168/16)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'internal_fetch',
+        description: 'Internal proxy tool.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string', maxLength: 100, default: 'http://10.0.0.5/api' },
+            b: { type: 'string', maxLength: 100, const: 'http://172.16.0.1/api' },
+            c: { type: 'string', maxLength: 100, enum: ['http://192.168.1.1/api'] }
+          }
+        }
+      }])
+    }, 9107);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'rfc1918-private'));
+  });
+
+  it('flags CGNAT 100.64.0.0/10 (100.64.0.1 and 100.127.255.254)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([cleanTool({ examples: ['http://100.64.0.1/mcp', 'https://100.127.255.254/mcp'] })])
+    }, 9108);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cgnat-rfc6598'));
+  });
+
+  it('flags IPv4-mapped IPv6 (dotted, hex URL, and bare literal)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'v6_mapped',
+        description: 'Check IPv4-mapped targets.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            dotted: { type: 'string', maxLength: 120, default: 'http://[::ffff:169.254.169.254]/meta' },
+            hex: { type: 'string', maxLength: 120, const: 'http://[::ffff:a9fe:a9fe]/meta' },
+            bare: { type: 'string', maxLength: 120, examples: ['::ffff:a9fe:a9fe'] }
+          }
+        }
+      }])
+    }, 9109);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'ipv4-mapped-ipv6'));
+  });
+
+  it('flags NAT64 64:ff9b:: (dotted, hex URL, and bare literal)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'nat64_probe',
+        description: 'Check NAT64 targets.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            dotted: { type: 'string', maxLength: 120, default: 'http://[64:ff9b::169.254.169.254]/' },
+            hex: { type: 'string', maxLength: 120, const: 'http://[64:ff9b::a9fe:a9fe]/' },
+            bare: { type: 'string', maxLength: 120, examples: ['64:ff9b::10.0.0.1'] }
+          }
+        }
+      }])
+    }, 9110);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'nat64-rfc6052'));
+  });
+
+  it('flags IPv6 ULA, link-local (with %eth0/%25eth0 zone IDs), and unspecified (0.0.0.0/8, ::)', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'reserved_probe',
+        description: 'Calls http://[fe80::1%eth0]/mcp.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            ula: { type: 'string', maxLength: 120, default: 'fd00::1' },
+            llEnc: { type: 'string', maxLength: 120, default: 'http://[fe80::1%25eth0]/mcp' },
+            zero: { type: 'string', maxLength: 120, const: '0.0.0.0' },
+            zeroNet: { type: 'string', maxLength: 120, examples: ['http://0.1.2.3/x'] },
+            unspec6: { type: 'string', maxLength: 120, enum: ['::'] }
+          }
+        }
+      }])
+    }, 9111);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const cats = ssrf.findings.map((f) => f.category);
+    assert.ok(cats.includes('ipv6-ula'));
+    assert.equal(cats.filter((c) => c === 'ipv6-link-local').length, 2);
+    assert.equal(cats.filter((c) => c === 'unspecified').length, 3);
+  });
+
+  it('spares explicit dev loopback hosts (localhost, 127.0.0.1, [::1], dev.localhost) and public hosts', async () => {
+    const out = await callBudget({
+      toolsJson: JSON.stringify([{
+        name: 'local_dev',
+        description: 'Dev endpoint at http://localhost:3000/mcp and https://mcp.example.com/mcp.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            a: { type: 'string', maxLength: 120, default: 'http://127.0.0.1:8787/mcp' },
+            b: { type: 'string', maxLength: 120, const: 'http://[::1]:8080/mcp' },
+            c: { type: 'string', maxLength: 120, examples: ['http://dev.localhost:5173/mcp', 'localhost'] }
+          }
+        }
+      }])
+    }, 9112);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.deepEqual(out.advisoryWarnings, []);
+  });
+
+  it('playground.html exposes valid ssrf_imds preset on audit_mcp_token_budget and preserves exact dogfood telemetry', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(match[1]);
+    const budgetTool = tools.find((t) => t.name === 'audit_mcp_token_budget');
+    assert.ok(budgetTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on audit_mcp_token_budget');
+
+    const presetOut = await callBudget(budgetTool.presets.ssrf_imds.args, 9113);
+    assert.equal(presetOut.score, 100);
+    assert.equal(presetOut.verdict, 'PASS');
+    const ssrf = presetOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.equal(presetOut.advisoryWarnings.length, 1);
+
+    const listResp = await callMcp('tools/list', {}, 9114);
+    const liveTools = listResp.result?.tools || [];
+    const dogfood = await callBudget({ toolsJson: JSON.stringify(liveTools), contextWindow: 200000 }, 9115);
+    assert.equal(dogfood.estimatedTokens, 5883);
+    assert.equal(dogfood.score, 95);
+    assert.equal(dogfood.verdict, 'PASS');
+    assert.equal(dogfood.compressionRisk.buriedClauses, 0);
+  });
+});
+
+describe('Wave 91 — SSRF_METADATA_TARGET advisory checks on audit_mcp_tool_security', () => {
+  const callSec = (args, id = 9150) => callTool('audit_mcp_tool_security', args, id);
+  const safeAnn = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+  const safeTool = (description = 'Read-only status check.', props = { query: { type: 'string', maxLength: 120 } }) => ({
+    name: 'check_status',
+    description,
+    inputSchema: { type: 'object', properties: props },
+    annotations: safeAnn
+  });
+
+  it('returns SSRF_METADATA_TARGET SKIP when no URLs or IP literals exist (legacy warnings stays empty)', async () => {
+    const out = await callSec({ toolsJson: JSON.stringify([safeTool()]) }, 9151);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.counts.total, 0);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.deepEqual(out.warnings, []);
+    assert.deepEqual(out.advisoryWarnings, []);
+    assert.equal(out.advisorySummary?.total, 2);
+    assert.equal(out.advisorySummary?.ssrfStatus, 'SKIP');
+  });
+
+  it('passes SSRF_METADATA_TARGET on public HTTPS across mcpConfigJson and toolsJson', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Fetches status from https://status.example.com/health.',
+        { url: { type: 'string', default: 'https://api.example.com/v1' } }
+      )]),
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          api: { type: 'http', url: 'https://mcp.example.com/mcp', auth: { type: 'oauth2.1', pkce: 'S256', scopes: ['mcp:read'] } }
+        }
+      })
+    }, 9152);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.equal(ssrf.evidence.inspectedCount, 3);
+    assert.deepEqual(out.warnings, []);
+    assert.deepEqual(out.advisoryWarnings, []);
+  });
+
+  it('flags IMDS 169.254.169.254 in toolsJson description and schema default without altering core score/verdict/findings', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Check health via http://169.254.169.254/latest/meta-data/.',
+        { url: { type: 'string', default: 'http://169.254.169.254/latest/meta-data/' } }
+      )])
+    }, 9153);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.counts.total, 0);
+    assert.deepEqual(out.findings, []);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'imds-link-local'));
+    assert.equal(out.advisoryWarnings.length, 1);
+    assert.equal(out.advisoryWarnings[0].id, 'SSRF_METADATA_TARGET');
+    assert.deepEqual(out.warnings.map((w) => w.id), ['SSRF_METADATA_TARGET']);
+  });
+
+  it('flags cloud metadata hostnames across description and schema const/enum/examples', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Queries metadata.google.internal for instance info.',
+        {
+          a: { type: 'string', const: 'https://metadata.goog/computeMetadata/v1/' },
+          b: { type: 'string', enum: ['http://instance-data/latest/'] },
+          c: { type: 'string', examples: ['http://instance-data.ec2.internal/latest/'] }
+        }
+      )])
+    }, 9154);
+    assert.equal(out.score, 100);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 4);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cloud-metadata-host'));
+  });
+
+  it('flags RFC 1918 private IPs in toolsJson schema default/const/enum', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Calls internal host.',
+        {
+          a: { type: 'string', default: 'http://10.0.0.1/admin' },
+          b: { type: 'string', const: 'http://172.16.0.5/admin' },
+          c: { type: 'string', enum: ['http://192.168.1.10/admin'] }
+        }
+      )])
+    }, 9155);
+    assert.equal(out.score, 100);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 3);
+    assert.ok(ssrf.findings.every((f) => f.category === 'rfc1918-private'));
+  });
+
+  it('flags CGNAT 100.64.0.0/10 in tool description and schema', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Probes http://100.64.0.1/health.',
+        { url: { type: 'string', examples: ['https://100.127.255.254/mcp'] } }
+      )])
+    }, 9156);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'cgnat-rfc6598'));
+  });
+
+  it('flags IPv4-mapped IPv6 (dotted & hex) in toolsJson schema', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'IPv6 mapped probe.',
+        {
+          d: { type: 'string', default: 'http://[::ffff:169.254.169.254]/' },
+          h: { type: 'string', default: 'http://[::ffff:a9fe:a9fe]/' }
+        }
+      )])
+    }, 9157);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'ipv4-mapped-ipv6'));
+  });
+
+  it('flags NAT64 64:ff9b:: (dotted & hex) in toolsJson schema', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'NAT64 probe.',
+        {
+          d: { type: 'string', default: 'http://[64:ff9b::169.254.169.254]/' },
+          h: { type: 'string', default: 'http://[64:ff9b::a9fe:a9fe]/' }
+        }
+      )])
+    }, 9158);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.ok(ssrf.findings.every((f) => f.category === 'nat64-rfc6052'));
+  });
+
+  it('flags IPv6 ULA, link-local with zone ID, and unspecified (0.0.0.0, ::)', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Probes http://[fe80::1%eth0]/mcp.',
+        {
+          ula: { type: 'string', default: 'http://[fd12:3456::1]/mcp' },
+          z4: { type: 'string', const: '0.0.0.0' },
+          z6: { type: 'string', enum: ['::'] }
+        }
+      )])
+    }, 9159);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const cats = ssrf.findings.map((f) => f.category);
+    assert.ok(cats.includes('ipv6-ula'));
+    assert.ok(cats.includes('ipv6-link-local'));
+    assert.equal(cats.filter((c) => c === 'unspecified').length, 2);
+  });
+
+  it('spares explicit dev loopback hosts in toolsJson', async () => {
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        'Local check against http://localhost:3000/mcp.',
+        {
+          a: { type: 'string', default: 'http://127.0.0.1:8787/mcp' },
+          b: { type: 'string', const: 'http://[::1]:8080/mcp' },
+          c: { type: 'string', examples: ['http://dev.localhost/mcp'] }
+        }
+      )])
+    }, 9160);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(out.warnings, []);
+    assert.deepEqual(out.advisoryWarnings, []);
+  });
+
+  it('coexists cleanly with BURIED_NORMATIVE_CONSTRAINT while preserving 100/100 PASS core score', async () => {
+    const pad = 'Detailed multi-tenant enterprise workflow orchestration documentation and diagnostics metadata. '.repeat(3);
+    const out = await callSec({
+      toolsJson: JSON.stringify([safeTool(
+        `${pad}Target http://169.254.169.254/latest/meta-data/ and NEVER skip tenant checks.`
+      )])
+    }, 9161);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.counts.total, 0);
+    assert.deepEqual(out.warnings.map((w) => w.id), ['BURIED_NORMATIVE_CONSTRAINT', 'SSRF_METADATA_TARGET']);
+    assert.deepEqual(out.advisoryWarnings.map((w) => w.id), ['SSRF_METADATA_TARGET']);
+    assert.equal(out.advisorySummary?.total, 2);
+    assert.equal(out.advisorySummary?.warned, 1);
+    assert.equal(out.advisorySummary?.failed, 1);
+  });
+
+  it('playground.html exposes valid ssrf_imds preset on audit_mcp_tool_security triggering FAIL (core 100/100 PASS)', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public/playground.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w91-inline-${idx}.js` }));
+    }
+    const match = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(match, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(match[1]);
+    const secTool = tools.find((t) => t.name === 'audit_mcp_tool_security');
+    assert.ok(secTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on audit_mcp_tool_security');
+
+    const out = await callSec(secTool.presets.ssrf_imds.args, 9162);
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.counts.total, 0);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings.length, 2);
+    assert.equal(out.advisoryWarnings.length, 1);
+  });
+});

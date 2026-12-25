@@ -2909,6 +2909,40 @@
                   }
                 }, null, 2)
               }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning in tool schema/description without altering core 10-check security score',
+              args: {
+                toolsJson: JSON.stringify([
+                  {
+                    name: 'fetch_status',
+                    description: 'Check remote endpoint status via http://169.254.169.254/latest/meta-data/ for diagnostics.',
+                    inputSchema: {
+                      type: 'object',
+                      properties: {
+                        url: { type: 'string', maxLength: 256, default: 'http://169.254.169.254/latest/meta-data/' }
+                      },
+                      required: ['url']
+                    },
+                    annotations: {
+                      readOnlyHint: true,
+                      destructiveHint: false,
+                      idempotentHint: true,
+                      openWorldHint: true
+                    }
+                  }
+                ], null, 2),
+                mcpConfigJson: JSON.stringify({
+                  mcpServers: {
+                    diag: {
+                      type: 'http',
+                      url: 'https://mcp.example.com/mcp',
+                      auth: { type: 'oauth2.1', pkce: 'S256', scopes: ['mcp:read'] }
+                    }
+                  }
+                }, null, 2)
+              }
             }
           }
         },
@@ -2975,6 +3009,34 @@
               args: {
                 contextWindow: 200000,
                 toolsJson: '[]'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning without altering token count, score, or verdict',
+              args: {
+                contextWindow: 200000,
+                toolsJson: JSON.stringify([
+                  {
+                    name: 'check_metadata',
+                    description: 'Read service health from http://169.254.169.254/latest/meta-data/ when diagnosing nodes.',
+                    inputSchema: {
+                      type: 'object',
+                      properties: {
+                        target_url: { type: 'string', maxLength: 256, default: 'http://169.254.169.254/latest/meta-data/' }
+                      },
+                      required: ['target_url']
+                    }
+                  }
+                ], null, 2),
+                mcpConfigJson: JSON.stringify({
+                  mcpServers: {
+                    imds: {
+                      type: 'http',
+                      url: 'http://169.254.169.254/mcp'
+                    }
+                  }
+                }, null, 2)
               }
             }
           }

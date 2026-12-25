@@ -1948,6 +1948,12 @@ function extractSsrfCandidatesFromText(rawText, { structured = false } = {}) {
     const parsed = extractSsrfUrlHost(s, null);
     if (parsed) return [{ url: s, host: parsed.host }];
   }
+  if (structured && s.includes(':') && /^[0-9a-f:.]+(?:%(?:25)?[a-z0-9_.-]+)?$/i.test(s)) {
+    const res = classifyBlockedSsrfHost(s);
+    if (res.reason !== 'malformed_ipv6') {
+      return [{ url: s, host: s }];
+    }
+  }
 
   const urlRe = /(?:https?|wss?):\/\/(?:\[[0-9a-f:.]+(?:%(?:25)?[a-z0-9_.-]+)?\]|[^\s"'<>)\]}]+)[^\s"'<>)\]}]*/gi;
   let m;
@@ -1961,7 +1967,7 @@ function extractSsrfCandidatesFromText(rawText, { structured = false } = {}) {
     }
   }
 
-  const metaRe = /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)*(?:metadata\.google\.internal|metadata\.goog|instance-data\.ec2\.internal|instance-data))(?![a-z0-9.-])/gi;
+  const metaRe = /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)*(?:metadata\.google\.internal|metadata\.goog|instance-data\.ec2\.internal|instance-data))(?![a-z0-9-])(?!\.[a-z0-9-])/gi;
   while ((m = metaRe.exec(s)) !== null) {
     const start = m.index;
     const end = start + m[0].length;
@@ -3021,6 +3027,7 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
 
   const tools = [];
   let serverCount = 0;
+  let parsedCfg = null;
   if (rawTools) {
     let parsed;
     try { parsed = JSON.parse(rawTools); } catch { throw new Error('toolsJson is not valid JSON.'); }
@@ -3032,6 +3039,7 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
   if (rawCfg) {
     let cfg;
     try { cfg = JSON.parse(rawCfg); } catch { throw new Error('mcpConfigJson is not valid JSON.'); }
+    parsedCfg = cfg;
     const servers = cfg?.mcpServers && typeof cfg.mcpServers === 'object' ? cfg.mcpServers : {};
     const entries = Object.entries(servers);
     serverCount = Math.max(serverCount, entries.length);
@@ -3150,6 +3158,21 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
   const verdict = high === 0 && score >= 80 ? 'PASS' : (high === 0 && score >= 60 ? 'WARN' : 'FAIL');
   const potentialSavingsPercent = estimatedTokens > 0 ? Math.min(95, Math.round((saveableTokens / estimatedTokens) * 100)) : 0;
 
+  // Additive non-scoring advisory checks (never alter score, verdict, estimatedTokens, counts, or findings)
+  const ssrfMetadataCheck = evaluateToolsAndConfigSsrfAdvisory({ tools, mcpConfigObj: parsedCfg });
+  const advisoryChecks = [ssrfMetadataCheck];
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+  const advisorySummary = {
+    total: advisoryChecks.length,
+    passed: advisoryChecks.filter((c) => c.status === 'PASS').length,
+    failed: advisoryChecks.filter((c) => c.status === 'FAIL').length,
+    skipped: advisoryChecks.filter((c) => c.status === 'SKIP').length,
+    warnings: advisoryWarnings.length,
+    ssrfStatus: ssrfMetadataCheck.status,
+    inspectedCount: ssrfMetadataCheck.evidence.inspectedCount,
+    blockedCount: ssrfMetadataCheck.findings.length
+  };
+
   return {
     score,
     verdict,
@@ -3166,6 +3189,9 @@ function auditMcpTokenBudget({ toolsJson, mcpConfigJson, contextWindow }) {
     },
     counts: { high, medium, low, total: findings.length },
     findings,
+    advisoryChecks,
+    advisorySummary,
+    advisoryWarnings,
     cliRepo: 'https://github.com/yibai2175-ai/mcp-token-budget-guard',
     browserToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-token-budget-calculator/'
   };
@@ -3639,6 +3665,73 @@ function evaluateSsrfMetadataTargetAdvisory({
     remediation: null,
     evidence: { inspectedCount, blockedTargets: [] }
   };
+}
+
+function evaluateToolsAndConfigSsrfAdvisory({ tools = [], mcpConfigObj = null } = {}) {
+  const ssrfSurfaces = [];
+  const seenKeys = new Set();
+
+  const normalizeCandidateUrl = (raw) => {
+    const u = String(raw || '').trim();
+    if (!u) return '';
+    if (/^(?:https?|wss?):\/\//i.test(u) || u.startsWith('//')) return u;
+    if (u.includes(':') && !u.startsWith('[')) return `http://[${u}]`;
+    return `http://${u}`;
+  };
+
+  const pushSurface = (surface, rawUrl) => {
+    const normalized = normalizeCandidateUrl(rawUrl);
+    if (!normalized) return;
+    const key = `${surface}|${normalized}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    ssrfSurfaces.push({ surface, url: normalized });
+  };
+
+  if (mcpConfigObj && typeof mcpConfigObj === 'object') {
+    const serverContainers = [
+      ['mcpServers', mcpConfigObj.mcpServers],
+      ['servers', mcpConfigObj.servers]
+    ];
+    for (const [rootKey, map] of serverContainers) {
+      if (!map || typeof map !== 'object') continue;
+      for (const [slug, srv] of Object.entries(map).slice(0, 50)) {
+        if (!srv || typeof srv !== 'object') continue;
+        for (const field of ['url', 'serverUrl', 'endpoint']) {
+          const val = srv[field];
+          if (typeof val !== 'string' || !val.trim()) continue;
+          const candidates = extractSsrfCandidatesFromText(val.trim(), { structured: true });
+          for (const cand of candidates) {
+            pushSurface(`${rootKey}.${slug}.${field}`, cand.url);
+          }
+        }
+      }
+    }
+  }
+
+  for (let idx = 0; idx < Math.min(tools.length, 200); idx += 1) {
+    const tool = tools[idx];
+    if (!tool || typeof tool !== 'object') continue;
+    const name = String(tool.name || `tool_${idx}`).slice(0, 80);
+    if (typeof tool.description === 'string' && tool.description.trim()) {
+      const descCands = extractSsrfCandidatesFromText(tool.description, { structured: false });
+      for (const cand of descCands) {
+        pushSurface(`tool:${name}.description`, cand.url);
+      }
+    }
+    if (tool.inputSchema && typeof tool.inputSchema === 'object') {
+      const schemaStrings = [];
+      collectSchemaSsrfStrings(tool.inputSchema, `tool:${name}.inputSchema`, schemaStrings);
+      for (const entry of schemaStrings) {
+        const schemaCands = extractSsrfCandidatesFromText(entry.value, { structured: entry.structured });
+        for (const cand of schemaCands) {
+          pushSurface(entry.path, cand.url);
+        }
+      }
+    }
+  }
+
+  return evaluateSsrfMetadataTargetAdvisory({ extraSurfaces: ssrfSurfaces });
 }
 
 function auditMcpHttpHeaders({
@@ -10066,6 +10159,8 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   let compressionFlaggedTools = 0;
   let totalNormativeClauses = 0;
   let buriedClauses = 0;
+  let parsedTools = [];
+  let parsedCfg = null;
 
   if (rawTools) {
     let parsed;
@@ -10076,7 +10171,8 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
     }
     const tools = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.tools) ? parsed.tools : null);
     if (!tools) throw new Error('toolsJson must be a JSON array or an object with a "tools" array.');
-    tools.slice(0, 100).forEach((tool, idx) => {
+    parsedTools = tools.slice(0, 100);
+    parsedTools.forEach((tool, idx) => {
       const name = String(tool?.name || 'unnamed_tool').slice(0, 80);
       const desc = String(tool?.description || '');
       if (POISON_RE.test(desc)) {
@@ -10135,6 +10231,7 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
     } catch {
       throw new Error('mcpConfigJson is not valid JSON.');
     }
+    parsedCfg = cfg;
     const servers = cfg?.mcpServers && typeof cfg.mcpServers === 'object' ? cfg.mcpServers : {};
     for (const [slug, srv] of Object.entries(servers).slice(0, 50)) {
       if (srv?.url) {
@@ -10176,6 +10273,9 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
   const verdict = high === 0 && score >= 80 ? 'PASS' : 'FAIL';
 
+  // Additive non-scoring SSRF_METADATA_TARGET advisory (never alters score, verdict, counts, or findings)
+  const ssrfMetadataCheck = evaluateToolsAndConfigSsrfAdvisory({ tools: parsedTools, mcpConfigObj: parsedCfg });
+
   const advisoryChecks = [
     {
       id: 'BURIED_NORMATIVE_CONSTRAINT',
@@ -10192,15 +10292,30 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
         ? 'Move normative/safety constraints into the first sentence (<160 chars) or enforce in server-side schema/policy.'
         : null,
       findings: buriedFindings
-    }
+    },
+    ssrfMetadataCheck
   ];
-  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+  const warnings = advisoryChecks.filter((c) => c.status === 'WARN' || c.status === 'FAIL');
+  const advisoryWarnings = advisoryChecks.filter((c) => c.status === 'FAIL');
+  const advisorySummary = {
+    total: advisoryChecks.length,
+    passed: advisoryChecks.filter((c) => c.status === 'PASS').length,
+    failed: advisoryChecks.filter((c) => c.status === 'FAIL').length,
+    warned: advisoryChecks.filter((c) => c.status === 'WARN').length,
+    skipped: advisoryChecks.filter((c) => c.status === 'SKIP').length,
+    warnings: advisoryWarnings.length,
+    ssrfStatus: ssrfMetadataCheck.status,
+    inspectedCount: ssrfMetadataCheck.evidence.inspectedCount,
+    blockedCount: ssrfMetadataCheck.findings.length
+  };
 
   return {
     score,
     verdict,
     counts: { high, medium, low, total: findings.length },
     advisoryChecks,
+    advisorySummary,
+    advisoryWarnings,
     warnings,
     compressionRisk: {
       flaggedTools: compressionFlaggedTools,
