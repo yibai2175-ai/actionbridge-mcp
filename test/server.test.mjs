@@ -2878,7 +2878,7 @@ describe('Wave 31 — Tool #15 generate_rfc9728_prm_bundle (7-point RFC 9728 lin
     assert.equal(out.score, 7);
     assert.equal(out.verdict, 'PASS');
     assert.deepEqual(out.prm_json.authorization_servers, ['https://your-org.okta.com/oauth2/default']);
-    assert.ok(out.snippet.includes('async fetch(request: Request): Promise<Response>'));
+    assert.ok(out.snippet.includes('async fetch(request: Request, env: Env): Promise<Response>'));
     assert.ok(out.snippet.includes('Access-Control-Expose-Headers'));
   });
 
@@ -3420,7 +3420,8 @@ describe('Wave 33 — Tool #17 convert_mcp_stdio_to_http (stdio-to-HTTP converte
     assert.equal(data.summary.server_stack, 'cloudflare');
     assert.ok(data.server_snippet.includes('wrangler secret put GITHUB_TOKEN'));
     assert.ok(data.server_snippet.includes('authkit.app'));
-    assert.ok(data.server_snippet.includes('Response.redirect(RESOURCE, 308)'));
+    assert.ok(data.server_snippet.includes('new Response(null, { status: 308, headers: { ...cors.headers, Location: "/mcp" + url.search } })'));
+    assert.equal(data.server_snippet.includes('Response.redirect('), false);
     assert.equal(data.flagged_secrets[0].is_placeholder, true);
   });
 
@@ -6824,6 +6825,106 @@ describe('Wave 59 — scan_mcp_tool_poisoning & audit_rfc9728_config Advisory Pa
   });
 
   it('preserves server.json SHA-256 invariance (Wave 59 guard)', () => {
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+describe('Wave 61 — Hardened 3-Stack Scaffolds (generate_rfc9728_prm_bundle & convert_mcp_stdio_to_http)', () => {
+  function assertHardenedMarkers(snippet, stack, mcpPath, label) {
+    assert.ok(snippet.includes('Mcp-Session-Id, WWW-Authenticate'), `${label}: missing Mcp-Session-Id, WWW-Authenticate`);
+    assert.ok(snippet.includes('ALLOWED_ORIGINS'), `${label}: missing ALLOWED_ORIGINS`);
+    assert.ok(snippet.includes('origin_not_allowed'), `${label}: missing origin_not_allowed`);
+    assert.ok(snippet.includes('403'), `${label}: missing HTTP 403 rejection`);
+    assert.equal(snippet.includes('Response.redirect('), false, `${label}: must not use Response.redirect()`);
+    assert.ok(snippet.includes('308'), `${label}: missing HTTP 308 redirect`);
+
+    if (stack === 'express') {
+      assert.ok(snippet.includes('"Vary", "Origin"') || snippet.includes("'Vary', 'Origin'"), `${label}: missing Vary: Origin`);
+      assert.ok(snippet.includes(`${JSON.stringify(mcpPath + '/')}`), `${label}: missing trailing-slash route`);
+      assert.ok(snippet.includes(`res.redirect(308, ${JSON.stringify(mcpPath)} + search)`), `${label}: missing relative 308 preserving query`);
+    } else if (stack === 'cloudflare') {
+      assert.ok((snippet.includes('"Vary"') && snippet.includes('"Origin"')) || (snippet.includes("'Vary'") && snippet.includes("'Origin'")), `${label}: missing Vary: Origin`);
+      assert.ok(snippet.includes('new Response(null, { status: 308, headers: { ...cors.headers, Location: ' + JSON.stringify(mcpPath) + ' + url.search } })'), `${label}: missing CF relative 308 with Location + url.search`);
+      assert.ok(snippet.includes('if (!origin) return { allowed: true, headers }'), `${label}: missing non-browser CLI no-Origin allow`);
+    } else if (stack === 'fastapi') {
+      assert.ok(snippet.includes('(b"vary", b"Origin")'), `${label}: missing ASGI Vary: Origin`);
+      assert.ok(snippet.includes('redirect_slashes=False'), `${label}: missing redirect_slashes=False`);
+      assert.ok(snippet.includes(`loc = ${JSON.stringify(mcpPath)}.encode("latin-1") + (b"?" + qs if qs else b"")`), `${label}: missing FastAPI relative 308 preserving query`);
+      assert.ok(snippet.includes('if not req_origin:'), `${label}: missing non-browser CLI no-Origin allow`);
+    }
+  }
+
+  for (const [idx, stack] of ['express', 'cloudflare', 'fastapi'].entries()) {
+    it(`generate_rfc9728_prm_bundle (${stack}) emits hardened CORS, relative 308, and ALLOWED_ORIGINS allowlist`, async () => {
+      const out = await callTool('generate_rfc9728_prm_bundle', {
+        resource_url: 'https://mcp.example.com/mcp',
+        issuer_url: 'https://your-tenant.us.auth0.com/',
+        idp_preset: 'auth0',
+        stack
+      }, 6101 + idx);
+      assert.equal(out.score, 7);
+      assert.equal(out.verdict, 'PASS');
+      assertHardenedMarkers(out.snippet, stack, '/mcp', `prm-bundle:${stack}`);
+    });
+  }
+
+  const demoStdioCfg = JSON.stringify({
+    mcpServers: {
+      demo: {
+        command: 'npx',
+        args: ['-y', '@example/mcp-demo']
+      }
+    }
+  });
+
+  for (const [idx, server_stack] of ['express', 'cloudflare', 'fastapi'].entries()) {
+    it(`convert_mcp_stdio_to_http (${server_stack}) emits hardened CORS, relative 308, and ALLOWED_ORIGINS allowlist`, async () => {
+      const out = await callTool('convert_mcp_stdio_to_http', {
+        config_json: demoStdioCfg,
+        target_url: 'https://mcp.example.com/mcp',
+        idp_preset: 'workos',
+        server_stack
+      }, 6111 + idx);
+      assert.equal(out.score, 6);
+      assert.equal(out.verdict, 'PASS');
+      assertHardenedMarkers(out.server_snippet, server_stack, '/mcp', `stdio-to-http:${server_stack}`);
+    });
+  }
+
+  it('preserves custom sub-path (/v2/mcp) in relative 308 redirects across both tools and all 3 stacks', async () => {
+    for (const [idx, stack] of ['express', 'cloudflare', 'fastapi'].entries()) {
+      const prmOut = await callTool('generate_rfc9728_prm_bundle', {
+        resource_url: 'https://api.example.com/v2/mcp',
+        issuer_url: 'https://auth.example.com',
+        stack
+      }, 6121 + idx);
+      assertHardenedMarkers(prmOut.snippet, stack, '/v2/mcp', `prm-v2:${stack}`);
+
+      const convOut = await callTool('convert_mcp_stdio_to_http', {
+        config_json: demoStdioCfg,
+        target_url: 'https://api.example.com/v2/mcp',
+        idp_preset: 'okta',
+        server_stack: stack
+      }, 6131 + idx);
+      assertHardenedMarkers(convOut.server_snippet, stack, '/v2/mcp', `conv-v2:${stack}`);
+    }
+  });
+
+  it('preserves live 22-tool dogfood budget (5,883 tok / 95/100 PASS / 0 buriedClauses) and server.json SHA-256 (Wave 61 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 6190);
+    const liveTools = listResp.result?.tools || [];
+    assert.equal(liveTools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify({ tools: liveTools }),
+      contextWindow: 200000
+    }, 6191);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.score, 95);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+
     const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
     const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
     assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
