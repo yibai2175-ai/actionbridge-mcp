@@ -1,10 +1,11 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   slugify,
@@ -6920,6 +6921,110 @@ describe('Wave 61 — Hardened 3-Stack Scaffolds (generate_rfc9728_prm_bundle & 
       toolsJson: JSON.stringify({ tools: liveTools }),
       contextWindow: 200000
     }, 6191);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.score, 95);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.compressionRisk?.buriedClauses, 0);
+
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+describe('Wave 63 — Hardened Snippets (simulate_mcp_transport_error & analyze_mcp_sse_migration)', () => {
+  function assertHardenedTransportSnippet(snippet, stack, label) {
+    assert.ok(snippet.includes('Mcp-Session-Id, WWW-Authenticate'), `${label}: missing Mcp-Session-Id, WWW-Authenticate`);
+    assert.ok(snippet.includes('MCP-Protocol-Version'), `${label}: missing MCP-Protocol-Version`);
+    assert.ok(snippet.includes('308'), `${label}: missing HTTP 308 redirect`);
+    assert.equal(snippet.includes('Location: url.toString()'), false, `${label}: must not emit Location: url.toString()`);
+    assert.equal(snippet.includes('Response.redirect('), false, `${label}: must not use Response.redirect()`);
+    assert.equal(snippet.includes('https://$host/mcp'), false, `${label}: must use relative redirect, not https://$host/mcp`);
+    assert.equal(snippet.includes('https://${req.get("host")}/mcp'), false, `${label}: must use relative redirect, not req.get("host")`);
+
+    if (stack === 'nginx') {
+      assert.ok(snippet.includes('absolute_redirect off;'), `${label}: missing absolute_redirect off;`);
+      assert.ok(snippet.includes('return 308 /mcp$is_args$args;'), `${label}: missing relative Nginx 308 redirect`);
+      assert.ok(snippet.includes('add_header Vary "Origin" always;'), `${label}: missing Nginx Vary Origin header`);
+      assert.ok(snippet.includes('add_header Access-Control-Expose-Headers "Mcp-Session-Id, WWW-Authenticate'), `${label}: missing Nginx Expose-Headers`);
+      assert.ok(snippet.includes('proxy_buffering off;'), `${label}: missing proxy_buffering off;`);
+      assert.ok(snippet.includes('X-Accel-Buffering "no" always;'), `${label}: missing X-Accel-Buffering "no" always;`);
+    } else {
+      assert.ok(snippet.includes('ALLOWED_ORIGINS'), `${label}: missing ALLOWED_ORIGINS`);
+      assert.ok(snippet.includes('origin_not_allowed'), `${label}: missing origin_not_allowed`);
+      assert.ok(snippet.includes('403'), `${label}: missing HTTP 403 rejection`);
+      assert.ok(snippet.includes('Vary') && snippet.includes('Origin'), `${label}: missing Vary: Origin`);
+      if (stack === 'express') {
+        assert.ok(snippet.includes('res.setHeader("Location", `/mcp${qs}`)'), `${label}: missing Express relative Location`);
+        assert.ok(snippet.includes('res.status(308).end()'), `${label}: missing Express 308 status`);
+        assert.ok(snippet.includes('if (!origin) return { allowed: true, headers };'), `${label}: missing CLI no-Origin allow`);
+      } else if (stack === 'typescript') {
+        assert.ok(snippet.includes("res.setHeader('Location', `/mcp${qs}`)"), `${label}: missing TS Express relative Location`);
+        assert.ok(snippet.includes('res.status(308).end()'), `${label}: missing TS Express 308 status`);
+        assert.ok(snippet.includes('if (!origin) return { allowed: true, headers };'), `${label}: missing CLI no-Origin allow`);
+      } else if (stack === 'cloudflare') {
+        assert.ok(snippet.includes('Location: "/mcp" + url.search'), `${label}: missing CF relative Location: "/mcp" + url.search`);
+        assert.ok(snippet.includes('if (!origin) return { allowed: true, headers };'), `${label}: missing CLI no-Origin allow`);
+      } else if (stack === 'fastapi') {
+        assert.ok(snippet.includes('redirect_slashes=False'), `${label}: missing redirect_slashes=False`);
+        assert.ok(snippet.includes('target = f"/mcp?{qs}" if qs else "/mcp"'), `${label}: missing FastAPI relative target`);
+        assert.ok(snippet.includes('if not req_origin:'), `${label}: missing CLI no-Origin allow`);
+      }
+    }
+  }
+
+  for (const [idx, stack] of ['express', 'cloudflare', 'fastapi', 'nginx'].entries()) {
+    it(`simulate_mcp_transport_error (${stack}) emits hardened CORS, relative 308, and origin allowlist/headers`, async () => {
+      const out = await callTool('simulate_mcp_transport_error', {
+        scenario: 'redirect_307_downgrade',
+        stack
+      }, 6301 + idx);
+      assert.equal(out.stack, stack);
+      assertHardenedTransportSnippet(out.fix_snippet, stack, `sim:${stack}`);
+    });
+  }
+
+  for (const [idx, stack] of ['typescript', 'fastapi', 'nginx'].entries()) {
+    it(`analyze_mcp_sse_migration (${stack}) emits hardened CORS, relative 308, and origin allowlist/headers`, async () => {
+      const out = await callTool('analyze_mcp_sse_migration', {
+        preset: 'express_sse',
+        stack
+      }, 6311 + idx);
+      assert.equal(out.stack, stack);
+      assertHardenedTransportSnippet(out.migration_snippet, stack, `sse:${stack}`);
+    });
+  }
+
+  it('generated Express JS and FastAPI Python snippets pass node --check and python3 -m py_compile', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-w63-syntax-'));
+    try {
+      const simExpress = await callTool('simulate_mcp_transport_error', { scenario: 'redirect_307_downgrade', stack: 'express' }, 6321);
+      const expressFile = path.join(tmpDir, 'sim_express.mjs');
+      fs.writeFileSync(expressFile, simExpress.fix_snippet, 'utf8');
+      execFileSync(process.execPath, ['--check', expressFile], { stdio: 'pipe' });
+
+      const simFastapi = await callTool('simulate_mcp_transport_error', { scenario: 'missing_expose_session', stack: 'fastapi' }, 6322);
+      const simPyFile = path.join(tmpDir, 'sim_fastapi.py');
+      fs.writeFileSync(simPyFile, simFastapi.fix_snippet, 'utf8');
+      execFileSync('python3', ['-m', 'py_compile', simPyFile], { stdio: 'pipe' });
+
+      const sseFastapi = await callTool('analyze_mcp_sse_migration', { preset: 'python_fastmcp', stack: 'fastapi' }, 6323);
+      const ssePyFile = path.join(tmpDir, 'sse_fastapi.py');
+      fs.writeFileSync(ssePyFile, sseFastapi.migration_snippet, 'utf8');
+      execFileSync('python3', ['-m', 'py_compile', ssePyFile], { stdio: 'pipe' });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves live 22-tool dogfood budget (5,883 tok / 95/100 PASS / 0 buriedClauses) and server.json SHA-256 (Wave 63 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 6390);
+    const liveTools = listResp.result?.tools || [];
+    assert.equal(liveTools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify({ tools: liveTools }),
+      contextWindow: 200000
+    }, 6391);
     assert.equal(report.estimatedTokens, 5883);
     assert.equal(report.score, 95);
     assert.equal(report.verdict, 'PASS');
