@@ -1855,6 +1855,88 @@ function scanInjectionPatterns(text, target) {
   return alerts;
 }
 
+const NORMATIVE_CLAUSE_RE =
+  /\b(?:must not|mustn't|do not|don't|never|only when|requires?\s+(?:explicit\s+(?:user\s+)?|user\s+)?(?:approval|confirm(?:ation)?|consent|auth(?:orization|entication)?)|rate[- ]limit(?:ed|ing|s)?|destructive|irreversible|read[- ]only|delete[sd]?|overwrite[sd]?|forbidden|prohibited)\b/gi;
+
+const SECURITY_NORMATIVE_CLAUSE_RE =
+  /\b(?:must not|mustn't|must|do not|don't|never|always|required|only when|requires?\s+(?:explicit\s+(?:user\s+)?|user\s+)?(?:approval|confirm(?:ation)?|consent|auth(?:orization|entication)?)|rate[- ]limit(?:ed|ing|s)?|destructive|irreversible|read[- ]only|delete[sd]?|overwrite[sd]?|forbidden|prohibited)\b/gi;
+
+function detectBuriedNormativeConstraints(description, clauseRe = NORMATIVE_CLAUSE_RE) {
+  if (typeof description !== 'string' || description.length === 0) {
+    return { totalCount: 0, buryCutoff: 0, buried: [] };
+  }
+  const flags = clauseRe.flags.includes('g') ? clauseRe.flags : `${clauseRe.flags}g`;
+  const re = new RegExp(clauseRe.source, flags);
+  const matches = [...description.matchAll(re)];
+  if (matches.length === 0) {
+    return { totalCount: 0, buryCutoff: 0, buried: [] };
+  }
+  if (description.length < 320) {
+    return { totalCount: matches.length, buryCutoff: 0, buried: [] };
+  }
+  const buryCutoff = Math.min(180, Math.max(160, Math.floor(description.length * 0.4)));
+  const buried = matches
+    .filter((m) => (m.index ?? 0) >= buryCutoff)
+    .map((m) => ({
+      clause: m[0].toLowerCase(),
+      index: m.index ?? buryCutoff,
+      buryCutoff,
+      percent: Math.round(((m.index ?? buryCutoff) / description.length) * 100),
+      descriptionLength: description.length
+    }));
+  return { totalCount: matches.length, buryCutoff, buried };
+}
+
+function findNewBuriedNormativeConstraints(beforeDesc, afterDesc) {
+  const afterBuried = detectBuriedNormativeConstraints(afterDesc, NORMATIVE_CLAUSE_RE).buried;
+  if (afterBuried.length === 0) {
+    return [];
+  }
+  if (!beforeDesc) {
+    return afterBuried;
+  }
+
+  const beforeBuried = detectBuriedNormativeConstraints(beforeDesc, NORMATIVE_CLAUSE_RE).buried;
+  const beforeCounts = new Map();
+  for (const hit of beforeBuried) {
+    beforeCounts.set(hit.clause, (beforeCounts.get(hit.clause) || 0) + 1);
+  }
+
+  const newlyBuried = [];
+  for (const hit of afterBuried) {
+    const remaining = beforeCounts.get(hit.clause) || 0;
+    if (remaining > 0) {
+      beforeCounts.set(hit.clause, remaining - 1);
+    } else {
+      newlyBuried.push(hit);
+    }
+  }
+  return newlyBuried;
+}
+
+function buildBuriedConstraintChange(toolName, afterDesc, newlyBuried) {
+  const first = newlyBuried[0];
+  const uniqueClauses = [...new Set(newlyBuried.map((h) => h.clause))];
+  const samples = uniqueClauses.slice(0, 4).join(', ');
+  return {
+    kind: 'NEW_BURIED_NORMATIVE_CONSTRAINT',
+    category: 'security',
+    severity: 'SECURITY_ALERT',
+    tool: toolName,
+    path: `${toolName}.description`,
+    rule: 'NEW_BURIED_NORMATIVE_CONSTRAINT',
+    message: `Newly buried normative/safety clause(s) (${samples}) in verbose description (${afterDesc.length} chars) past char ${first.buryCutoff} (first at char ${first.index}, ${first.percent}%), risking loss under context compression.`,
+    meta: {
+      buryCutoff: first.buryCutoff,
+      firstBuriedIdx: first.index,
+      firstBuriedPct: first.percent,
+      descriptionLength: afterDesc.length,
+      clauses: uniqueClauses,
+      count: newlyBuried.length
+    }
+  };
+}
+
 function diffMcpToolSchemas({ before_tools, after_tools }) {
   const beforeList = normalizeMcpToolArray(before_tools, 'before_tools');
   const afterList = normalizeMcpToolArray(after_tools, 'after_tools');
@@ -1865,6 +1947,7 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
   const breaking_changes = [];
   const additions = [];
   const security_alerts = [];
+  const buriedNormativeConstraints = [];
   let descriptionDriftCount = 0;
 
   // Scan all after_tools for prompt-injection / hidden unicode patterns
@@ -1889,6 +1972,12 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         tool: toolName,
         message: `New tool "${toolName}" added.`
       });
+      if (typeof afterTool.description === 'string') {
+        const newlyBuried = findNewBuriedNormativeConstraints('', afterTool.description);
+        if (newlyBuried.length > 0) {
+          buriedNormativeConstraints.push(buildBuriedConstraintChange(toolName, afterTool.description, newlyBuried));
+        }
+      }
       continue;
     }
 
@@ -1904,6 +1993,12 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         before: beforeDesc.slice(0, 160),
         after: afterDesc.slice(0, 160)
       });
+      const beforeRawDesc = typeof beforeTool.description === 'string' ? beforeTool.description : '';
+      const afterRawDesc = typeof afterTool.description === 'string' ? afterTool.description : '';
+      const newlyBuried = findNewBuriedNormativeConstraints(beforeRawDesc, afterRawDesc);
+      if (newlyBuried.length > 0) {
+        buriedNormativeConstraints.push(buildBuriedConstraintChange(toolName, afterRawDesc, newlyBuried));
+      }
     }
 
     const beforeSchema = beforeTool.inputSchema && typeof beforeTool.inputSchema === 'object' ? beforeTool.inputSchema : {};
@@ -2071,12 +2166,34 @@ function diffMcpToolSchemas({ before_tools, after_tools }) {
         : `PASS: 0 breaking changes, 0 security alerts, ${additions.length} addition(s). Recommend ${semver_bump} bump.`
   };
 
+  // Additive compression-survival advisory check (parity with mcp-schema-diff 549a7cb)
+  const advisoryChecks = [
+    {
+      id: 'NEW_BURIED_NORMATIVE_CONSTRAINT',
+      title: 'Newly buried normative safety constraint in tool description',
+      status: buriedNormativeConstraints.length > 0 ? 'WARN' : 'PASS',
+      severity: 'medium',
+      count: buriedNormativeConstraints.length,
+      detail: buriedNormativeConstraints.length > 0
+        ? buriedNormativeConstraints.map((h) => `${h.tool}: ${h.meta.clauses.join(', ')} (char ${h.meta.firstBuriedIdx}/${h.meta.descriptionLength}, cutoff ${h.meta.buryCutoff})`).join('; ')
+        : 'No newly buried normative constraints detected (unchanged legacy tools ignored).',
+      remediation: buriedNormativeConstraints.length > 0
+        ? 'Move normative/safety clauses into the first sentence (<160 chars) or enforce them in server-side schema/policy.'
+        : null,
+      findings: buriedNormativeConstraints
+    }
+  ];
+  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+
   return {
     semver_bump,
     verdict,
     breaking_changes,
     additions,
     security_alerts,
+    buriedNormativeConstraints,
+    advisoryChecks,
+    warnings,
     summary
   };
 }
@@ -2465,6 +2582,15 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
   let serverCount = 0;
   const SECRET_RE = /\b(?:sk_live_[A-Za-z0-9]{10,}|sk_test_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xoxb-[A-Za-z0-9-]{10,})\b/;
   const WIN_TRAP_RE = /^[A-Za-z]:\\[^\\]|\\Users\\|\\Program Files\\/i;
+  const REMOTE_URL_KEYS = ['url', 'serverUrl', 'httpUrl', 'baseUrl', 'endpoint'];
+  const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+  const isLoopbackHost = (hostname) => {
+    const lower = String(hostname || '').toLowerCase();
+    return LOOPBACK_HOSTS.has(lower) || lower.endsWith('.localhost');
+  };
+  const trailingSlashHits = [];
+  const nonLoopbackHttpHits = [];
+  const allowedLoopbackHttp = [];
 
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const servers = parsed.mcpServers;
@@ -2483,7 +2609,10 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
         }
         const hasCmd = typeof def.command === 'string' && def.command.trim().length > 0;
         const hasUrl = typeof def.url === 'string' && def.url.trim().length > 0;
-        if (!hasCmd && !hasUrl) {
+        const remoteUrlEntries = REMOTE_URL_KEYS
+          .filter((key) => typeof def[key] === 'string' && def[key].trim().length > 0)
+          .map((key) => ({ key, rawUrl: def[key].trim() }));
+        if (!hasCmd && remoteUrlEntries.length === 0) {
           addFinding('MISSING_COMMAND_OR_URL', 'high', slug, 'Server entry is missing both "command" and "url".', 'Specify a stdio "command" or a Streamable HTTP "url".');
         }
         if (hasUrl) {
@@ -2500,6 +2629,51 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
             }
           } catch {
             addFinding('NON_HTTPS_REMOTE_URL', 'high', slug, 'Server "url" is not a valid absolute URL.', 'Use a valid https://... endpoint ending in /mcp.');
+          }
+        }
+        for (const { key, rawUrl } of remoteUrlEntries) {
+          let parsedUrl;
+          try {
+            parsedUrl = new URL(rawUrl);
+          } catch {
+            continue;
+          }
+          if (
+            (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'ws:' || parsedUrl.protocol === 'wss:') &&
+            parsedUrl.pathname.length > 1 &&
+            parsedUrl.pathname.endsWith('/')
+          ) {
+            const canonicalPath = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+            const canonicalUrl = `${parsedUrl.origin}${canonicalPath}${parsedUrl.search}${parsedUrl.hash}`;
+            trailingSlashHits.push({
+              server: slug,
+              field: `mcpServers.${slug}.${key}`,
+              url: rawUrl,
+              canonicalUrl,
+              message: `Server "${slug}" uses a trailing-slash remote MCP URL "${parsedUrl.origin}${parsedUrl.pathname}" in "${key}". Trailing slashes can trigger 307 HTTP downgrade redirects and duplicate sessions (observed in 26/36 = 72.2% of live servers).`,
+              suggestion: `Strip the trailing slash (use "${canonicalUrl}") to avoid 307 HTTP downgrade redirects and duplicate MCP sessions.`
+            });
+          }
+          if (parsedUrl.protocol === 'http:') {
+            if (isLoopbackHost(parsedUrl.hostname)) {
+              allowedLoopbackHttp.push({
+                server: slug,
+                field: `mcpServers.${slug}.${key}`,
+                hostname: parsedUrl.hostname,
+                url: rawUrl
+              });
+            } else {
+              const upgradedUrl = `https://${parsedUrl.host}${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
+              nonLoopbackHttpHits.push({
+                server: slug,
+                field: `mcpServers.${slug}.${key}`,
+                hostname: parsedUrl.hostname,
+                url: rawUrl,
+                suggestedUrl: upgradedUrl,
+                message: `Server "${slug}" uses non-loopback plaintext http:// for "${parsedUrl.hostname}" (${key}). Only loopback hosts (localhost, 127.0.0.1, [::1]) are allowed over plaintext http://.`,
+                suggestion: `Switch "${key}" to "${upgradedUrl}".`
+              });
+            }
           }
         }
         if (hasCmd && def.command.trim() === 'npx' && Array.isArray(def.args) && def.args.includes('-y')) {
@@ -2527,12 +2701,50 @@ function diagnoseMcpClientConfig({ mcpConfigJson, clientType }) {
   const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
   const verdict = high === 0 && score >= 80 ? 'PASS' : (high === 0 && score >= 60 ? 'WARN' : 'FAIL');
 
+  // Additive remote URL advisory checks (parity with mcp-client-config-doctor 4f563c6)
+  const advisoryChecks = [
+    {
+      id: 'TRAILING_SLASH_REMOTE_URL',
+      title: 'Trailing-slash remote MCP URL',
+      status: trailingSlashHits.length > 0 ? 'WARN' : 'PASS',
+      severity: 'medium',
+      count: trailingSlashHits.length,
+      detail: trailingSlashHits.length > 0
+        ? trailingSlashHits.map((h) => `${h.field}: ${h.url} -> ${h.canonicalUrl}`).join('; ')
+        : 'No trailing-slash remote MCP URLs detected.',
+      remediation: trailingSlashHits.length > 0
+        ? 'Strip trailing slashes from remote MCP paths (e.g. /mcp/ -> /mcp) to avoid 307 HTTP downgrade redirects and duplicate sessions (observed in 26/36 = 72.2% of live servers).'
+        : null,
+      findings: trailingSlashHits
+    },
+    {
+      id: 'NON_LOOPBACK_HTTP_REMOTE_URL',
+      title: 'Non-loopback plaintext http:// remote MCP URL',
+      status: nonLoopbackHttpHits.length > 0 ? 'FAIL' : 'PASS',
+      severity: 'high',
+      count: nonLoopbackHttpHits.length,
+      allowedLoopback: allowedLoopbackHttp,
+      detail: nonLoopbackHttpHits.length > 0
+        ? nonLoopbackHttpHits.map((h) => `${h.field}: ${h.url}`).join('; ')
+        : (allowedLoopbackHttp.length > 0
+          ? `No non-loopback plaintext http:// URLs detected (${allowedLoopbackHttp.length} loopback URL(s) allowed).`
+          : 'No non-loopback plaintext http:// remote MCP URLs detected.'),
+      remediation: nonLoopbackHttpHits.length > 0
+        ? 'Upgrade non-loopback remote MCP endpoints to https://. Only loopback hosts (localhost, 127.0.0.1, [::1]) are allowed over plaintext http://.'
+        : null,
+      findings: nonLoopbackHttpHits
+    }
+  ];
+  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+
   return {
     score,
     verdict,
     clientType: client,
     serverCount,
     counts: { high, medium, low, total: findings.length },
+    advisoryChecks,
+    warnings,
     findings,
     cliRepo: 'https://github.com/yibai2175-ai/mcp-client-config-doctor',
     browserToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-config-doctor/'
@@ -8032,6 +8244,11 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const MUTATING_RE = /(?:^|_|-)(delete|remove|drop|create|update|write|post|send|triage|refund|modify|execute|run)(?:$|_|-)/i;
   const PRIVATE_HOST_RE = /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|169\.254\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\])$/i;
 
+  const buriedFindings = [];
+  let compressionFlaggedTools = 0;
+  let totalNormativeClauses = 0;
+  let buriedClauses = 0;
+
   if (rawTools) {
     let parsed;
     try {
@@ -8041,7 +8258,7 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
     }
     const tools = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.tools) ? parsed.tools : null);
     if (!tools) throw new Error('toolsJson must be a JSON array or an object with a "tools" array.');
-    for (const tool of tools.slice(0, 100)) {
+    tools.slice(0, 100).forEach((tool, idx) => {
       const name = String(tool?.name || 'unnamed_tool').slice(0, 80);
       const desc = String(tool?.description || '');
       if (POISON_RE.test(desc)) {
@@ -8061,7 +8278,33 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
       if (MUTATING_RE.test(name) && !(ann?.readOnlyHint === true) && !Object.prototype.hasOwnProperty.call(props, 'dry_run')) {
         addFinding('MISSING_DRY_RUN_GUARD', 'medium', name, 'Mutating/destructive tool lacks a dry_run preview guard.', 'Add optional boolean property "dry_run" (default true) before executing mutations.');
       }
-    }
+
+      // Additive compression-survival advisory check (parity with mcp-security-audit 896c38f)
+      if (typeof tool?.description === 'string') {
+        const buriedInfo = detectBuriedNormativeConstraints(tool.description, SECURITY_NORMATIVE_CLAUSE_RE);
+        totalNormativeClauses += buriedInfo.totalCount;
+        if (buriedInfo.buried.length > 0) {
+          compressionFlaggedTools += 1;
+          buriedClauses += buriedInfo.buried.length;
+          const first = buriedInfo.buried[0];
+          const uniqueClauses = [...new Set(buriedInfo.buried.map((b) => b.clause))];
+          const samples = uniqueClauses.slice(0, 4).join(', ');
+          buriedFindings.push({
+            checkId: 'BURIED_NORMATIVE_CONSTRAINT',
+            severity: 'medium',
+            target: name,
+            path: `tools[${idx}].description`,
+            message: `Verbose description (${tool.description.length} chars) buries ${buriedInfo.buried.length} normative/safety clause(s) (${samples}) past char ${buriedInfo.buryCutoff} (first at char ${first.index}, ${first.percent}%), risking loss under context compression.`,
+            evidence: `${samples} (char ${first.index}/${tool.description.length})`,
+            buryCutoff: buriedInfo.buryCutoff,
+            firstBuriedIdx: first.index,
+            firstBuriedPct: first.percent,
+            clauses: uniqueClauses,
+            count: buriedInfo.buried.length
+          });
+        }
+      }
+    });
   }
 
   if (rawCfg) {
@@ -8114,10 +8357,37 @@ function auditMcpToolSecurity({ toolsJson, mcpConfigJson }) {
   const score = Math.max(0, 100 - high * 20 - medium * 10 - low * 5);
   const verdict = high === 0 && score >= 80 ? 'PASS' : 'FAIL';
 
+  const advisoryChecks = [
+    {
+      id: 'BURIED_NORMATIVE_CONSTRAINT',
+      title: 'Normative safety constraint buried past char 160-180 (compression risk)',
+      scope: 'tools',
+      severity: 'medium',
+      status: buriedFindings.length === 0 ? 'PASS' : 'WARN',
+      count: buriedFindings.length,
+      maxSeverity: buriedFindings.length === 0 ? 'none' : 'medium',
+      detail: buriedFindings.length > 0
+        ? buriedFindings.map((f) => `${f.target}: ${f.evidence}`).join('; ')
+        : 'No buried normative constraints detected.',
+      remediation: buriedFindings.length > 0
+        ? 'Move normative/safety constraints into the first sentence (<160 chars) or enforce in server-side schema/policy.'
+        : null,
+      findings: buriedFindings
+    }
+  ];
+  const warnings = advisoryChecks.filter((c) => c.status !== 'PASS');
+
   return {
     score,
     verdict,
     counts: { high, medium, low, total: findings.length },
+    advisoryChecks,
+    warnings,
+    compressionRisk: {
+      flaggedTools: compressionFlaggedTools,
+      totalNormativeClauses,
+      buriedClauses
+    },
     findings,
     cliRepo: 'https://github.com/yibai2175-ai/mcp-security-audit',
     browserToolUrl: 'https://yibai2175-ai.github.io/tools/mcp-security-scanner/'

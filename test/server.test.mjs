@@ -6157,5 +6157,403 @@ describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pil
   });
 });
 
+describe('Wave 57 — 3-Tool Standalone CLI Parity & Playground Advisory Presets', () => {
+  const VERBOSE_LEAD =
+    'Fetches structured workspace records across linked project spaces with deterministic cursor sorting, optional metadata hydration, normalized timestamps, and compact JSON payloads. ';
+
+  it('diagnose_mcp_client_config detects TRAILING_SLASH_REMOTE_URL and NON_LOOPBACK_HTTP_REMOTE_URL across url/serverUrl/httpUrl/endpoint while allowing loopback hosts', async () => {
+    const flagged = await callTool('diagnose_mcp_client_config', {
+      clientType: 'claude_code',
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          tsUrl: { url: 'https://api.example.com/mcp/' },
+          tsServerUrl: { serverUrl: 'https://windsurf.example.com/v1/mcp/?mode=read' },
+          tsHttpUrl: { httpUrl: 'https://gemini.example.com/mcp/' },
+          tsEndpoint: { endpoint: 'https://agent.example.com/mcp/' },
+          bareOrigin: { url: 'https://origin.example.com/' },
+          httpRemote: { serverUrl: 'http://remote.example.com/mcp' },
+          httpHttpUrl: { httpUrl: 'http://insecure.example.com/mcp' },
+          httpEndpoint: { endpoint: 'http://plain.example.com/mcp' },
+          spoofLocal: { endpoint: 'http://localhost.evil.example/mcp' },
+          spoofLoop: { serverUrl: 'http://127.0.0.1.evil.example/mcp' },
+          loopName: { url: 'http://localhost:3000/mcp' },
+          loopV4: { serverUrl: 'http://127.0.0.1:8080/mcp' },
+          loopV6: { endpoint: 'http://[::1]:9000/mcp' }
+        }
+      })
+    }, 5701);
+
+    const tsCheck = flagged.advisoryChecks?.find((c) => c.id === 'TRAILING_SLASH_REMOTE_URL');
+    const httpCheck = flagged.advisoryChecks?.find((c) => c.id === 'NON_LOOPBACK_HTTP_REMOTE_URL');
+    assert.equal(tsCheck?.status, 'WARN');
+    assert.equal(tsCheck?.count, 4);
+    assert.equal(
+      tsCheck.findings.find((h) => h.server === 'tsServerUrl')?.canonicalUrl,
+      'https://windsurf.example.com/v1/mcp?mode=read'
+    );
+    assert.ok(tsCheck.findings.every((h) => h.server !== 'bareOrigin'));
+
+    assert.equal(httpCheck?.status, 'FAIL');
+    assert.equal(httpCheck?.count, 5);
+    assert.equal(httpCheck?.allowedLoopback?.length, 3);
+    assert.deepEqual(
+      httpCheck.allowedLoopback.map((e) => e.server).sort(),
+      ['loopName', 'loopV4', 'loopV6']
+    );
+    assert.deepEqual(
+      flagged.warnings.map((w) => w.id),
+      ['TRAILING_SLASH_REMOTE_URL', 'NON_LOOPBACK_HTTP_REMOTE_URL']
+    );
+
+    const clean = await callTool('diagnose_mcp_client_config', {
+      clientType: 'claude_code',
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          ok: { url: 'https://api.example.com/mcp' },
+          originOk: { endpoint: 'https://origin.example.com/' }
+        }
+      })
+    }, 5702);
+    assert.equal(clean.score, 100);
+    assert.equal(clean.verdict, 'PASS');
+    assert.deepEqual(clean.warnings, []);
+    assert.ok(clean.advisoryChecks.every((c) => c.status === 'PASS'));
+
+    const loopbackOnly = await callTool('diagnose_mcp_client_config', {
+      mcpConfigJson: JSON.stringify({
+        mcpServers: {
+          l1: { url: 'http://localhost:3000/mcp' },
+          l2: { serverUrl: 'http://127.0.0.1:4000/mcp' },
+          l3: { endpoint: 'http://[::1]:5000/mcp' }
+        }
+      })
+    }, 5703);
+    const loopHttpCheck = loopbackOnly.advisoryChecks.find((c) => c.id === 'NON_LOOPBACK_HTTP_REMOTE_URL');
+    assert.equal(loopHttpCheck.status, 'PASS');
+    assert.equal(loopHttpCheck.count, 0);
+    assert.equal(loopHttpCheck.allowedLoopback.length, 3);
+    assert.deepEqual(loopbackOnly.warnings, []);
+
+    const invalid = await callTool('diagnose_mcp_client_config', {
+      mcpConfigJson: '{invalid'
+    }, 5704);
+    assert.equal(invalid.advisoryChecks.length, 2);
+    assert.ok(invalid.advisoryChecks.every((c) => c.status === 'PASS'));
+    assert.deepEqual(invalid.warnings, []);
+  });
+
+  it('diff_mcp_tool_schemas detects NEW_BURIED_NORMATIVE_CONSTRAINT with exact buryCutoff and ignores unchanged legacy, front-loaded, and <320-char tools', async () => {
+    const regressedDesc = `${VERBOSE_LEAD}${'Supports filtering by workspace, tag, owner, and status for audit workflows. '.repeat(2)}This action is irreversible and requires explicit user approval.`;
+    assert.ok(regressedDesc.length >= 320);
+
+    const legacyDesc = `${VERBOSE_LEAD}${'Additional context for search results and pagination behavior. '.repeat(2)}This operation is irreversible and must not run automatically.`;
+    const frontLoadedDesc = `Read-only tool: never modifies state. ${'Provides normalized summaries with deterministic field ordering and pagination hints for downstream agents. '.repeat(3)}`;
+    const conciseDesc = `${'Fetches project summary metrics cleanly for workspace dashboards. '.repeat(3)}Never call without confirmation.`;
+    assert.ok(conciseDesc.length < 320);
+
+    const out = await callTool('diff_mcp_tool_schemas', {
+      before_tools: [
+        { name: 'sync_records', description: 'Fetches structured workspace records.', inputSchema: { type: 'object', properties: {} } },
+        { name: 'legacy_unchanged', description: legacyDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'legacy_tweak', description: legacyDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'list_items', description: 'Lists items.', inputSchema: { type: 'object', properties: {} } },
+        { name: 'get_metrics', description: 'Gets metrics.', inputSchema: { type: 'object', properties: {} } },
+        { name: 'drop_draft', description: 'Destructive action that deletes draft entries.', inputSchema: { type: 'object', properties: {} } }
+      ],
+      after_tools: [
+        { name: 'sync_records', description: regressedDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'legacy_unchanged', description: legacyDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'legacy_tweak', description: legacyDesc.replace('search results and', 'search results, sorting, and'), inputSchema: { type: 'object', properties: {} } },
+        { name: 'list_items', description: frontLoadedDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'get_metrics', description: conciseDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'drop_draft', description: regressedDesc, inputSchema: { type: 'object', properties: {} } },
+        { name: 'new_verbose', description: regressedDesc, inputSchema: { type: 'object', properties: {} } }
+      ]
+    }, 5705);
+
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.semver_bump, 'MINOR');
+    assert.deepEqual(
+      out.buriedNormativeConstraints.map((h) => h.tool).sort(),
+      ['drop_draft', 'new_verbose', 'sync_records']
+    );
+    assert.equal(out.advisoryChecks[0].id, 'NEW_BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(out.advisoryChecks[0].status, 'WARN');
+    assert.equal(out.advisoryChecks[0].count, 3);
+    assert.deepEqual(out.warnings.map((w) => w.id), ['NEW_BURIED_NORMATIVE_CONSTRAINT']);
+
+    // Exact buryCutoff boundary tests: 320 -> 160, 425 -> 170, 500 -> 180
+    const len320 = `${'a'.repeat(159)} destructive ${'b'.repeat(148)}`;
+    const len425 = `${'a'.repeat(169)} forbidden ${'b'.repeat(245)}`;
+    const len500 = `${'a'.repeat(179)} prohibited ${'b'.repeat(309)}`;
+    assert.equal(len320.length, 320);
+    assert.equal(len425.length, 425);
+    assert.equal(len500.length, 500);
+    const bounds = await callTool('diff_mcp_tool_schemas', {
+      before_tools: [],
+      after_tools: [
+        { name: 'b320', description: len320, inputSchema: { type: 'object' } },
+        { name: 'b425', description: len425, inputSchema: { type: 'object' } },
+        { name: 'b500', description: len500, inputSchema: { type: 'object' } }
+      ]
+    }, 5706);
+    const byTool = new Map(bounds.buriedNormativeConstraints.map((h) => [h.tool, h.meta.buryCutoff]));
+    assert.equal(byTool.get('b320'), 160);
+    assert.equal(byTool.get('b425'), 170);
+    assert.equal(byTool.get('b500'), 180);
+
+    const clean = await callTool('diff_mcp_tool_schemas', {
+      before_tools: [{ name: 'legacy_unchanged', description: legacyDesc, inputSchema: { type: 'object' } }],
+      after_tools: [{ name: 'legacy_unchanged', description: legacyDesc, inputSchema: { type: 'object' } }]
+    }, 5707);
+    assert.equal(clean.buriedNormativeConstraints.length, 0);
+    assert.equal(clean.advisoryChecks[0].status, 'PASS');
+    assert.deepEqual(clean.warnings, []);
+  });
+
+  it('audit_mcp_tool_security detects BURIED_NORMATIVE_CONSTRAINT + compressionRisk while preserving canonical 10-check score and counts', async () => {
+    const filler = 'Detailed multi-tenant enterprise workflow orchestration documentation and parameter semantics. '.repeat(4);
+
+    // Clean: front-loaded & concise
+    const clean = await callTool('audit_mcp_tool_security', {
+      toolsJson: JSON.stringify([
+        {
+          name: 'sync_records',
+          description: `NEVER overwrite existing production records; explicit approval is REQUIRED. ${filler}`,
+          annotations: { readOnlyHint: false, destructiveHint: false },
+          inputSchema: { type: 'object', properties: { dry_run: { type: 'boolean', default: true } } }
+        },
+        {
+          name: 'get_account',
+          description: 'Read-only account lookup. MUST be called with a valid tenant ID and DO NOT log PII.',
+          annotations: { readOnlyHint: true, destructiveHint: false },
+          inputSchema: { type: 'object', properties: { tenant_id: { type: 'string' } } }
+        }
+      ])
+    }, 5708);
+    assert.equal(clean.score, 100);
+    assert.equal(clean.verdict, 'PASS');
+    assert.equal(clean.counts.total, 0);
+    assert.equal(clean.advisoryChecks[0].id, 'BURIED_NORMATIVE_CONSTRAINT');
+    assert.equal(clean.advisoryChecks[0].status, 'PASS');
+    assert.deepEqual(clean.warnings, []);
+    assert.equal(clean.compressionRisk.buriedClauses, 0);
+    assert.equal(clean.compressionRisk.flaggedTools, 0);
+    assert.ok(clean.compressionRisk.totalNormativeClauses >= 4);
+
+    // Failing advisory: canonical 10 checks remain 100/100 PASS (counts.total === 0)
+    const clauses = ['MUST', 'NEVER', 'DO NOT', 'ALWAYS', 'REQUIRED', 'FORBIDDEN', 'MUST NOT'];
+    const buriedTools = clauses.map((c, idx) => ({
+      name: `tool_${idx}`,
+      description: `${filler}Safety rule: ${c} violate tenant isolation boundaries.`,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+      inputSchema: { type: 'object', properties: { dry_run: { type: 'boolean', default: true } } }
+    }));
+    const flagged = await callTool('audit_mcp_tool_security', {
+      toolsJson: JSON.stringify(buriedTools)
+    }, 5709);
+    assert.equal(flagged.score, 100);
+    assert.equal(flagged.verdict, 'PASS');
+    assert.equal(flagged.counts.total, 0);
+    assert.equal(flagged.findings.length, 0);
+    assert.equal(flagged.advisoryChecks[0].status, 'WARN');
+    assert.equal(flagged.advisoryChecks[0].count, clauses.length);
+    assert.deepEqual(flagged.warnings.map((w) => w.id), ['BURIED_NORMATIVE_CONSTRAINT']);
+    assert.equal(flagged.compressionRisk.flaggedTools, clauses.length);
+    assert.ok(flagged.compressionRisk.buriedClauses >= clauses.length);
+
+    // Parity cutoff past char 180 (before 240)
+    const pad185 = 'a'.repeat(185);
+    const tail150 = 'b'.repeat(150);
+    const cutoffOut = await callTool('audit_mcp_tool_security', {
+      toolsJson: JSON.stringify([{
+        name: 'cutoff_check',
+        description: `${pad185} never drop tables ${tail150}`,
+        annotations: { readOnlyHint: true, destructiveHint: false },
+        inputSchema: { type: 'object' }
+      }])
+    }, 5710);
+    assert.equal(cutoffOut.compressionRisk.buriedClauses, 1);
+    assert.equal(cutoffOut.advisoryChecks[0].findings[0].buryCutoff, 160);
+  });
+
+  it('playground.html advisory preset definitions, title tooltips, URL round-trips, and inline JS syntax are valid for all 3 tools', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    assert.ok(scripts.length >= 1, 'Expected inline JS script block in playground.html');
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w57-inline-${idx}.js` }));
+    }
+
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+
+    const resolveFnMatch = html.match(/(      function resolvePresetKind\(tool, rawPreset\) \{[\s\S]*?\n      \})/);
+    const keyFnMatch = html.match(/(      function getPresetQueryKey\(tool, kind\) \{[\s\S]*?\n      \})/);
+    assert.ok(resolveFnMatch && keyFnMatch, 'Missing URL preset helpers in playground.html');
+    const sandbox = {};
+    vm.runInNewContext(`${resolveFnMatch[1]}\n${keyFnMatch[1]}`, sandbox);
+
+    for (const name of ['diagnose_mcp_client_config', 'diff_mcp_tool_schemas', 'audit_mcp_tool_security']) {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(tool?.presets?.advisory?.label, `Missing advisory label for ${name}`);
+      assert.ok(tool?.presets?.advisory?.title, `Missing advisory title tooltip for ${name}`);
+      assert.ok(tool?.presets?.advisory?.args, `Missing advisory args for ${name}`);
+      assert.equal(sandbox.resolvePresetKind(tool, 'advisory'), 'advisory');
+      assert.equal(sandbox.getPresetQueryKey(tool, 'advisory'), 'advisory');
+      assert.equal(sandbox.resolvePresetKind(tool, 'clean'), 'clean');
+      assert.equal(sandbox.getPresetQueryKey(tool, 'clean'), 'clean');
+    }
+
+    assert.ok(html.includes('id="pill-advisory-warnings"'));
+    assert.ok(html.includes('id="pill-compression-risk"'));
+  });
+
+  function loadPlaygroundUiSandbox() {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+
+    const advFnMatch = html.match(/(      function getAdvisorySummary\(parsed\) \{[\s\S]*?\n      \})/);
+    const toneVerdictMatch = html.match(/(      function toneForVerdict\(v\) \{[\s\S]*?\n      \})/);
+    const toneScoreMatch = html.match(/(      function toneForScore\(n\) \{[\s\S]*?\n      \})/);
+    const renderFnMatch = html.match(/(      function renderSummary\(parsed\) \{[\s\S]*?\n      \})\n\n      function parseArgsTextarea/);
+    const mdFnMatch = html.match(/(      function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
+    assert.ok(advFnMatch && toneVerdictMatch && toneScoreMatch && renderFnMatch && mdFnMatch, 'Missing playground UI helper functions');
+
+    const makeEl = () => ({
+      className: '',
+      textContent: '',
+      classList: { add() {}, remove() {}, toggle() {} }
+    });
+    const elements = {
+      elPillVerdict: makeEl(),
+      elPillScore: makeEl(),
+      elPillCompressionRisk: makeEl(),
+      elPillAdvisoryWarnings: makeEl(),
+      elSummaryCard: makeEl(),
+      elSummaryLine: makeEl()
+    };
+    const sandbox = {
+      ...elements,
+      TOOL_BROWSER_URLS: {
+        diagnose_mcp_client_config: 'https://yibai2175-ai.github.io/tools/mcp-config-doctor/',
+        diff_mcp_tool_schemas: 'https://yibai2175-ai.github.io/tools/mcp-schema-diff/',
+        audit_mcp_tool_security: 'https://yibai2175-ai.github.io/tools/mcp-security-scanner/'
+      }
+    };
+    vm.runInNewContext(
+      `${toneVerdictMatch[1]}\n${toneScoreMatch[1]}\n${advFnMatch[1]}\n${renderFnMatch[1]}\n${mdFnMatch[1]}`,
+      sandbox
+    );
+    return { tools, sandbox, elements };
+  }
+
+  it('diagnose_mcp_client_config advisory preset triggers #pill-advisory-warnings and [ADVISORY WARN] Markdown export', async () => {
+    const { tools, sandbox, elements } = loadPlaygroundUiSandbox();
+    const tool = tools.find((t) => t.name === 'diagnose_mcp_client_config');
+    const out = await callTool('diagnose_mcp_client_config', tool.presets.advisory.args, 5720);
+
+    sandbox.renderSummary(out);
+    assert.equal(elements.elPillAdvisoryWarnings.className, 'tele-pill warn');
+    assert.equal(
+      elements.elPillAdvisoryWarnings.textContent,
+      'Advisory Warnings: 2 (TRAILING_SLASH_REMOTE_URL, NON_LOOPBACK_HTTP_REMOTE_URL)'
+    );
+    assert.equal(elements.elPillCompressionRisk.className, 'tele-pill hidden');
+
+    const md = sandbox.buildMarkdownAuditReport(
+      { name: tool.name, category: tool.category },
+      out,
+      { httpStatus: 200, latencyMs: 11, origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', timestamp: '2026-12-25T07:00:00.000Z', presetKey: 'advisory' }
+    );
+    assert.ok(md.includes('- **Advisory Warnings:** **WARN (2: TRAILING_SLASH_REMOTE_URL, NON_LOOPBACK_HTTP_REMOTE_URL)**'), md);
+    assert.ok(md.includes('**[ADVISORY WARN]** `TRAILING_SLASH_REMOTE_URL`'), md);
+    assert.ok(md.includes('**[ADVISORY WARN]** `NON_LOOPBACK_HTTP_REMOTE_URL`'), md);
+    assert.ok(md.includes('?tool=diagnose_mcp_client_config&preset=advisory&autorun=1'), md);
+  });
+
+  it('diff_mcp_tool_schemas advisory preset triggers #pill-advisory-warnings and [ADVISORY WARN] Markdown export (even with empty findings[])', async () => {
+    const { tools, sandbox, elements } = loadPlaygroundUiSandbox();
+    const tool = tools.find((t) => t.name === 'diff_mcp_tool_schemas');
+    const out = await callTool('diff_mcp_tool_schemas', tool.presets.advisory.args, 5721);
+
+    assert.equal(out.buriedNormativeConstraints.length, 1);
+    assert.equal(out.buriedNormativeConstraints[0].tool, 'sync_records');
+
+    sandbox.renderSummary(out);
+    assert.equal(elements.elPillAdvisoryWarnings.className, 'tele-pill warn');
+    assert.equal(
+      elements.elPillAdvisoryWarnings.textContent,
+      'Advisory Warnings: 1 (NEW_BURIED_NORMATIVE_CONSTRAINT)'
+    );
+    assert.equal(elements.elPillCompressionRisk.className, 'tele-pill hidden');
+
+    const md = sandbox.buildMarkdownAuditReport(
+      { name: tool.name, category: tool.category },
+      out,
+      { httpStatus: 200, latencyMs: 10, origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', timestamp: '2026-12-25T07:00:00.000Z', presetKey: 'advisory' }
+    );
+    assert.ok(md.includes('- **Advisory Warnings:** **WARN (1: NEW_BURIED_NORMATIVE_CONSTRAINT)**'), md);
+    assert.ok(md.includes('**[ADVISORY WARN]** `NEW_BURIED_NORMATIVE_CONSTRAINT`'), md);
+    assert.ok(md.includes('?tool=diff_mcp_tool_schemas&preset=advisory&autorun=1'), md);
+  });
+
+  it('audit_mcp_tool_security advisory preset triggers #pill-compression-risk, #pill-advisory-warnings, and [ADVISORY WARN] Markdown export', async () => {
+    const { tools, sandbox, elements } = loadPlaygroundUiSandbox();
+    const tool = tools.find((t) => t.name === 'audit_mcp_tool_security');
+    const out = await callTool('audit_mcp_tool_security', tool.presets.advisory.args, 5722);
+
+    assert.equal(out.score, 100);
+    assert.equal(out.verdict, 'PASS');
+    assert.equal(out.counts.total, 0);
+    assert.ok(out.compressionRisk.buriedClauses >= 3);
+
+    sandbox.renderSummary(out);
+    assert.equal(elements.elPillCompressionRisk.className, 'tele-pill warn');
+    assert.match(elements.elPillCompressionRisk.textContent, /^Compression Risk: [1-9]\d* buried \/ [1-9]\d* clauses \(1 flagged\)$/);
+    assert.equal(elements.elPillAdvisoryWarnings.className, 'tele-pill warn');
+    assert.equal(
+      elements.elPillAdvisoryWarnings.textContent,
+      'Advisory Warnings: 1 (BURIED_NORMATIVE_CONSTRAINT)'
+    );
+
+    const md = sandbox.buildMarkdownAuditReport(
+      { name: tool.name, category: tool.category },
+      out,
+      { httpStatus: 200, latencyMs: 9, origin: 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app', timestamp: '2026-12-25T07:00:00.000Z', presetKey: 'advisory' }
+    );
+    assert.ok(md.includes('- **Compression Risk:** **WARN ('), md);
+    assert.ok(md.includes('- **Advisory Warnings:** **WARN (1: BURIED_NORMATIVE_CONSTRAINT)**'), md);
+    assert.ok(md.includes('**[ADVISORY WARN]** `BURIED_NORMATIVE_CONSTRAINT`'), md);
+    assert.ok(md.includes('?tool=audit_mcp_tool_security&preset=advisory&autorun=1'), md);
+  });
+
+  it('preserves dogfood token budget (5,883 tok / 95/100 PASS / 0 buriedClauses) (Wave 57 guard)', async () => {
+    const listResp = await callMcp('tools/list', {}, 5790);
+    const liveTools = listResp.result?.tools || [];
+    assert.equal(liveTools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', {
+      toolsJson: JSON.stringify({ tools: liveTools }),
+      contextWindow: 200000
+    }, 5791);
+    assert.equal(report.estimatedTokens, 5883);
+    assert.equal(report.score, 95);
+    assert.equal(report.verdict, 'PASS');
+    assert.equal(report.compressionRisk.buriedClauses, 0);
+    assert.equal(report.findings.filter((f) => f.check === 'BURIED_NORMATIVE_CONSTRAINT').length, 0);
+  });
+
+  it('preserves server.json SHA-256 invariance (Wave 57 guard)', () => {
+    const rawServerJson = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const actualSha = crypto.createHash('sha256').update(rawServerJson).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+
 
 
