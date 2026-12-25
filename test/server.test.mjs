@@ -5695,6 +5695,8 @@ describe('Wave 51 — Playground Advisory Warnings Pill, Markdown Export & 307 +
     assert.ok(html.includes("Advisory Warnings: "), 'Missing Advisory Warnings label');
 
     assert.ok(html.includes('id="btn-preset-advisory"'), 'Missing btn-preset-advisory button');
+    assert.ok(html.includes('HTTPS_DOWNGRADE_REDIRECT'), 'Missing HTTPS_DOWNGRADE_REDIRECT tooltip/hint in playground HTML');
+    assert.ok(html.includes('BROWSER_ORIGIN_BLOCKED'), 'Missing BROWSER_ORIGIN_BLOCKED tooltip/hint in playground HTML');
     assert.ok(html.includes("label: 'Broken 307 + Origin 403'"), 'Missing Broken 307 + Origin 403 preset label');
     assert.ok(html.includes("kind === 'advisory'"), 'Missing advisory handling in getPresetQueryKey');
     assert.ok(html.includes("p === 'advisory'"), 'Missing advisory handling in resolvePresetKind');
