@@ -53,14 +53,14 @@ const EXPECTED_TOOLS = [
 ];
 
 const EXPECTED_DOWNLOADABLE_FILES = {
-  pack01: 'STEM_Visual_Explainer_Kit_v3.0.zip',
-  pack02: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v3.0.zip',
-  pack03: 'Pack03_Visual_Algorithms_Quantum_Python_Suite_v2.0.zip',
-  pack04: 'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v2.0.zip',
-  pack05: 'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v2.0.zip',
-  bundle_all: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v5.0.zip',
-  starter_free: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v4.0.zip',
-  pack06_mcp_kit: 'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip'
+  pack01: 'Pack_01_v4_1_Clean.zip',
+  pack02: 'Pack_02_v4_1_Clean.zip',
+  pack03: 'Pack_03_v4_1_Clean.zip',
+  pack04: 'Pack_04_v4_1_Clean.zip',
+  pack05: 'Pack_05_v4_1_Clean.zip',
+  bundle_all: 'Bundle_v6_5_Clean.zip',
+  starter_free: 'Starter_Free_v6_1.zip',
+  pack06_mcp_kit: 'Pack_06_v7_2_Clean.zip'
 };
 
 let serverProc = null;
@@ -308,9 +308,9 @@ describe('Fulfillment manifest & regression guards', () => {
     assert.ok(indexHtml.includes('18/18 Green-CI MIT Repos'), 'index.html missing 18/18 green-CI MIT repos highlight');
 
     assert.ok(showcaseHtml.includes('Pack 01–06'), 'showcase.html missing Pack 01–06');
-    assert.ok(showcaseHtml.includes('Pack 06 v6.0'), 'showcase.html missing Pack 06 v6.0');
+    assert.ok(showcaseHtml.includes('Pack 06 v7.2'), 'showcase.html missing Pack 06 v7.2');
     assert.equal(showcaseHtml.includes('Pack 01–05'), false, 'showcase.html still contains stale Pack 01–05');
-    assert.ok(showcaseHtml.includes('Pack 05 v2.0 — 232-Animation Dual-Theme PPTX Decks (12s)'), 'showcase.html missing Pack 05 v2.0 video card');
+    assert.ok(showcaseHtml.includes('Pack 05 v4.1 — 232-Animation Dual-Theme PPTX Decks (12s)'), 'showcase.html missing Pack 05 v4.1 video card');
     assert.equal(showcaseHtml.includes('72-Animation Dual-Theme PPTX Decks'), false, 'showcase.html still contains stale 72-Animation copy');
     assert.ok(showcaseHtml.includes('9 Live Offers'), 'showcase.html missing 9 Live Offers count');
     assert.equal(showcaseHtml.includes('7 Live Offers'), false, 'showcase.html still contains stale 7 Live Offers count');
@@ -1027,8 +1027,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     const html = await res.text();
     assert.ok(html.includes('id="decision-matrix"'), 'showcase missing #decision-matrix section');
     assert.ok(html.includes('3-Tier Buyer Decision Matrix'), 'showcase missing 3-Tier Buyer Decision Matrix heading');
-    assert.ok(html.includes('Pack 06 v6.0'), 'showcase missing Pack 06 tier');
-    assert.ok(html.includes('All-Access Bundle v5.0'), 'showcase missing All-Access Bundle tier');
+    assert.ok(html.includes('Pack 06 v7.2'), 'showcase missing Pack 06 tier');
+    assert.ok(html.includes('All-Access Bundle v6.5'), 'showcase missing All-Access Bundle tier');
     assert.ok(html.includes('48h MCP Migration Sprint'), 'showcase missing 48h Sprint tier');
     for (const slug of ['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr']) {
       assert.ok(html.includes(`https://yibai4.gumroad.com/l/${slug}`), `showcase missing Gumroad link ${slug}`);
@@ -1377,7 +1377,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
   });
 
   it('SECURITY: /private_vault/ and unknown /api/ paths return HTTP 404 JSON', async () => {
-    const vaultRes = await fetch(`${BASE_URL}/private_vault/Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip`);
+    const vaultRes = await fetch(`${BASE_URL}/private_vault/Pack_06_v7_2_Clean.zip`);
     assert.equal(vaultRes.status, 404);
     const apiRes = await fetch(`${BASE_URL}/api/does-not-exist`);
     assert.equal(apiRes.status, 404);
@@ -5432,7 +5432,7 @@ describe('Wave 45 — Playground Compression Risk Pill, Markdown Report & Live S
 });
 
 describe('Wave 47 — /showcase, / & /claim Wave 45 CRO Sync & Honesty Guards', () => {
-  it('GET /showcase exposes 5,883 tok / 95/100 PASS, preset=dogfood CTA, BURIED_NORMATIVE_CONSTRAINT, Glama TDQS 4.2/5.0, EARLY19 copy button & Bundle v5.0', async () => {
+  it('GET /showcase exposes 5,883 tok / 95/100 PASS, preset=dogfood CTA, BURIED_NORMATIVE_CONSTRAINT, Glama TDQS 4.2/5.0, EARLY19 copy button & Bundle v6.5', async () => {
     const res = await fetch(`${BASE_URL}/showcase`);
     assert.equal(res.status, 200);
     const html = await res.text();
@@ -5445,7 +5445,7 @@ describe('Wave 47 — /showcase, / & /claim Wave 45 CRO Sync & Honesty Guards', 
       'Glama MCP Connector (TDQS 4.2/5.0)',
       '30/30 EN/JP Browser Tools (60 pages)',
       'data-copy-code="EARLY19"',
-      'All-Access Bundle v5.0 (Packs 01–06)'
+      'All-Access Bundle v6.5 (Packs 01–06)'
     ]) {
       assert.ok(html.includes(needle), `/showcase missing "${needle}"`);
     }
@@ -5483,14 +5483,14 @@ describe('Wave 47 — /showcase, / & /claim Wave 45 CRO Sync & Honesty Guards', 
     for (const needle of [
       'preset=dogfood',
       'Self-Audit Live 22 Tools',
-      'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip (548 KB)',
-      'Yibai_Studio_All_Access_STEM_Creator_Bundle_v5.0.zip (20.35 MB)',
-      'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v4.0.zip (57 KB)',
-      'STEM_Visual_Explainer_Kit_v3.0.zip (3.46 MB)',
-      'AI_Physics_Referee_CrossAudit_SymPy_Kit_v3.0.zip (1.67 MB)',
-      'Pack03_Visual_Algorithms_Quantum_Python_Suite_v2.0.zip (3.92 MB)',
-      'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v2.0.zip (5.29 MB)',
-      'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v2.0.zip (5.95 MB)'
+      'Pack_06_v7_2_Clean.zip (971 KB)',
+      'Bundle_v6_5_Clean.zip (25.38 MB)',
+      'Starter_Free_v6_1.zip (77 KB)',
+      'Pack_01_v4_1_Clean.zip (3.48 MB)',
+      'Pack_02_v4_1_Clean.zip (1.67 MB)',
+      'Pack_03_v4_1_Clean.zip (5.05 MB)',
+      'Pack_04_v4_1_Clean.zip (5.92 MB)',
+      'Pack_05_v4_1_Clean.zip (8.25 MB)'
     ]) {
       assert.ok(html.includes(needle), `/claim missing "${needle}"`);
     }
@@ -8727,5 +8727,123 @@ describe('Wave 79 — simulate_mcp_transport_error & score_mcp_readiness SSRF_ME
   });
 });
 
+describe('Wave 81 — /claim Fulfillment Vault Clean ZIP Sync (v7.2 / v6.5 / v6.1 / v4.1)', () => {
+  const CLEAN_MANIFEST = [
+    { key: 'pack06_mcp_kit', file: 'Pack_06_v7_2_Clean.zip', sizeLabel: '971 KB', badge: 'v7.2 · Latest' },
+    { key: 'bundle_all', file: 'Bundle_v6_5_Clean.zip', sizeLabel: '25.38 MB', badge: 'v6.5 · Best Value' },
+    { key: 'starter_free', file: 'Starter_Free_v6_1.zip', sizeLabel: '77 KB', badge: 'v6.1 · Free' },
+    { key: 'pack01', file: 'Pack_01_v4_1_Clean.zip', sizeLabel: '3.48 MB', badge: 'v4.1' },
+    { key: 'pack02', file: 'Pack_02_v4_1_Clean.zip', sizeLabel: '1.67 MB', badge: 'v4.1' },
+    { key: 'pack03', file: 'Pack_03_v4_1_Clean.zip', sizeLabel: '5.05 MB', badge: 'v4.1' },
+    { key: 'pack04', file: 'Pack_04_v4_1_Clean.zip', sizeLabel: '5.92 MB', badge: 'v4.1' },
+    { key: 'pack05', file: 'Pack_05_v4_1_Clean.zip', sizeLabel: '8.25 MB', badge: 'v4.1' }
+  ];
 
+  const SUPERSEDED_FILES = [
+    'STEM_Visual_Explainer_Kit_v3.0.zip',
+    'AI_Physics_Referee_CrossAudit_SymPy_Kit_v3.0.zip',
+    'Pack03_Visual_Algorithms_Quantum_Python_Suite_v2.0.zip',
+    'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v2.0.zip',
+    'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v2.0.zip',
+    'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip',
+    'Yibai_Studio_All_Access_STEM_Creator_Bundle_v5.0.zip',
+    'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v4.0.zip'
+  ];
 
+  function extractServerDownloadFiles() {
+    const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+    const blockMatch = src.match(/const GUMROAD_PRODUCTS = \{([\s\S]*?)\n\};/);
+    assert.ok(blockMatch, 'Missing GUMROAD_PRODUCTS block in server.js');
+    const block = blockMatch[1];
+    const pairs = [...block.matchAll(/\n  ([a-z0-9_]+): \{[\s\S]*?\n  \}/g)].map((m) => {
+      const key = m[1];
+      const fileMatch = m[0].match(/file:\s*'([^']+)'/);
+      const labelMatch = m[0].match(/label:\s*'([^']+)'/);
+      return { key, file: fileMatch?.[1] || null, label: labelMatch?.[1] || '' };
+    });
+    return { block, map: Object.fromEntries(pairs.map((p) => [p.key, p])) };
+  }
+
+  for (const item of CLEAN_MANIFEST) {
+    it(`GUMROAD_PRODUCTS.${item.key} <-> claim.html exact parity for ${item.file} (${item.sizeLabel})`, () => {
+      const { map } = extractServerDownloadFiles();
+      const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
+      assert.equal(map[item.key]?.file, item.file, `server.js ${item.key}.file mismatch`);
+      assert.ok(claimHtml.includes(`<code class="pack-dir-file">${item.file} (${item.sizeLabel})</code>`), `claim.html missing exact file card for ${item.file}`);
+      assert.ok(claimHtml.includes(`>${item.badge}</span>`), `claim.html missing badge ${item.badge}`);
+    });
+  }
+
+  it('GUMROAD_PRODUCTS has exactly 8 downloadable files matching claim.html pack-dir-file cards', () => {
+    const { map } = extractServerDownloadFiles();
+    const serverFiles = Object.values(map).filter((e) => e.file).map((e) => e.file).sort();
+    const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
+    const claimFiles = [...claimHtml.matchAll(/<code class="pack-dir-file">([^\s(]+\.zip)\s*\(/g)].map((m) => m[1]).sort();
+    assert.equal(serverFiles.length, 8);
+    assert.equal(claimFiles.length, 8);
+    assert.deepEqual(serverFiles, claimFiles);
+  });
+
+  it('GUMROAD_PRODUCTS.pro.label uses $19 One-Time and never $19/mo', () => {
+    const { block, map } = extractServerDownloadFiles();
+    assert.equal(map.pro?.label, 'Hosted Remote MCP Pro ($19 One-Time)');
+    assert.equal(/\$19\/mo/i.test(block), false, 'GUMROAD_PRODUCTS must not contain $19/mo');
+  });
+
+  it('server.js GUMROAD_PRODUCTS and claim.html contain zero superseded v2.0-v6.0 ZIP filenames', () => {
+    const { block } = extractServerDownloadFiles();
+    const claimHtml = fs.readFileSync(path.join(ROOT, 'public/claim.html'), 'utf8');
+    for (const oldFile of SUPERSEDED_FILES) {
+      assert.equal(block.includes(oldFile), false, `server.js GUMROAD_PRODUCTS still references ${oldFile}`);
+      assert.equal(claimHtml.includes(oldFile), false, `claim.html still references ${oldFile}`);
+    }
+  });
+
+  it('claim.html and showcase.html contain zero banned strings (yjrbd, $19/mo, recurring billing, COUPON_VAULT, Glama Grade A)', () => {
+    const banned = [/yjrbd/i, /\$19\/(?:mo|month)/i, /recurring[- ]billing/i, /COUPON_VAULT/i, /Glama Grade A/i];
+    for (const rel of ['public/claim.html', 'public/showcase.html', 'public/index.html', 'public/lab.html']) {
+      const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      for (const re of banned) {
+        assert.equal(re.test(html), false, `${rel} matched banned pattern ${re}`);
+      }
+    }
+  });
+
+  it('claim.html, showcase.html, index.html and lab.html contain zero stale v6.0 / v5.0 / v4.0 / v3.0 / v2.0 pack labels', () => {
+    const stalePackLabels = [
+      /(?:Pack 06|Starter(?: Pack)?|All-Access Bundle|Mega-Bundle|Bundle|Pack 0[1-5])\s*(?:v6\.0|v5\.0|v4\.0|v3\.0|v2\.0)/i,
+      /\(v6\.0\)|v6\.0 ·|v5\.0 ·|v4\.0 ·/i,
+      />v6\.0 · Latest<|>v5\.0 · Best Value<|>v4\.0 · Free<|>v3\.0<|>v2\.0</
+    ];
+    for (const rel of ['public/claim.html', 'public/showcase.html', 'public/index.html', 'public/lab.html']) {
+      const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      for (const re of stalePackLabels) {
+        assert.equal(re.test(html), false, `${rel} still contains stale pack version label matching ${re}`);
+      }
+    }
+  });
+
+  it('PRIVATE_VAULT lookup rejects missing/invalid tokens, traversal payloads, and unmapped superseded files', async () => {
+    const noTok = await fetch(`${BASE_URL}/api/claim/download`);
+    assert.ok([400, 401, 403].includes(noTok.status), `Expected 400/401/403 without token, got ${noTok.status}`);
+
+    const badSig = Buffer.from(JSON.stringify({ file: 'Pack_06_v7_2_Clean.zip', exp: Date.now() + 60000 })).toString('base64url') + '.invalid';
+    const badRes = await fetch(`${BASE_URL}/api/claim/download?token=${encodeURIComponent(badSig)}`);
+    assert.ok([400, 401, 403].includes(badRes.status), `Expected 400/401/403 on invalid signature, got ${badRes.status}`);
+
+    const traversal = Buffer.from(JSON.stringify({ file: '../server.js', exp: Date.now() + 60000 })).toString('base64url');
+    const travSig = crypto.createHmac('sha256', TEST_HMAC_KEY).update(traversal).digest('base64url');
+    const travRes = await fetch(`${BASE_URL}/api/claim/download?token=${encodeURIComponent(`${traversal}.${travSig}`)}`);
+    assert.ok([400, 403, 404].includes(travRes.status), `Expected 400/403/404 on path traversal, got ${travRes.status}`);
+
+    const oldZipPayload = Buffer.from(JSON.stringify({ file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip', exp: Date.now() + 60000 })).toString('base64url');
+    const oldZipSig = crypto.createHmac('sha256', TEST_HMAC_KEY).update(oldZipPayload).digest('base64url');
+    const oldZipRes = await fetch(`${BASE_URL}/api/claim/download?token=${encodeURIComponent(`${oldZipPayload}.${oldZipSig}`)}`);
+    assert.equal(oldZipRes.status, 403, `Superseded ZIP token must be rejected with 403, got ${oldZipRes.status}`);
+  });
+
+  it('server.json SHA-256 stays frozen at fd9fb02d...eacfe', () => {
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'server.json'))).digest('hex');
+    assert.equal(hash, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});

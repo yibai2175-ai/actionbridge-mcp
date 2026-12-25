@@ -50,55 +50,55 @@ const GUMROAD_PRODUCTS = {
     tier: 'pro',
     maxBridges: 10,
     checkoutUrl: 'https://yibai4.gumroad.com/l/yjrbd',
-    label: 'Hosted Remote MCP Pro ($19/mo)'
+    label: 'Hosted Remote MCP Pro ($19 One-Time)'
   },
   pack01: {
     key: 'pack01',
     id: process.env.GUMROAD_PACK01_PRODUCT_ID || 'ElUWO4hyK1BDCh7FZZyFLQ==',
     kind: 'download',
-    file: 'STEM_Visual_Explainer_Kit_v3.0.zip',
+    file: 'Pack_01_v4_1_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/zndgil',
-    label: 'STEM Visual Explainer Kit v3.0 — 10 Dual-Theme Scenes ($29 / $19 w/ EARLY19)'
+    label: 'STEM Visual Explainer Kit v4.1 — 10 Dual-Theme Scenes ($29 / $19 w/ EARLY19)'
   },
   pack02: {
     key: 'pack02',
     id: process.env.GUMROAD_PACK02_PRODUCT_ID || '_j1ku2LxdMDydXkNxFi7bg==',
     kind: 'download',
-    file: 'AI_Physics_Referee_CrossAudit_SymPy_Kit_v3.0.zip',
+    file: 'Pack_02_v4_1_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/lekie',
-    label: 'AI Physics Referee Cross-Audit & SymPy Suite v3.0 ($24, 8 Suites + arXiv Preflight)'
+    label: 'AI Physics Referee Cross-Audit & SymPy Suite v4.1 ($24, 8 Suites + arXiv Preflight)'
   },
   pack03: {
     key: 'pack03',
     id: process.env.GUMROAD_PACK03_PRODUCT_ID || 'nyDGmFZYIn5jFoN8lrgLXw==',
     kind: 'download',
-    file: 'Pack03_Visual_Algorithms_Quantum_Python_Suite_v2.0.zip',
+    file: 'Pack_03_v4_1_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/nvhfdx',
-    label: 'Visual Algorithms & Quantum Wave Python Source Suite v2.0 (7 Scenes — Pack 03)'
+    label: 'Visual Algorithms & Quantum Wave Python Source Suite v4.1 (9 Scenes — Pack 03)'
   },
   pack04: {
     key: 'pack04',
     id: process.env.GUMROAD_PACK04_PRODUCT_ID || 'P8RbxPjFFwpwf7fzOMmdCA==',
     kind: 'download',
-    file: 'Pack04_AP_IB_Olympiad_Math_Physics_LaTeX_Python_Kit_v2.0.zip',
+    file: 'Pack_04_v4_1_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/evgdqu',
-    label: 'AP/IB/Olympiad Physics & Calculus LaTeX + Python Visual Kit v2.0 (Pack 04 — 6 Workbooks)'
+    label: 'AP/IB/Olympiad Physics & Calculus LaTeX + Python Visual Kit v4.1 (Pack 04 — 8 Workbooks)'
   },
   pack05: {
     key: 'pack05',
     id: process.env.GUMROAD_PACK05_PRODUCT_ID || 'CgPdiC0fX_0FhPp7l1J4_A==',
     kind: 'download',
-    file: 'Pack05_72Anim_British_Editorial_Neon_Cinema_PPTX_Pack_v2.0.zip',
+    file: 'Pack_05_v4_1_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/gngmvv',
-    label: '100+ Animation British-Editorial & Neon Cinema PPTX Motion Deck Pack v2.0 (Pack 05)'
+    label: 'British-Editorial & Neon Cinema PPTX Motion Deck Pack v4.1 (Pack 05 — 5 Decks / 432 Anims)'
   },
   bundle_all: {
     key: 'bundle_all',
     id: process.env.GUMROAD_BUNDLE_ALL_PRODUCT_ID || 'vJZNGHQfZDR_9YvlYqAmXw==',
     kind: 'download',
-    file: 'Yibai_Studio_All_Access_STEM_Creator_Bundle_v5.0.zip',
+    file: 'Bundle_v6_5_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/hrtmnw',
-    label: 'Yibai Studio All-Access Mega-Bundle v5.0 (Packs 01-06 — 22 MCP Templates / 66 Tools)'
+    label: 'Yibai Studio All-Access Mega-Bundle v6.5 (Packs 01-06 — 24 Pack 06 Modules / 22 Servers / 66 Tools)'
   },
   custom_anim: {
     key: 'custom_anim',
@@ -111,17 +111,17 @@ const GUMROAD_PRODUCTS = {
     key: 'starter_free',
     id: process.env.GUMROAD_STARTER_FREE_PRODUCT_ID || 'JKEyaLsIdcRa68m-zQzfdQ==',
     kind: 'download',
-    file: 'Yibai_Studio_Free_STEM_MCP_Starter_Pack_v4.0.zip',
+    file: 'Starter_Free_v6_1.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/adsbb',
-    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v4.0 (8-Scene Colab + MCP Audits, $0+)'
+    label: 'Free Python STEM & OAuth 2.1 MCP Starter Pack v6.1 (10-Scene Colab + MCP Audits, $0+)'
   },
   pack06_mcp_kit: {
     key: 'pack06_mcp_kit',
     id: process.env.GUMROAD_PACK06_PRODUCT_ID || 'ICq9fYRn8FDi0sXCRSBgTA==',
     kind: 'download',
-    file: 'Pack06_Production_MCP_OAuth21_Server_Kit_v6.0.zip',
+    file: 'Pack_06_v7_2_Clean.zip',
     checkoutUrl: 'https://yibai4.gumroad.com/l/wzhtph',
-    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v6.0 (22 Templates / 66 Tools — Pack 06)'
+    label: '2026 Production MCP & OAuth 2.1 Server Starter Kit v7.2 (24 Modules / 22 Servers / 66 Tools — Pack 06)'
   },
   mcp_migration_sprint: {
     key: 'mcp_migration_sprint',
