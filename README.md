@@ -14,6 +14,7 @@ Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-co
 - **SEO & GEO Hub (30 free `/tools/`, `/jp/`, `/jp/tools/`, `llms.txt`):** https://yibai2175-ai.github.io/guides/ · [30 Free Browser Tools](https://yibai2175-ai.github.io/tools/) · [日本語ハブ (`/jp/`)](https://yibai2175-ai.github.io/jp/) · [無料ツール (`/jp/tools/`)](https://yibai2175-ai.github.io/jp/tools/) · [`/llms.txt`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/llms.txt)
 - **Engineering Guide:** [`docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md`](docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md) · **[Read on Dev.to](https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5)**
 - **RFC 9728 Metadata:** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/.well-known/oauth-protected-resource
+- **Verified MCP Directories:** [TensorBlock](https://www.tensorblock.co/mcp/servers/github-yibai2175-ai-actionbridge-mcp-7c28866c) · [Serverdex](https://serverdex.io/server/io-github-yibai2175-ai-actionbridge-mcp)
 
 ```text
 mcp-rfc9728-probe --public-mcp https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/mcp
@@ -95,16 +96,15 @@ The live Cloud Run deployment also hosts the **Interactive STEM Lab v6.5** ([`pu
 
 ---
 
-## Live 12-Product Storefront & Companion Repositories
+## Live 11-Product Storefront & Companion Repositories
 
-All 12 ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcase`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase)** and verified directly via **[`/claim`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim)**:
+All 11 active ActionBridge Labs & Yibai Studio products can be previewed at **[`/showcase`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/showcase)** and verified directly via **[`/claim`](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/claim)**:
 
 | Product | Details & Promo Code | Gumroad Link |
 | :--- | :--- | :--- |
 | **Pack 06 v6.0 — Production MCP OAuth 2.1 Server Kit (22 Templates / 66 Tools)** | 22 zero-dependency Node 22 + Cloudflare Worker MCP templates (Stripe, Notion, GitHub, Shopify, Postgres, Slack, Linear, HubSpot, Airtable, Jira, Zendesk, Supabase, Google Calendar, Salesforce, Discord, Sentry, AWS S3, Cloudflare Workers/KV, BigQuery, Gmail Read-Only Triage, mcp-schema-diff CI Guard, BibTeX Citation Auditor) — **$19 w/ `MCP19`** (reg. `$29`) | **[Get Pack 06 v6.0 ($19)](https://yibai4.gumroad.com/l/wzhtph)** |
 | **48h Custom GPT / Gemini Gem → MCP Migration Sprint** | Done-for-you migration of 1 retired GPT/Gem into OAuth 2.1 Remote MCP + `SKILL.md` + RFC 9728 verification — **$149 fixed** | **[Book $149 Sprint](https://yibai4.gumroad.com/l/tzjabr)** |
 | **ActionBridge Migration & BYOK Portal Pass** | Complete `SKILL.md`, `.mcp.json`, Cloudflare Worker OAuth 2.1 PKCE export + 1 permanent `/p/:slug` BYOK portal — **$29 one-time** | **[Get $29 Pass](https://yibai4.gumroad.com/l/axmezq)** |
-| **ActionBridge Hosted Remote MCP Pro** | Up to 10 live Streamable HTTP `/mcp/:slug` endpoints + 10 BYOK portals — **$19/month** | **[Get $19/mo Pro](https://yibai4.gumroad.com/l/yjrbd)** |
 | **All-Access Mega-Bundle v5.0 (Packs 01–06 — 22 MCP Templates / 66 Tools)** | All 6 downloadable kits in one archive: Pack 01–02 `v3.0`, Pack 03–05 `v2.0`, Pack 06 `v6.0` (22 MCP templates / 66 tools, 22/22 self-tests) — **$45 w/ `BUNDLE45`** (reg. `$59`) | **[Get Bundle v5.0 ($45)](https://yibai4.gumroad.com/l/hrtmnw)** |
 | **Pack 01 v3.0 — STEM Visual Explainer Kit (10 Dual-Theme Scenes)** | 10 pure-Python 1080p physics & math scenes (`16:9` + `9:16`, Dark & Paper, incl. FDTD & Quantum Tunneling) — **$19 w/ `EARLY19`** (reg. `$29`) | **[Get Pack 01 v3.0 ($19)](https://yibai4.gumroad.com/l/zndgil)** |
 | **Pack 02 v3.0 — AI Physics Referee SymPy Suite** | 8 SymPy verifiers (SSH, Haldane, Bloch/Lindblad CPTP, Mohr/Euler, Fresnel, QHO, WKB) + 9-check LaTeX referee & 10-check arXiv preflight — **$24 one-time** | **[Get Pack 02 v3.0 ($24)](https://yibai4.gumroad.com/l/lekie)** |

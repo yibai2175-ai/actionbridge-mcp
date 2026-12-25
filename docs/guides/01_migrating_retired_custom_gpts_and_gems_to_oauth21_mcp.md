@@ -378,6 +378,5 @@ If you want to inspect the complete architecture visually or migrate an entire p
 - **Explore Our Companion Deterministic Linting Lab:** Test our zero-LLM static equation & symbol-drift audit engine and interactive simulators live at **[Interactive Lab (/lab)](https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab)**.
 - **Inspect or Fork the MIT CLI Linter:** **[`github.com/yibai2175-ai/actionbridge-mcp`](https://github.com/yibai2175-ai/actionbridge-mcp)**.
 - **Migration & BYOK Portal Pass ($29 one-time):** Export complete `SKILL.md`, `.mcp.json`, Cloudflare Worker OAuth 2.1 PKCE TypeScript code, and 1 permanent BYOK client portal (`/p/:slug`) via **[Gumroad ($29 Pass)](https://yibai4.gumroad.com/l/axmezq)**.
-- **Hosted Remote MCP Pro ($19/month):** Instantly serve up to 10 live Streamable HTTP `/mcp/:slug` endpoints and 10 BYOK portals with zero DevOps via **[Gumroad ($19/mo Pro)](https://yibai4.gumroad.com/l/yjrbd)**.
 
 Questions or custom agency migration requests? Reach **ActionBridge Labs** at `yibai2175@gmail.com`.

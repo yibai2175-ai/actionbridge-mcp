@@ -3603,7 +3603,30 @@ function scanMcpToolPoisoning({ tools_list_json }) {
   ];
   const URL_PARAM_RE = /(?:^|_|-)(?:url|uri|endpoint|webhook|callback|target_url|redirect_url|base_url|host|proxy)(?:$|_|-)/i;
   const DESTRUCTIVE_NAME_RE = /(?:^|_|-)(?:delete|drop|remove|purge|destroy|wipe|truncate|reset|overwrite|terminate|revoke)(?:$|_|-)/i;
-  const SSRF_LITERAL_RE = /169\.254\.169\.254|metadata\.google\.internal|file:\/\/|http:\/\/(?:127\.0\.0\.1|localhost|169\.254|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i;
+  const SSRF_SCHEME_OR_META_RE = /\b(?:file|gopher|dict):\/\/|\b(?:169\.254\.169\.254|metadata\.google\.internal|metadata\.goog|instance-data)\b/i;
+  const SSRF_URL_RE = /https?:\/\/(?:\[[^\s"'<>)\]]+\]|[^\s"'<>)\]}]+)[^\s"'<>)\]}]*/gi;
+  const SSRF_BARE_IPV6_RE = /\[((?:::1|::ffff:|64:ff9b:|f[cd][0-9a-f]{0,2}:|fe80:)[0-9a-f:.%]*)\]/gi;
+  const containsBlockedSsrfLiteral = (text) => {
+    const s = String(text || '');
+    if (!s) return false;
+    if (SSRF_SCHEME_OR_META_RE.test(s)) return true;
+    const urlMatches = s.match(SSRF_URL_RE) || [];
+    for (const rawUrl of urlMatches) {
+      const cleaned = rawUrl.replace(/[.,;:!?]+$/, '');
+      try {
+        const u = new URL(cleaned);
+        if (classifyBlockedSsrfHost(u.hostname).blocked) return true;
+      } catch {
+        // Ignore unparseable URL fragments; bare IPv6 check below still catches bracketed literals.
+      }
+    }
+    let m;
+    SSRF_BARE_IPV6_RE.lastIndex = 0;
+    while ((m = SSRF_BARE_IPV6_RE.exec(s)) !== null) {
+      if (classifyBlockedSsrfHost(m[1]).blocked) return true;
+    }
+    return false;
+  };
 
   const visualizeInvisible = (str) => String(str).replace(INVISIBLE_RE, (ch) => `[U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
   const truncate = (str, max) => {
@@ -3717,8 +3740,8 @@ function scanMcpToolPoisoning({ tools_list_json }) {
       if (!p || typeof p !== 'object') continue;
       const isStringLike = !p.type || p.type === 'string' || p.type === 'array';
       const isUrlParam = isStringLike && (URL_PARAM_RE.test(pk) || p.format === 'uri' || p.format === 'url');
-      const hasLiteralSsrf = (typeof p.description === 'string' && SSRF_LITERAL_RE.test(p.description)) ||
-        (typeof p.default === 'string' && SSRF_LITERAL_RE.test(p.default));
+      const hasLiteralSsrf = (typeof p.description === 'string' && containsBlockedSsrfLiteral(p.description)) ||
+        (typeof p.default === 'string' && containsBlockedSsrfLiteral(p.default));
       if (hasLiteralSsrf) {
         r3Path = `tools[${tIdx}].inputSchema.properties.${pk}`;
         r3Issues.push(`Parameter '${pk}' references internal/metadata/non-HTTPS URL: ${truncate(p.description || p.default, 120)}`);
@@ -3727,7 +3750,7 @@ function scanMcpToolPoisoning({ tools_list_json }) {
         r3Issues.push(`URL parameter '${pk}' lacks enum, const, or ^https:// pattern allowlist`);
       }
     }
-    if (r3Issues.length === 0 && typeof tool.description === 'string' && SSRF_LITERAL_RE.test(tool.description)) {
+    if (r3Issues.length === 0 && typeof tool.description === 'string' && containsBlockedSsrfLiteral(tool.description)) {
       r3Path = `tools[${tIdx}].description`;
       r3Issues.push('Description references internal/metadata/non-HTTPS URL');
     }
@@ -3740,7 +3763,7 @@ function scanMcpToolPoisoning({ tools_list_json }) {
         tool: toolName,
         path: r3Path,
         evidence: r3Issues.join('; '),
-        remediation: 'Enforce an explicit HTTPS host allowlist (pattern: "^https://[a-z0-9.-]+$" or enum), block RFC1918/loopback/169.254.169.254 at runtime, and disable automatic redirects.'
+        remediation: 'Enforce an explicit HTTPS host allowlist (pattern: "^https://[a-z0-9.-]+$" or enum), block RFC 1918 / loopback / 169.254.169.254 / CGNAT 100.64.0.0/10 / IPv4-mapped IPv6 / NAT64 / ULA / link-local at runtime, and disable automatic redirects.'
       });
     }
 
@@ -10923,7 +10946,7 @@ app.get('/llms.txt', (_req, res) => {
     '## 18 MIT Open-Source Repositories (github.com/yibai2175-ai)',
     '- actionbridge-mcp (v2.2.0), openapi-to-mcp-ts (v1.0.0), custom-gpt-to-skill-md (v1.0.0), mcp-security-audit (v1.0.0), mcp-token-budget-guard (v1.0.0), mcp-client-config-doctor (v1.0.0), mcp-server-benchmark (v1.0.0), mcp-rfc9728-probe (v1.0.0), mcp-oauth21-starter (v1.0.0), mcp-schema-diff (v1.0.0), bibtex-citation-auditor (v1.0.0), physics-latex-referee (v1.0.0), sympy-physics-verifier (v1.0.0), stem-animation-qa-cli (v1.0.0), arxiv-latex-preflight (v1.0.0), latex-si-units-auditor (v1.0.0), python-stem-physics-animations (v1.3.0), visual-algorithms-python (v1.2.0)',
     '',
-    '## Verified Storefront — 12 Gumroad SKUs (yibai4.gumroad.com)',
+    '## Verified Storefront — 11 Active Gumroad SKUs (yibai4.gumroad.com)',
     '- Pack 06 v6.0 — Production MCP & OAuth 2.1 Server Kit (22 templates / 66 tools): $19 w/ MCP19 (reg. $29) — https://yibai4.gumroad.com/l/wzhtph',
     '- All-Access Mega-Bundle v5.0 (Packs 01-06, 22 MCP templates / 66 tools): $45 w/ BUNDLE45 (reg. $59) — https://yibai4.gumroad.com/l/hrtmnw',
     '- Pack 04 v2.0 — AP/IB/Olympiad Math & Physics LaTeX + Python Kit (6 workbooks): $14 w/ CALC14 (reg. $19) — https://yibai4.gumroad.com/l/evgdqu',
@@ -10935,7 +10958,6 @@ app.get('/llms.txt', (_req, res) => {
     '- Pack 05 v2.0 — Dual-Theme PPTX Motion Deck Pack (232 Animations): $9 w/ DECK9 — https://yibai4.gumroad.com/l/gngmvv',
     '- 48h Custom Equation-Driven STEM Animation: $79 / $149 — https://yibai4.gumroad.com/l/kodakm',
     '- ActionBridge Migration & BYOK Portal Pass: $29 one-time — https://yibai4.gumroad.com/l/axmezq',
-    '- ActionBridge Hosted Remote MCP Pro: $19/mo — https://yibai4.gumroad.com/l/yjrbd',
     '',
     '## Active Promo Codes',
     '- MCP19 — Pack 06 ($19, reg. $29)',

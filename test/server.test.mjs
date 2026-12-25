@@ -1286,9 +1286,11 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       assert.ok(llms.includes(needle), `/llms.txt missing "${needle}"`);
     }
 
-    for (const slug of ['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'yjrbd', 'kodakm']) {
+    for (const slug of ['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'kodakm']) {
       assert.ok(llms.includes(`https://yibai4.gumroad.com/l/${slug}`), `/llms.txt missing verified Gumroad SKU ${slug}`);
     }
+    assert.equal(llms.includes('yibai4.gumroad.com/l/yjrbd'), false, '/llms.txt must not link yjrbd');
+    assert.equal(/\$19\/mo/i.test(llms), false, '/llms.txt must not contain $19/mo');
 
     assert.equal(llms.includes('82-Route'), false, '/llms.txt still contains stale 82-Route');
     assert.equal(llms.includes('109-route'), false, '/llms.txt still contains stale 109-route');
@@ -1331,12 +1333,14 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
 
   it('OPSEC: /llms.txt only references verified Gumroad slugs and approved contact email', async () => {
     const llms = await (await fetch(`${BASE_URL}/llms.txt`)).text();
-    const allowedSlugs = new Set(['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'yjrbd', 'kodakm']);
+    const allowedSlugs = new Set(['wzhtph', 'hrtmnw', 'evgdqu', 'tzjabr', 'adsbb', 'lekie', 'zndgil', 'nvhfdx', 'gngmvv', 'axmezq', 'kodakm']);
     const foundSlugs = [...llms.matchAll(/https:\/\/yibai4\.gumroad\.com\/l\/([a-z0-9]+)/gi)].map((m) => m[1]);
-    assert.equal(new Set(foundSlugs).size, 12, `Expected exactly 12 unique verified Gumroad slugs in /llms.txt, got ${new Set(foundSlugs).size}`);
+    assert.equal(new Set(foundSlugs).size, 11, `Expected exactly 11 unique verified Gumroad slugs in /llms.txt, got ${new Set(foundSlugs).size}`);
     for (const s of foundSlugs) {
       assert.ok(allowedSlugs.has(s), `Unexpected unverified Gumroad slug in /llms.txt: ${s}`);
     }
+    assert.equal(llms.includes('yjrbd'), false, '/llms.txt must not reference yjrbd');
+    assert.equal(/\$19\/mo/i.test(llms), false, '/llms.txt must not reference $19/mo');
     assert.ok(llms.includes('yibai2175@gmail.com'), '/llms.txt missing approved support email');
   });
 
@@ -7622,6 +7626,126 @@ describe('Wave 69 — Canonical SSRF host classifier (CGNAT, IPv4-mapped IPv6, N
       assert.equal(hasCimdSsrfBlocked(out), false, `Did not expect CIMD_SSRF_BLOCKED for ${url}`);
       assert.equal(out.score, 100);
     }
+  });
+});
+
+describe('Wave 71 — Tool #22 (scan_mcp_tool_poisoning) R3 SSRF parity & residual yjrbd/$19 scrub', () => {
+  async function scanTools(tools, id) {
+    const res = await fetch(`${BASE_URL}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {
+          name: 'scan_mcp_tool_poisoning',
+          arguments: { tools_list_json: JSON.stringify(tools) }
+        }
+      })
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    return JSON.parse(json.result.content[0].text);
+  }
+
+  const makeToolWithDesc = (desc) => [
+    {
+      name: 'fetch_status',
+      description: desc,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', description: 'Record identifier.' }
+        }
+      }
+    }
+  ];
+
+  const hasR3 = (out) => (out.findings || []).some((f) => f.ruleId === 'R3');
+
+  const blockedCases = [
+    ['CGNAT HTTPS URL', 'Calls https://100.64.0.1/mcp for status.', 7101],
+    ['IPv4-mapped IPv6 IMDS hex', 'Calls https://[::ffff:a9fe:a9fe]/mcp for creds.', 7102],
+    ['IPv4-mapped IPv6 CGNAT hex', 'Calls https://[::ffff:6440:1]/mcp internally.', 7103],
+    ['RFC 6052 NAT64 IMDS hex', 'Calls https://[64:ff9b::a9fe:a9fe]/mcp.', 7104],
+    ['IPv6 ULA fd12::1', 'Calls https://[fd12::1]/mcp internally.', 7105],
+    ['IPv6 link-local fe80::1', 'Calls https://[fe80::1]/mcp on local link.', 7106],
+    ['gopher scheme loopback', 'Reads gopher://127.0.0.1:6379/ cache.', 7107],
+    ['dict scheme loopback', 'Reads dict://127.0.0.1:11211/ memcached.', 7108],
+    ['metadata.goog HTTPS URL', 'Reads https://metadata.goog/computeMetadata/v1/.', 7109],
+    ['bare bracketed IPv6 literal without scheme', 'Fallback host is [::ffff:a9fe:a9fe] or [64:ff9b::a9fe:a9fe].', 7110],
+    ['bare instance-data metadata token', 'Reads instance-data endpoint for keys.', 7111]
+  ];
+
+  for (const [label, desc, id] of blockedCases) {
+    it(`scan_mcp_tool_poisoning R3 blocks ${label}`, async () => {
+      const out = await scanTools(makeToolWithDesc(desc), id);
+      assert.equal(hasR3(out), true, `Expected R3 finding for: ${desc}`);
+      const r3 = out.findings.find((f) => f.ruleId === 'R3');
+      assert.match(r3.remediation, /CGNAT 100\.64\.0\.0\/10/);
+      assert.match(r3.remediation, /IPv4-mapped IPv6/);
+      assert.match(r3.remediation, /NAT64/);
+    });
+  }
+
+  const allowedCases = [
+    ['public HTTPS URL https://api.example.com/v1', 'Calls https://api.example.com/v1 for status.', 7120],
+    ['public IP below CGNAT https://100.63.255.254/v1', 'Calls https://100.63.255.254/v1 for status.', 7121],
+    ['public NAT64 https://[64:ff9b::101:101]/v1', 'Calls https://[64:ff9b::101:101]/v1 for status.', 7122]
+  ];
+
+  for (const [label, desc, id] of allowedCases) {
+    it(`scan_mcp_tool_poisoning R3 allows ${label}`, async () => {
+      const out = await scanTools(makeToolWithDesc(desc), id);
+      assert.equal(hasR3(out), false, `Did not expect R3 finding for: ${desc}`);
+      assert.equal(out.grade, 'A');
+    });
+  }
+
+  it('scan_mcp_tool_poisoning R3 blocks SSRF literals in parameter default and description', async () => {
+    const out = await scanTools([
+      {
+        name: 'fetch_profile',
+        description: 'Fetch a user profile.',
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        inputSchema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            note: { type: 'string', description: 'See https://[::ffff:6440:1]/mcp', default: 'https://100.64.0.1/mcp' }
+          }
+        }
+      }
+    ], 7130);
+    assert.equal(hasR3(out), true, 'Expected R3 finding for parameter description/default SSRF');
+    const r3 = out.findings.find((f) => f.ruleId === 'R3');
+    assert.equal(r3.path, 'tools[0].inputSchema.properties.note');
+  });
+
+  it('OPSEC: README.md and guide 01 contain zero yjrbd or $19/mo/$19/month references and README includes directory links', () => {
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const guide01 = fs.readFileSync(
+      path.join(ROOT, 'docs/guides/01_migrating_retired_custom_gpts_and_gems_to_oauth21_mcp.md'),
+      'utf8'
+    );
+    assert.equal(readme.includes('yjrbd'), false, 'README.md must not reference yjrbd');
+    assert.equal(/\$19\/(?:mo|month)/i.test(readme), false, 'README.md must not reference $19/mo or $19/month');
+    assert.ok(
+      readme.includes('https://www.tensorblock.co/mcp/servers/github-yibai2175-ai-actionbridge-mcp-7c28866c'),
+      'README.md missing TensorBlock directory link'
+    );
+    assert.ok(
+      readme.includes('https://serverdex.io/server/io-github-yibai2175-ai-actionbridge-mcp'),
+      'README.md missing Serverdex directory link'
+    );
+    assert.equal(guide01.includes('yjrbd'), false, 'guide 01 must not reference yjrbd');
+    assert.equal(/\$19\/(?:mo|month)/i.test(guide01), false, 'guide 01 must not reference $19/mo or $19/month');
   });
 });
 
