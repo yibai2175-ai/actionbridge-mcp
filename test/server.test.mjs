@@ -5169,3 +5169,72 @@ describe('Wave 40 — Glama Tool Disambiguation & Playground Markdown Audit Repo
   });
 });
 
+describe('Wave 42 — ActionBridge /mcp Token Diet & Self-Audit Dogfooding', () => {
+  it('live tools/list passes audit_mcp_token_budget with PASS verdict, score >= 95, zero verbose/unbounded penalties, and < 6200 tokens', async () => {
+    const resp = await callMcp('tools/list', {}, 4201);
+    const tools = resp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    const report = await callTool('audit_mcp_token_budget', { toolsJson: JSON.stringify(tools) }, 4202);
+    assert.equal(report.verdict, 'PASS', `Expected PASS verdict, got ${report.verdict} (score=${report.score}, findings=${JSON.stringify(report.findings)})`);
+    assert.ok(report.score >= 95, `Expected score >= 95, got ${report.score}`);
+    assert.equal(report.counts.high, 0, 'Expected 0 high findings');
+    assert.equal(report.counts.medium, 0, 'Expected 0 medium findings');
+    assert.equal(report.findings.filter((f) => f.check === 'VERBOSE_DESCRIPTION').length, 0, 'Expected 0 VERBOSE_DESCRIPTION findings');
+    assert.equal(report.findings.filter((f) => f.check === 'UNBOUNDED_FIELDS').length, 0, 'Expected 0 UNBOUNDED_FIELDS findings');
+    assert.ok(report.estimatedTokens < 6200, `Expected < 6200 tokens after diet (down from 8785), got ${report.estimatedTokens}`);
+    assert.ok(report.contextPercent < 3.1, `Expected < 3.1% of 200k context, got ${report.contextPercent}%`);
+  });
+
+  it('all 22/22 live tools stay <= 300 chars while preserving Use when:, Not for:, and explicit string/array bounds', async () => {
+    const resp = await callMcp('tools/list', {}, 4203);
+    const tools = resp.result?.tools || [];
+    assert.equal(tools.length, 22);
+    for (const tool of tools) {
+      assert.ok(tool.description.length <= 300, `${tool.name} description is ${tool.description.length} chars (must be <= 300)`);
+      assert.ok(tool.description.includes('Use when:'), `${tool.name} missing "Use when:"`);
+      assert.ok(tool.description.includes('Not for:'), `${tool.name} missing "Not for:"`);
+      const props = tool.inputSchema?.properties || {};
+      for (const [k, v] of Object.entries(props)) {
+        if (v && v.type === 'string') {
+          assert.equal(typeof v.maxLength, 'number', `${tool.name}.${k} string missing maxLength`);
+        }
+        if (v && v.type === 'array') {
+          assert.equal(typeof v.maxItems, 'number', `${tool.name}.${k} array missing maxItems`);
+        }
+      }
+    }
+  });
+
+  it('all 4/4 SymReferee tools retain [SymReferee] academic domain framing under 300 chars', async () => {
+    const resp = await callMcp('tools/list', {}, 4204);
+    const byName = new Map((resp.result?.tools || []).map((t) => [t.name, t.description]));
+    for (const name of ['audit_physics_latex', 'autofix_physics_latex', 'audit_si_units_latex', 'audit_bibtex_citations']) {
+      const desc = byName.get(name) || '';
+      assert.ok(desc.startsWith('[SymReferee academic manuscript domain]'), `${name} missing [SymReferee academic manuscript domain] prefix`);
+      assert.ok(desc.length <= 300, `${name} description exceeds 300 chars (${desc.length})`);
+      assert.ok(desc.includes('Use when:') && desc.includes('Not for:'), `${name} missing Use when:/Not for:`);
+      assert.ok(desc.includes('MCP/OAuth tasks'), `${name} missing MCP/OAuth exclusion`);
+    }
+  });
+
+  it('initialize.instructions stays concise (<= 1100 chars) with Domain 1 (18 tools) and Domain 2 (4 SymReferee tools)', async () => {
+    const init = await callMcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'w42-diet', version: '1.0' } }, 4205);
+    const instr = String(init.result?.instructions || '');
+    assert.ok(instr.length <= 1100, `initialize.instructions too long (${instr.length} chars)`);
+    assert.ok(instr.includes('22 deterministic read-only tools'));
+    assert.ok(instr.includes('Domain 1') && instr.includes('18 tools'));
+    assert.ok(instr.includes('Domain 2') && instr.includes('4 companion tools') && instr.includes('SymReferee'));
+    assert.ok(instr.includes('Use when:') && instr.includes('Not for:'));
+  });
+
+  it('server.json remains untouched at expected SHA-256 and v2.2.0 (Wave 42 guard)', () => {
+    const raw = fs.readFileSync(path.join(ROOT, 'server.json'));
+    const parsed = JSON.parse(raw.toString('utf8'));
+    assert.equal(parsed.version, '2.2.0');
+    assert.equal(parsed.name, 'io.github.yibai2175-ai/actionbridge-mcp');
+    const actualSha = crypto.createHash('sha256').update(raw).digest('hex');
+    assert.equal(actualSha, 'fd9fb02da96a06a5b103f0ae1c006971b23c7f542dbb830d9095eec23b6eacfe');
+  });
+});
+
+

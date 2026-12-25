@@ -1093,19 +1093,20 @@ const PUBLIC_MCP_SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025
 const PUBLIC_MCP_TOOLS = [
   {
     name: 'diagnose_openapi_mcp_migration',
-    description: 'Audit a retired OpenAI Custom GPT, Gemini Gem, or OpenAPI 3.x spec (JSON/YAML) against 2026 Streamable HTTP MCP & OAuth 2.1 requirements (recursive $ref/allOf/oneOf/anyOf resolution; zero LLM calls). Use when: starting from an OpenAPI 3.x spec to score migration readiness and extract operation issues. Not for: phased roadmaps (generate_mcp_migration_plan), prompt-to-SKILL.md export (convert_gpt_prompt_to_skill_md), or live HTTP headers (audit_mcp_http_headers).',
+    description: 'Audit OpenAPI 3.x (JSON/YAML) for Streamable HTTP MCP & OAuth 2.1 readiness ($ref/allOf/oneOf; offline). Use when: scoring an OpenAPI spec. Not for: roadmaps (generate_mcp_migration_plan), SKILL.md (convert_gpt_prompt_to_skill_md), or headers (audit_mcp_http_headers).',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'Short name for the assistant or API.' },
+        title: { type: 'string', maxLength: 120, description: 'Assistant or API name.' },
         sourceType: {
           type: 'string',
+          maxLength: 32,
           enum: ['custom_gpt', 'gemini_gem', 'openapi_spec'],
-          description: 'Origin platform type.'
+          description: 'Origin platform.'
         },
-        legacyLink: { type: 'string', description: 'Optional legacy chatgpt.com/g/ or gemini.google.com/gem URL.' },
-        systemPrompt: { type: 'string', description: 'Optional assistant system instructions (max 20000 chars).' },
-        openapiSpec: { type: 'string', description: 'OpenAPI 3.x specification in JSON or YAML format (max 60000 chars).' }
+        legacyLink: { type: 'string', maxLength: 2048, description: 'Optional legacy GPT/Gem URL.' },
+        systemPrompt: { type: 'string', maxLength: 20000, description: 'Optional system instructions.' },
+        openapiSpec: { type: 'string', maxLength: 60000, description: 'OpenAPI 3.x JSON or YAML.' }
       },
       required: ['openapiSpec'],
       additionalProperties: false
@@ -1120,12 +1121,12 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_physics_latex',
-    description: '[SymReferee academic manuscript domain] Read-only linter for physics/math LaTeX across 8 checks: delimiters, symbol drift, vector notation mixing, italic differentials, brackets/commutators, missing equation labels, column overflow, and physical units (no edits returned). Use when: inspecting a .tex manuscript for findings and score only without modifying text. Not for: auto-repaired LaTeX (autofix_physics_latex), SI-unit macro checks (audit_si_units_latex), BibTeX citations (audit_bibtex_citations), or MCP/OAuth tasks.',
+    description: '[SymReferee academic manuscript domain] Read-only 8-check physics LaTeX linter (delimiters, symbols, vectors, labels, units; no edits). Use when: linting .tex only. Not for: auto-fixes (autofix_physics_latex), SI units (audit_si_units_latex), BibTeX (audit_bibtex_citations), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'Optional manuscript title.' },
-        latexText: { type: 'string', description: 'LaTeX physics or math source text to audit (max 60000 chars).' }
+        title: { type: 'string', maxLength: 120, description: 'Optional manuscript title.' },
+        latexText: { type: 'string', maxLength: 60000, description: 'Physics/math LaTeX source.' }
       },
       required: ['latexText'],
       additionalProperties: false
@@ -1140,12 +1141,12 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'autofix_physics_latex',
-    description: '[SymReferee academic manuscript domain] Deterministic auto-repairer for physics LaTeX issues (vector notation, Greek variants, upright differentials, equation labels, wide fractions, missing \\end{document}), returning repaired LaTeX plus before/after audit scores. Use when: you want repaired .tex output directly instead of lint findings only. Not for: read-only audits without edits (audit_physics_latex), SI-unit hygiene (audit_si_units_latex), BibTeX citations (audit_bibtex_citations), or MCP/OAuth tasks.',
+    description: '[SymReferee academic manuscript domain] Deterministic physics LaTeX auto-fixer returning repaired .tex and before/after scores. Use when: generating repaired .tex. Not for: read-only lint (audit_physics_latex), SI units (audit_si_units_latex), BibTeX (audit_bibtex_citations), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'Optional manuscript title.' },
-        latexText: { type: 'string', description: 'LaTeX physics or math source text to repair (max 60000 chars).' }
+        title: { type: 'string', maxLength: 120, description: 'Optional manuscript title.' },
+        latexText: { type: 'string', maxLength: 60000, description: 'Physics/math LaTeX source to repair.' }
       },
       required: ['latexText'],
       additionalProperties: false
@@ -1160,26 +1161,29 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'generate_mcp_migration_plan',
-    description: 'Generate a phased migration roadmap (DIY vs. template kit vs. 48h sprint) from a retired Custom GPT Action or Gemini Gem to an OAuth 2.1 (PKCE S256 + RFC 9728) Remote MCP Server. Use when: planning schedule, runtime choice, effort hours, and phased rollout from assistant name, auth mode, and tool count. Not for: parsing OpenAPI specs (diagnose_openapi_mcp_migration), exporting SKILL.md (convert_gpt_prompt_to_skill_md), or scoring 10 compliance controls (score_mcp_readiness).',
+    description: 'Generate a phased Custom GPT/Gem to OAuth 2.1 MCP roadmap (DIY/kit/sprint). Use when: planning runtime, schedule, and effort. Not for: OpenAPI audits (diagnose_openapi_mcp_migration), SKILL.md (convert_gpt_prompt_to_skill_md), or 10-pillar scoring (score_mcp_readiness).',
     inputSchema: {
       type: 'object',
       properties: {
-        assistantName: { type: 'string', description: 'Name of the Custom GPT or Gemini Gem to migrate.' },
+        assistantName: { type: 'string', maxLength: 120, description: 'Assistant name.' },
         sourceType: {
           type: 'string',
+          maxLength: 32,
           enum: ['custom_gpt', 'gemini_gem', 'openapi_spec'],
-          description: 'Source assistant type.'
+          description: 'Source type.'
         },
         authMode: {
           type: 'string',
+          maxLength: 32,
           enum: ['static_api_key', 'bearer_token', 'oauth2', 'none'],
-          description: 'Current upstream authentication mode.'
+          description: 'Upstream auth mode.'
         },
-        toolCount: { type: 'integer', description: 'Approximate number of OpenAPI operations / tools (1-50).' },
+        toolCount: { type: 'integer', description: 'Approx. tool count (1-50).' },
         targetRuntime: {
           type: 'string',
+          maxLength: 32,
           enum: ['cloudflare_worker', 'node22', 'both'],
-          description: 'Preferred deployment runtime.'
+          description: 'Target runtime.'
         }
       },
       required: ['assistantName'],
@@ -1195,22 +1199,24 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'convert_gpt_prompt_to_skill_md',
-    description: 'Deterministically convert a Custom GPT prompt/JSON export or Gemini Gem instruction dump into a portable YAML-frontmatter SKILL.md, Streamable HTTP .mcp.json config, and vendor-lock/secret audit (zero LLM calls). Use when: exporting assistant instructions into portable SKILL.md + .mcp.json files. Not for: auditing OpenAPI specs (diagnose_openapi_mcp_migration), converting an existing stdio .mcp.json (convert_mcp_stdio_to_http), or debugging client config errors (diagnose_mcp_client_config).',
+    description: 'Convert Custom GPT/Gem prompts to SKILL.md, .mcp.json, and lock-in audit (offline). Use when: exporting prompts to SKILL.md. Not for: OpenAPI (diagnose_openapi_mcp_migration), stdio migration (convert_mcp_stdio_to_http), or config debug (diagnose_mcp_client_config).',
     inputSchema: {
       type: 'object',
       properties: {
-        assistantName: { type: 'string', description: 'Display name of the Custom GPT or Gemini Gem (max 120 chars).' },
-        promptText: { type: 'string', description: 'Raw system prompt, Markdown dump, or Custom GPT/gizmo JSON export (max 20000 chars).' },
+        assistantName: { type: 'string', maxLength: 120, description: 'Assistant display name.' },
+        promptText: { type: 'string', maxLength: 20000, description: 'System prompt, Markdown, or GPT JSON export.' },
         sourceType: {
           type: 'string',
+          maxLength: 32,
           enum: ['custom_gpt', 'gemini_gem', 'openapi_spec'],
-          description: 'Origin platform format.'
+          description: 'Origin format.'
         },
-        mcpUrl: { type: 'string', description: 'Optional target Streamable HTTP MCP base URL (normalized to /mcp).' },
+        mcpUrl: { type: 'string', maxLength: 2048, description: 'Optional target /mcp base URL.' },
         scopes: {
           type: 'array',
-          items: { type: 'string' },
-          description: 'Optional OAuth 2.1 scopes to declare in .mcp.json (default ["mcp:read"]).'
+          maxItems: 50,
+          items: { type: 'string', maxLength: 128 },
+          description: 'Optional OAuth scopes (default ["mcp:read"]).'
         }
       },
       required: ['assistantName', 'promptText'],
@@ -1226,17 +1232,18 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_rfc9728_config',
-    description: 'Deterministically audit an existing remote Streamable HTTP MCP server RFC 9728 metadata JSON, HTTP 401 WWW-Authenticate header, and PKCE method (S256/plain/none), returning PASS/FAIL, score, findings, and canonical fixes (zero network/LLM calls). Use when: validating an already-written PRM JSON, 401 header, and PKCE setting together as a config check. Not for: generating new PRM JSON + middleware from a URL/IdP preset (generate_rfc9728_prm_bundle), auditing full curl -i CORS/308 traces (audit_mcp_http_headers), or decoding a JWT/PKCE verifier (inspect_mcp_jwt_pkce).',
+    description: 'Audit existing RFC 9728 PRM JSON, 401 WWW-Authenticate, and PKCE S256 config (offline). Use when: validating pasted PRM + 401 + PKCE. Not for: new PRM bundles (generate_rfc9728_prm_bundle), curl -i headers (audit_mcp_http_headers), or JWT decode (inspect_mcp_jwt_pkce).',
     inputSchema: {
       type: 'object',
       properties: {
-        endpointUrl: { type: 'string', description: 'Canonical Streamable HTTP MCP endpoint URL (e.g. https://mcp.example.com/mcp).' },
-        protectedResourceJson: { type: 'string', description: 'Optional JSON body returned by GET /.well-known/oauth-protected-resource (max 20000 chars).' },
-        wwwAuthenticateHeader: { type: 'string', description: 'Optional WWW-Authenticate response header returned on unauthenticated HTTP 401.' },
+        endpointUrl: { type: 'string', maxLength: 2048, description: 'Canonical /mcp endpoint URL.' },
+        protectedResourceJson: { type: 'string', maxLength: 20000, description: 'Optional PRM JSON body.' },
+        wwwAuthenticateHeader: { type: 'string', maxLength: 2048, description: 'Optional 401 WWW-Authenticate header.' },
         pkceMethod: {
           type: 'string',
+          maxLength: 16,
           enum: ['S256', 'plain', 'none'],
-          description: 'Configured OAuth 2.1 PKCE code_challenge_method.'
+          description: 'PKCE code_challenge_method.'
         }
       },
       required: ['endpointUrl'],
@@ -1252,12 +1259,12 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_mcp_tool_security',
-    description: 'Broad 10-check MCP security posture audit accepting tools/list JSON and/or .mcp.json client config together: injections, hidden HTML/base64, annotations, dry_run guards, static secrets, non-HTTPS/SSRF hosts, PKCE plain, wildcard scopes, and unpinned npx stdio (zero network/LLM calls). Use when: running a combined server+client posture check across .mcp.json AND/OR tools/list JSON. Not for: strict tools/list-only A-F poisoning scans with ruleCounts (scan_mcp_tool_poisoning), client JSON syntax/path troubleshooting (diagnose_mcp_client_config), or before/after schema diffs (diff_mcp_tool_schemas).',
+    description: '10-check MCP security audit for .mcp.json and/or tools/list (offline). Use when: combined client+server posture check. Not for: tools/list-only A-F poisoning gate (scan_mcp_tool_poisoning), client JSON debug (diagnose_mcp_client_config), or diffs (diff_mcp_tool_schemas).',
     inputSchema: {
       type: 'object',
       properties: {
-        toolsJson: { type: 'string', description: 'Optional JSON string of an MCP tools/list array or { tools: [...] } object (max 40000 chars).' },
-        mcpConfigJson: { type: 'string', description: 'Optional JSON string of a .mcp.json / client MCP config (max 20000 chars).' }
+        toolsJson: { type: 'string', maxLength: 40000, description: 'Optional tools/list JSON array or {tools:[...]}.' },
+        mcpConfigJson: { type: 'string', maxLength: 20000, description: 'Optional .mcp.json client config.' }
       },
       additionalProperties: false
     },
@@ -1271,13 +1278,13 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_mcp_token_budget',
-    description: 'Deterministically audit MCP tools/list JSON and/or .mcp.json configs across 8 context-window token-budget checks: total footprint, verbose descriptions, deep/wide schemas, missing pagination, unbounded strings/arrays, duplicate verbs, enum/example bloat, and multi-server overload (zero network/LLM calls). Use when: measuring and trimming tools/list context-window token overhead against a target model budget. Not for: security/poisoning scanning (scan_mcp_tool_poisoning, audit_mcp_tool_security) or breaking-change schema diffs (diff_mcp_tool_schemas).',
+    description: '8-check MCP token-budget audit for tools/list JSON and/or .mcp.json (bloat, verbose prose, depth, unbounded fields; offline). Use when: measuring/trimming context-window overhead. Not for: poisoning/security (scan_mcp_tool_poisoning, audit_mcp_tool_security) or diffs (diff_mcp_tool_schemas).',
     inputSchema: {
       type: 'object',
       properties: {
-        toolsJson: { type: 'string', description: 'Optional JSON string of an MCP tools/list array or { tools: [...] } object (max 60000 chars).' },
-        mcpConfigJson: { type: 'string', description: 'Optional JSON string of a .mcp.json / client MCP config (max 40000 chars).' },
-        contextWindow: { type: 'number', description: 'Target model context window in tokens (default 200000; common values: 128000, 200000).' }
+        toolsJson: { type: 'string', maxLength: 60000, description: 'Optional tools/list JSON array or {tools:[...]}.' },
+        mcpConfigJson: { type: 'string', maxLength: 40000, description: 'Optional .mcp.json client config.' },
+        contextWindow: { type: 'number', description: 'Model context window in tokens (default 200000).' }
       },
       additionalProperties: false
     },
@@ -1291,15 +1298,16 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'diagnose_mcp_client_config',
-    description: 'Deterministically lint an existing Claude Desktop, Claude Code (.mcp.json), Cursor, or Windsurf config across 9 client-side checks: JSON/trailing-comma syntax, missing mcpServers root, legacy SSE transport, non-HTTPS URLs, hardcoded secrets, unpinned npx stdio, missing command/url, Windows/WSL path traps, and server overload (zero network/LLM calls). Use when: debugging why an existing .mcp.json or claude_desktop_config.json fails to load or has syntax/path/URL errors. Not for: converting a working local stdio config to remote Streamable HTTP (convert_mcp_stdio_to_http) or auditing server tools/list schemas (audit_mcp_tool_security).',
+    description: '9-check linter for Claude/Cursor/Windsurf .mcp.json configs (syntax, mcpServers, SSE, secrets, npx, WSL paths; offline). Use when: debugging broken client configs. Not for: migrating working stdio to HTTP (convert_mcp_stdio_to_http) or server schema audits (audit_mcp_tool_security).',
     inputSchema: {
       type: 'object',
       properties: {
-        mcpConfigJson: { type: 'string', description: 'Raw text or JSON of claude_desktop_config.json, .mcp.json, or .cursor/mcp.json (max 40000 chars).' },
+        mcpConfigJson: { type: 'string', maxLength: 40000, description: 'Raw client MCP config JSON.' },
         clientType: {
           type: 'string',
+          maxLength: 32,
           enum: ['claude_desktop', 'claude_code', 'cursor', 'windsurf', 'auto'],
-          description: 'Optional target MCP client flavor (default auto).'
+          description: 'Client flavor (default auto).'
         }
       },
       required: ['mcpConfigJson'],
@@ -1315,15 +1323,16 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_si_units_latex',
-    description: '[SymReferee academic manuscript domain] Specialized SI unit hygiene auditor and fixer for physics/engineering LaTeX across 8 checks: italicized bare units in math mode, missing thin-space (\\,), informal units (sec/deg/amps/cc/micron), SI case errors (Kg/Khz/Mhz/Ghz), raw mu, mixed \\SI/\\qty macros, chained slash units (m/s/s), and missing siunitx (zero network/LLM calls). Use when: checking or standardizing SI unit formatting (mathrm or siunitx) in physics/engineering LaTeX. Not for: general equation/vector/delimiter linting (audit_physics_latex, autofix_physics_latex), BibTeX citations (audit_bibtex_citations), or MCP/OAuth tasks.',
+    description: '[SymReferee academic manuscript domain] 8-check SI unit linter/fixer for LaTeX (mathrm/siunitx; offline). Use when: standardizing SI units. Not for: equation/vector lint (audit_physics_latex, autofix_physics_latex), BibTeX (audit_bibtex_citations), or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
-        latexSource: { type: 'string', description: 'Physics or engineering LaTeX source text to audit (max 40000 chars).' },
+        latexSource: { type: 'string', maxLength: 40000, description: 'Physics/engineering LaTeX source.' },
         style: {
           type: 'string',
+          maxLength: 16,
           enum: ['mathrm', 'siunitx'],
-          description: 'Preferred output unit style for fixedLatex preview (default mathrm).'
+          description: 'Output unit style (default mathrm).'
         }
       },
       required: ['latexSource'],
@@ -1339,23 +1348,23 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'diff_mcp_tool_schemas',
-    description: 'Deterministically diff two MCP tool lists (before_tools vs after_tools; JSON arrays, strings, or {tools:[...]}) to detect removed tools/params, newly required params, narrowed types/enums, description drift, SemVer bump, and injected prompt/zero-width/BiDi patterns (zero network/LLM calls). Use when: reviewing a PR or version upgrade between a baseline and updated tools/list snapshot. Not for: single-snapshot poisoning scans (scan_mcp_tool_poisoning) or token-budget checks (audit_mcp_token_budget).',
+    description: 'Diff before_tools vs after_tools MCP schemas for breaking removals, type/enum narrowing, SemVer bump, and injected prompt/BiDi patterns (offline). Use when: reviewing PR/version upgrades. Not for: single-snapshot poisoning (scan_mcp_tool_poisoning) or token budget (audit_mcp_token_budget).',
     inputSchema: {
       type: 'object',
       properties: {
         before_tools: {
-          description: 'Baseline MCP tool list as a JSON array, JSON string, or {tools:[...]} object.',
+          description: 'Baseline tool list (array, JSON string, or {tools:[...]}).',
           oneOf: [
-            { type: 'array', items: { type: 'object' } },
-            { type: 'string' },
+            { type: 'array', maxItems: 200, items: { type: 'object' } },
+            { type: 'string', maxLength: 100000 },
             { type: 'object' }
           ]
         },
         after_tools: {
-          description: 'Updated MCP tool list as a JSON array, JSON string, or {tools:[...]} object.',
+          description: 'Updated tool list (array, JSON string, or {tools:[...]}).',
           oneOf: [
-            { type: 'array', items: { type: 'object' } },
-            { type: 'string' },
+            { type: 'array', maxItems: 200, items: { type: 'object' } },
+            { type: 'string', maxLength: 100000 },
             { type: 'object' }
           ]
         }
@@ -1373,12 +1382,12 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_bibtex_citations',
-    description: '[SymReferee academic manuscript domain] Deterministic BibTeX (.bib) auditor and auto-fixer with optional .tex \\cite{} cross-checks: duplicate keys, missing required fields (author/title/year/doi or eprint), suspicious LLM-hallucinated DOIs (10.1234/, 10.0000/, 10.9999/, future year > 2026), unescaped &/%/_ in titles, invalid author separators, and unbalanced braces. Returns score (0-100), verdict, findings, and autofixed_bibtex. Use when: validating or auto-fixing .bib reference files and \\cite{} cross-references. Not for: auditing equations/symbols/SI units in .tex body text (audit_physics_latex, autofix_physics_latex, audit_si_units_latex), or MCP/OAuth tasks.',
+    description: '[SymReferee academic manuscript domain] BibTeX (.bib) auditor/fixer with .tex \\cite{} cross-checks (dupes, fake DOIs, braces). Use when: fixing .bib references. Not for: .tex body/SI lint (audit_physics_latex, autofix_physics_latex, audit_si_units_latex) or MCP/OAuth tasks.',
     inputSchema: {
       type: 'object',
       properties: {
-        bibtex: { type: 'string', description: 'Raw BibTeX (.bib) content to audit (max 100000 chars).' },
-        tex: { type: 'string', description: 'Optional LaTeX (.tex) source to cross-check \\cite{} keys against BibTeX entries (max 100000 chars).' }
+        bibtex: { type: 'string', maxLength: 100000, description: 'Raw BibTeX (.bib) content.' },
+        tex: { type: 'string', maxLength: 100000, description: 'Optional .tex source for \\cite{} cross-check.' }
       },
       required: ['bibtex'],
       additionalProperties: false
@@ -1393,12 +1402,12 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'audit_mcp_http_headers',
-    description: 'Deterministically audit pasted curl -i HTTP response headers (and optional RFC 9728 PRM JSON) across 7 wire-level checks: HTTP 401 WWW-Authenticate Bearer syntax (no comma bug), Access-Control-Expose-Headers Mcp-Session-Id, Allow-Headers, OPTIONS 204/200, /mcp/ HTTP 308 redirect, PRM validity/HTTPS, and Cache-Control/security headers. Returns { score, total, passed, failed, verdict, checks[], recommended_fixes[] }. Zero network/LLM calls. Use when: checking actual curl -i wire headers captured from a staging/production MCP endpoint. Not for: generating new PRM JSON/middleware (generate_rfc9728_prm_bundle), standalone PKCE/RFC 9728 config validation (audit_rfc9728_config), or diagnosing JSON-RPC error codes/SSE buffering/failure presets (simulate_mcp_transport_error).',
+    description: '7-check audit of pasted curl -i MCP headers + PRM JSON (401 Bearer, CORS, 308; offline). Use when: scoring real curl -i traces. Not for: new PRM (generate_rfc9728_prm_bundle), PRM/PKCE config (audit_rfc9728_config), or error presets (simulate_mcp_transport_error).',
     inputSchema: {
       type: 'object',
       properties: {
-        raw_headers: { type: 'string', description: 'Raw curl -i HTTP response header block(s) to audit (max 40000 chars).' },
-        prm_json: { type: 'string', description: 'Optional /.well-known/oauth-protected-resource JSON document (max 20000 chars).' }
+        raw_headers: { type: 'string', maxLength: 40000, description: 'Raw curl -i HTTP response headers.' },
+        prm_json: { type: 'string', maxLength: 20000, description: 'Optional RFC 9728 PRM JSON.' }
       },
       required: ['raw_headers'],
       additionalProperties: false
@@ -1413,11 +1422,11 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'scan_mcp_tool_poisoning',
-    description: 'Focused 6-check tools/list-only poisoning scanner (accepts raw array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } }) covering Prompt Injection/Hidden Directives, Invisible Zero-Width/BiDi Unicode, SSRF Unrestricted URL Inputs, Missing Safety Annotations/dry_run on Destructive Verbs, Secret/Env Exfiltration Strings, and Over-Permissive/Unbounded Schemas. Returns { grade, score, verdict, findings[], ruleCounts, summary }. Zero network/LLM calls. Use when: gating a serialized tools/list payload in CI for prompt-injection/Unicode poisoning with an A-F grade and ruleCounts. Not for: auditing .mcp.json client files, env secrets, or PKCE (audit_mcp_tool_security), measuring token footprint (audit_mcp_token_budget), or diffing two snapshots (diff_mcp_tool_schemas).',
+    description: '6-check tools/list poisoning scanner (injections, BiDi, SSRF, annotations, secrets, bounds) returning A-F grade (offline). Use when: CI-gating tools/list JSON. Not for: .mcp.json posture (audit_mcp_tool_security), tokens (audit_mcp_token_budget), or diffs (diff_mcp_tool_schemas).',
     inputSchema: {
       type: 'object',
       properties: {
-        tools_list_json: { type: 'string', description: 'Serialized MCP tools/list JSON string: raw tool array, { tools: [...] }, or JSON-RPC { result: { tools: [...] } } (max 100000 chars).' }
+        tools_list_json: { type: 'string', maxLength: 100000, description: 'Serialized tools/list JSON (array, {tools}, or JSON-RPC).' }
       },
       required: ['tools_list_json'],
       additionalProperties: false
@@ -1432,21 +1441,21 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'generate_rfc9728_prm_bundle',
-    description: 'Authoring generator that lints an MCP resource URL, authorization server issuer URL (or IdP preset), and scopes across 7 RFC 9728 checks, then outputs a compliant /.well-known/oauth-protected-resource JSON document, comma-bug-free WWW-Authenticate header, and runnable middleware snippet (Express/Node 22, Cloudflare Worker TS, or FastAPI). Returns { score, total, verdict, canonical_resource, prm_url, prm_json, www_authenticate_header, checks[], warnings[], snippet, summary }. Zero network/LLM calls. Use when: generating new RFC 9728 PRM artifacts and server middleware from a canonical resource_url, issuer/IdP preset, and scopes. Not for: validating existing pasted PRM JSON + PKCE (audit_rfc9728_config), auditing pasted curl -i HTTP headers (audit_mcp_http_headers), or decoding a JWT/PKCE verifier (inspect_mcp_jwt_pkce).',
+    description: 'Generate RFC 9728 PRM JSON, 401 header, and Express/CF/FastAPI middleware from resource_url + IdP (offline). Use when: authoring new PRM. Not for: existing PRM+PKCE (audit_rfc9728_config), curl -i headers (audit_mcp_http_headers), or JWT decode (inspect_mcp_jwt_pkce).',
     inputSchema: {
       type: 'object',
       properties: {
-        resource_url: { type: 'string', description: 'Canonical MCP endpoint URL (HTTPS, no trailing slash on path, no query or fragment, e.g. https://mcp.example.com/mcp).' },
-        issuer_url: { type: 'string', description: 'OAuth 2.1 / OIDC issuer URL (HTTPS). Optional when idp_preset is auth0, workos, entra, or okta.' },
-        idp_preset: { type: 'string', enum: ['auth0', 'workos', 'entra', 'okta', 'custom'], description: 'Optional IdP preset for issuer/docs/scopes defaults.' },
+        resource_url: { type: 'string', maxLength: 2048, description: 'Canonical HTTPS /mcp URL (no trailing slash).' },
+        issuer_url: { type: 'string', maxLength: 2048, description: 'HTTPS OAuth/OIDC issuer (optional with idp_preset).' },
+        idp_preset: { type: 'string', maxLength: 32, enum: ['auth0', 'workos', 'entra', 'okta', 'custom'], description: 'Optional IdP preset.' },
         scopes: {
           anyOf: [
-            { type: 'array', items: { type: 'string' } },
-            { type: 'string' }
+            { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 128 } },
+            { type: 'string', maxLength: 2048 }
           ],
-          description: 'OAuth scopes as an array of strings or space/comma-separated string (defaults from idp_preset when omitted).'
+          description: 'OAuth scopes array or space/comma string.'
         },
-        stack: { type: 'string', enum: ['express', 'cloudflare', 'fastapi'], description: 'Target runtime snippet to generate (default: express).' }
+        stack: { type: 'string', maxLength: 32, enum: ['express', 'cloudflare', 'fastapi'], description: 'Snippet stack (default express).' }
       },
       required: ['resource_url'],
       additionalProperties: false
@@ -1461,17 +1470,17 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'inspect_mcp_jwt_pkce',
-    description: 'Offline Base64URL decode and 6-point RFC 8707 audit for MCP OAuth 2.1 JWTs (valid 3-segment & alg != none, exact aud vs canonical expected_resource incl. trailing-slash/token-passthrough detection, iss match, exp vs now_epoch, nbf, required_scope in scope/scp/permissions) plus Node 22 SHA-256 PKCE S256 derivation/verification. Explicitly sets signature_verified: false (zero network/JWKS calls). Accepts JWT-only, PKCE-only, or combined inputs. Use when: inspecting a raw Bearer JWT claims payload or verifying a PKCE code_verifier -> code_challenge S256 hash. Not for: auditing server PRM metadata (audit_rfc9728_config), generating PRM bundles (generate_rfc9728_prm_bundle), or designing OAuth scopes (design_mcp_oauth_scopes).',
+    description: 'Offline JWT decode + RFC 8707 aud/iss/exp/scope audit (no JWKS) and PKCE S256 check. Use when: inspecting Bearer JWTs or PKCE verifiers. Not for: PRM audit (audit_rfc9728_config), PRM generation (generate_rfc9728_prm_bundle), or scopes (design_mcp_oauth_scopes).',
     inputSchema: {
       type: 'object',
       properties: {
-        token: { type: 'string', description: 'Optional JWT access token (with or without leading "Bearer " prefix, max 16000 chars).' },
-        expected_resource: { type: 'string', description: 'Optional canonical MCP resource URI expected in the aud claim (RFC 8707, e.g. https://mcp.example.com/mcp).' },
-        expected_issuer: { type: 'string', description: 'Optional expected OAuth 2.1 / OIDC issuer URI for the iss claim.' },
-        required_scope: { type: 'string', description: 'Optional required scope (or space/comma-separated scopes) checked against scope, scp, and permissions claims.' },
-        code_verifier: { type: 'string', description: 'Optional PKCE code_verifier string (RFC 7636: 43-128 unreserved ASCII chars).' },
-        expected_code_challenge: { type: 'string', description: 'Optional expected base64url SHA-256 PKCE S256 code_challenge to compare against derived_code_challenge.' },
-        now_epoch: { type: 'number', description: 'Optional Unix epoch seconds reference timestamp for deterministic exp/nbf checks (defaults to current time).' }
+        token: { type: 'string', maxLength: 16000, description: 'Optional JWT (with or without Bearer prefix).' },
+        expected_resource: { type: 'string', maxLength: 2048, description: 'Optional expected RFC 8707 aud URI.' },
+        expected_issuer: { type: 'string', maxLength: 2048, description: 'Optional expected iss URI.' },
+        required_scope: { type: 'string', maxLength: 1024, description: 'Optional required scope(s).' },
+        code_verifier: { type: 'string', maxLength: 256, description: 'Optional PKCE code_verifier (43-128 chars).' },
+        expected_code_challenge: { type: 'string', maxLength: 256, description: 'Optional expected S256 code_challenge.' },
+        now_epoch: { type: 'number', description: 'Optional Unix epoch seconds for exp/nbf.' }
       },
       additionalProperties: false
     },
@@ -1485,14 +1494,14 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'convert_mcp_stdio_to_http',
-    description: 'Offline converter and secret auditor transforming local stdio .mcp.json / claude_desktop_config.json (mcpServers) into remote Streamable HTTP configs (Claude Code, Cursor, Claude Desktop mcp-remote, VS Code Copilot), an IdP+stack server snippet, and a migration checklist. Detects static env secrets (*_SECRET, *_TOKEN, *_KEY, *_PASSWORD, *_DSN, STRIPE_API_KEY, GITHUB_TOKEN, DATABASE_URL, OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY) and inline CLI credential flags; canonicalizes target_url. Use when: migrating a working local stdio .mcp.json to a hosted remote Streamable HTTP MCP endpoint. Not for: debugging broken JSON syntax/WSL paths in an existing client config (diagnose_mcp_client_config) or analyzing legacy /sse (2024-11-05) server routes (analyze_mcp_sse_migration).',
+    description: 'Convert local stdio .mcp.json to Streamable HTTP client configs + snippet; flags hardcoded secrets (offline). Use when: migrating working stdio to HTTP. Not for: broken JSON/WSL debug (diagnose_mcp_client_config) or legacy /sse upgrades (analyze_mcp_sse_migration).',
     inputSchema: {
       type: 'object',
       properties: {
-        config_json: { type: 'string', description: 'Raw JSON string of local stdio .mcp.json or claude_desktop_config.json containing a non-empty mcpServers object (max 100000 chars).' },
-        target_url: { type: 'string', description: 'Optional target Streamable HTTP MCP endpoint URL (e.g. https://mcp.example.com/mcp). Defaults to https://mcp.example.com/mcp.' },
-        idp_preset: { type: 'string', enum: ['auth0', 'workos', 'entra', 'okta', 'custom'], description: 'Optional OAuth 2.1 IdP preset for the generated server snippet (default: auth0).' },
-        server_stack: { type: 'string', enum: ['express', 'cloudflare', 'fastapi'], description: 'Optional target server stack for the generated RFC 9728 + Streamable HTTP snippet (default: express).' }
+        config_json: { type: 'string', maxLength: 100000, description: 'Local stdio .mcp.json with mcpServers.' },
+        target_url: { type: 'string', maxLength: 2048, description: 'Optional target /mcp HTTPS URL.' },
+        idp_preset: { type: 'string', maxLength: 32, enum: ['auth0', 'workos', 'entra', 'okta', 'custom'], description: 'IdP preset (default auth0).' },
+        server_stack: { type: 'string', maxLength: 32, enum: ['express', 'cloudflare', 'fastapi'], description: 'Server stack (default express).' }
       },
       required: ['config_json'],
       additionalProperties: false
@@ -1507,12 +1516,13 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'simulate_mcp_transport_error',
-    description: 'Deterministic MCP Streamable HTTP transport error simulator and root-cause diagnostician for redirect downgrades (301/302/307), missing Access-Control-Expose-Headers: Mcp-Session-Id, blocked CORS OPTIONS preflights, comma-joined RFC 9728 WWW-Authenticate bugs, JSON-RPC 2.0 error codes (-32700 to -32001), HTTP 406/415/5xx failures, and SSE proxy buffering. Returns score (0-100), severity, verdict, affected_clients, spec_violations, checks, copyable fix_snippet (express/cloudflare/fastapi/nginx), and summary. Use when: reproducing a named failure preset or triaging an HTTP status + error body/JSON-RPC code to get a stack-specific fix. Not for: scoring a full 7-check curl -i header capture (audit_mcp_http_headers) or assessing legacy /sse route migration risk (analyze_mcp_sse_migration).',
+    description: 'Simulate/triage MCP HTTP failures (307, CORS, 401, JSON-RPC, SSE buffering) with fix snippet. Use when: reproducing error presets or HTTP status+body. Not for: full curl -i audits (audit_mcp_http_headers) or /sse route migration (analyze_mcp_sse_migration).',
     inputSchema: {
       type: 'object',
       properties: {
         scenario: {
           type: 'string',
+          maxLength: 64,
           enum: [
             'redirect_307_downgrade',
             'missing_expose_session',
@@ -1522,24 +1532,25 @@ const PUBLIC_MCP_TOOLS = [
             'sse_proxy_buffering',
             'custom'
           ],
-          description: 'Transport failure scenario preset to simulate, or "custom" to diagnose raw http_status/headers/body.'
+          description: 'Failure preset or "custom".'
         },
         http_status: {
           type: 'integer',
           minimum: 100,
           maximum: 599,
-          description: 'Optional HTTP response status code (100-599), e.g. 200, 307, 308, 400, 401, 403, 406, 502.'
+          description: 'Optional HTTP status (100-599).'
         },
         headers: {
-          description: 'Optional HTTP response headers as either a JSON object ({ "header": "value" }) or raw curl -i header text (max 20000 chars).'
+          description: 'Optional response headers object or raw curl -i text.'
         },
         body: {
-          description: 'Optional HTTP response body string or JSON-RPC error object (max 40000 chars).'
+          description: 'Optional response body string or JSON-RPC error object.'
         },
         stack: {
           type: 'string',
+          maxLength: 32,
           enum: ['express', 'cloudflare', 'fastapi', 'nginx'],
-          description: 'Target server/proxy stack for the copyable fix_snippet (default: express).'
+          description: 'Fix snippet stack (default express).'
         }
       },
       additionalProperties: false
@@ -1554,12 +1565,13 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'analyze_mcp_sse_migration',
-    description: 'Deterministic legacy SSE (2024-11-05) to Streamable HTTP (2025-06-18+) migration risk analyzer covering 9 breaking-change checks: endpoint topology, trailing-slash hazards, deprecated /sse routing, Mcp-Session-Id header, MCP-Protocol-Version negotiation, DELETE session teardown, RFC 9728 OAuth 2.1 PRM flag, CORS Access-Control-Expose-Headers, and proxy buffering/resumability. Returns risk_score (0-100), risk_tier, verdict, protocol_diff, checks[], copyable migration_snippet (typescript/fastapi/nginx), and summary. Use when: migrating an older dual-endpoint /sse + /messages MCP server to unified /mcp Streamable HTTP. Not for: converting a local stdio .mcp.json (convert_mcp_stdio_to_http) or triaging runtime HTTP/JSON-RPC errors (simulate_mcp_transport_error).',
+    description: '9-check legacy /sse (2024-11-05) to Streamable HTTP /mcp risk analyzer with risk_score and TS/FastAPI/nginx snippet. Use when: migrating dual-endpoint /sse+/messages servers. Not for: stdio .mcp.json migration (convert_mcp_stdio_to_http) or runtime error triage (simulate_mcp_transport_error).',
     inputSchema: {
       type: 'object',
       properties: {
         preset: {
           type: 'string',
+          maxLength: 32,
           enum: [
             'express_sse',
             'python_fastmcp',
@@ -1568,36 +1580,39 @@ const PUBLIC_MCP_TOOLS = [
             'dual_bridge',
             'custom'
           ],
-          description: 'Legacy SSE or dual-mode bridge preset to analyze, or "custom" to inspect explicit paths and boolean flags.'
+          description: 'SSE preset or "custom".'
         },
         sse_path: {
           type: 'string',
-          description: 'Legacy SSE stream path (or unified Streamable HTTP endpoint path), e.g. "/sse" or "/mcp". Must start with "/".'
+          maxLength: 256,
+          description: 'SSE/MCP path starting with "/".'
         },
         messages_path: {
           type: 'string',
-          description: 'Legacy POST messages path (or unified Streamable HTTP endpoint path), e.g. "/messages", "/messages/", or "/mcp". Must start with "/".'
+          maxLength: 256,
+          description: 'POST messages/MCP path starting with "/".'
         },
         has_session_header: {
           type: 'boolean',
-          description: 'Whether the server issues and validates the Mcp-Session-Id HTTP header instead of ?sessionId= query parameters.'
+          description: 'Uses Mcp-Session-Id header.'
         },
         has_protocol_version: {
           type: 'boolean',
-          description: 'Whether the server validates the MCP-Protocol-Version HTTP header (2025-06-18 / 2026-06-18).'
+          description: 'Validates MCP-Protocol-Version header.'
         },
         has_delete_session: {
           type: 'boolean',
-          description: 'Whether DELETE /mcp is implemented for explicit session teardown (200/204 or 405).'
+          description: 'Supports DELETE /mcp teardown.'
         },
         has_oauth_prm: {
           type: 'boolean',
-          description: 'Whether RFC 9728 /.well-known/oauth-protected-resource metadata and WWW-Authenticate challenges are served.'
+          description: 'Serves RFC 9728 PRM metadata.'
         },
         stack: {
           type: 'string',
+          maxLength: 32,
           enum: ['typescript', 'fastapi', 'nginx'],
-          description: 'Target stack for the copyable migration_snippet: "typescript", "fastapi", or "nginx".'
+          description: 'Migration snippet stack.'
         }
       },
       additionalProperties: false
@@ -1612,12 +1627,13 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'design_mcp_oauth_scopes',
-    description: 'Deterministic MCP OAuth 2.1 least-privilege scope matrix & step-up auth designer for presets (saas_billing, github_ops, db_rw, healthcare_pii, multitenant_admin) or custom tool arrays (flags *, admin:all, empty scopes, contradictory readOnlyHint/destructiveHint, shared read/write, missing step-up auth, unnamespaced scopes, sprawl, non-HTTPS URIs). Outputs score (0-100), rating, scopes_supported[], prm_scopes_fragment, comma-bug-free step_up_403_header, findings[], enforcement_snippet (express/cloudflare/fastapi), and summary. Use when: mapping individual MCP tools to OAuth scopes and step-up policies before coding auth checks. Not for: choosing DCR vs CIMD client registration (advise_mcp_client_registration), generating full PRM bundles (generate_rfc9728_prm_bundle), or scoring all 10 readiness pillars (score_mcp_readiness).',
+    description: 'Design MCP OAuth 2.1 least-privilege scope matrices, 403 step-up headers, and middleware (offline). Use when: mapping per-tool scopes. Not for: DCR/CIMD (advise_mcp_client_registration), PRM bundles (generate_rfc9728_prm_bundle), or readiness (score_mcp_readiness).',
     inputSchema: {
       type: 'object',
       properties: {
         preset: {
           type: 'string',
+          maxLength: 32,
           enum: [
             'saas_billing',
             'github_ops',
@@ -1626,23 +1642,22 @@ const PUBLIC_MCP_TOOLS = [
             'multitenant_admin',
             'custom'
           ],
-          description: 'MCP OAuth scope matrix preset to lint and generate artifacts for, or "custom" with an explicit tools array.'
+          description: 'Scope preset or "custom".'
         },
         tools: {
           type: 'array',
-          description: 'Custom array of tool definitions ({ name, scopes, readOnlyHint?, destructiveHint?, stepUp? }). Overrides preset tools when supplied.',
+          maxItems: 100,
+          description: 'Custom tools [{name, scopes, readOnlyHint?, destructiveHint?, stepUp?}].',
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string', description: 'Tool name (e.g. "issue_refund").' },
-              scopes: {
-                description: 'Required OAuth scopes as an array of strings or space/comma-separated string.'
-              },
-              readOnlyHint: { type: 'boolean', description: 'Whether the tool is read-only (alias: readOnly).' },
+              name: { type: 'string', maxLength: 128, description: 'Tool name.' },
+              scopes: { description: 'OAuth scopes array or string.' },
+              readOnlyHint: { type: 'boolean', description: 'Read-only flag.' },
               readOnly: { type: 'boolean', description: 'Alias for readOnlyHint.' },
-              destructiveHint: { type: 'boolean', description: 'Whether the tool is destructive (alias: destructive).' },
+              destructiveHint: { type: 'boolean', description: 'Destructive flag.' },
               destructive: { type: 'boolean', description: 'Alias for destructiveHint.' },
-              stepUp: { type: 'boolean', description: 'Whether step-up auth (acr_values/max_age) is enforced (alias: step_up).' },
+              stepUp: { type: 'boolean', description: 'Step-up auth flag.' },
               step_up: { type: 'boolean', description: 'Alias for stepUp.' }
             },
             required: ['name'],
@@ -1651,12 +1666,14 @@ const PUBLIC_MCP_TOOLS = [
         },
         resource_url: {
           type: 'string',
-          description: 'Canonical MCP resource URL (e.g. "https://billing-mcp.example.com/mcp"). Must be a valid http(s) URL.'
+          maxLength: 2048,
+          description: 'Canonical MCP http(s) resource URL.'
         },
         stack: {
           type: 'string',
+          maxLength: 32,
           enum: ['express', 'cloudflare', 'fastapi'],
-          description: 'Target stack for the copyable enforcement_snippet: "express", "cloudflare", or "fastapi".'
+          description: 'Enforcement snippet stack.'
         }
       },
       additionalProperties: false
@@ -1671,12 +1688,13 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'advise_mcp_client_registration',
-    description: 'Deterministic MCP OAuth 2.1 client registration advisor comparing CIMD (Client ID Metadata Documents), RFC 7591 DCR, hybrid, and static pre-registration. Lints non-loopback http:// and wildcard redirect URIs, open DCR without rate limits/IAT, unsafe token_endpoint_auth_method, missing PKCE S256, IPv4-mapped IPv6 SSRF ([::ffff:a9fe:a9fe]) on CIMD URLs, overbroad scopes, and non-HTTPS AS issuers. Returns score (0-100), rating, mode, findings[], checks[], cimd_json, dcr_payload, as_metadata, guard_snippet (express/cloudflare/fastapi), and summary. Use when: deciding or linting how OAuth clients register with your authorization server (DCR vs CIMD vs static). Not for: mapping per-tool scopes/step-up (design_mcp_oauth_scopes), auditing RFC 9728 resource metadata (audit_rfc9728_config), or scoring all 10 readiness pillars (score_mcp_readiness).',
+    description: 'Compare/lint MCP OAuth client registration (CIMD/DCR/hybrid/static), redirects, SSRF & PKCE (offline). Use when: picking/linting registration. Not for: scopes (design_mcp_oauth_scopes), PRM audit (audit_rfc9728_config), or readiness (score_mcp_readiness).',
     inputSchema: {
       type: 'object',
       properties: {
         preset: {
           type: 'string',
+          maxLength: 32,
           enum: [
             'public_saas_cimd',
             'enterprise_auth0_dcr',
@@ -1685,38 +1703,43 @@ const PUBLIC_MCP_TOOLS = [
             'misconfigured_open_dcr',
             'custom'
           ],
-          description: 'Client registration preset to evaluate, or "custom" with explicit fields.'
+          description: 'Registration preset or "custom".'
         },
         mode: {
           type: 'string',
+          maxLength: 16,
           enum: ['cimd', 'dcr', 'hybrid', 'prereg'],
-          description: 'Registration strategy override: "cimd", "dcr", "hybrid", or "prereg".'
+          description: 'Registration mode override.'
         },
         redirect_uris: {
           type: 'array',
-          description: 'OAuth redirect URIs to validate (HTTPS or RFC 8252 loopback http://, no wildcards).',
-          items: { type: 'string' }
+          maxItems: 50,
+          description: 'OAuth redirect URIs to validate.',
+          items: { type: 'string', maxLength: 2048 }
         },
         rate_limit_enabled: {
           type: 'boolean',
-          description: 'Whether POST /register enforces per-IP rate limiting and TTL eviction for DCR.'
+          description: 'DCR per-IP rate limit enabled.'
         },
         pkce_s256: {
           type: 'boolean',
-          description: 'Whether PKCE S256 is strictly enforced (rejecting plain or missing challenges).'
+          description: 'Strict PKCE S256 enforced.'
         },
         token_endpoint_auth_method: {
           type: 'string',
-          description: 'OAuth token_endpoint_auth_method (e.g. "none", "private_key_jwt", "client_secret_post").'
+          maxLength: 64,
+          description: 'OAuth token_endpoint_auth_method.'
         },
         cimd_client_id_url: {
           type: 'string',
-          description: 'CIMD client_id metadata document URL to validate for HTTPS, path, and SSRF safety (incl. [::ffff:a9fe:a9fe]).'
+          maxLength: 2048,
+          description: 'CIMD client_id metadata URL.'
         },
         stack: {
           type: 'string',
+          maxLength: 32,
           enum: ['express', 'cloudflare', 'fastapi'],
-          description: 'Target stack for the copyable guard_snippet: "express", "cloudflare", or "fastapi".'
+          description: 'Guard snippet stack.'
         }
       },
       additionalProperties: false
@@ -1731,12 +1754,13 @@ const PUBLIC_MCP_TOOLS = [
   },
   {
     name: 'score_mcp_readiness',
-    description: 'Weighted 10-dimension MCP production readiness scorecard (1:1 parity with Tool #30) evaluating PRM discovery, RFC 8707 aud exact match, PKCE S256, least-privilege scopes & 403 insufficient_scope, DCR/CIMD safety, CORS & Access-Control-Expose-Headers: Mcp-Session-Id, 308 trailing-slash handling, tool-poisoning & IPv6 SSRF protection, schema token budget hygiene, and Streamable HTTP vs legacy SSE. Returns weighted score (0-100 or null if all N/A), band (PRODUCTION READY/NEEDS WORK/HIGH RISK/N/A), counts, prioritized remediation_roadmap[] linked to live EN tools (#21-#29), and summary. Use when: producing an executive rollout scorecard across all 10 readiness pillars from a preset or pass/partial/fail/na flags. Not for: deep payload checks on raw OpenAPI specs (diagnose_openapi_mcp_migration), curl -i headers (audit_mcp_http_headers), JWTs (inspect_mcp_jwt_pkce), or tools/list JSON (scan_mcp_tool_poisoning).',
+    description: 'Weighted 10-dimension MCP readiness scorecard (0-100, band, roadmap; offline). Use when: scoring 10 pillars from preset/flags. Not for: OpenAPI (diagnose_openapi_mcp_migration), headers (audit_mcp_http_headers), JWTs (inspect_mcp_jwt_pkce), or poisoning (scan_mcp_tool_poisoning).',
     inputSchema: {
       type: 'object',
       properties: {
         preset: {
           type: 'string',
+          maxLength: 32,
           enum: [
             'mvp_local',
             'public_oauth_saas',
@@ -1745,11 +1769,11 @@ const PUBLIC_MCP_TOOLS = [
             'hardened_reference',
             'custom'
           ],
-          description: 'Reference compliance profile preset, or "custom" with explicit dimensions.'
+          description: 'Readiness preset or "custom".'
         },
         dimensions: {
           type: 'object',
-          description: 'Optional status overrides keyed by dimension ID (prm, aud, pkce, scopes, dcr, cors, slash, poison, budget, transport) with values "pass", "partial", "fail", or "na".',
+          description: 'Dimension overrides (prm, aud, pkce, scopes, dcr, cors, slash, poison, budget, transport).',
           properties: {
             prm: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
             aud: { type: 'string', enum: ['pass', 'partial', 'fail', 'na'] },
@@ -7949,7 +7973,7 @@ function handlePublicMcpRpc(rpc, baseUrl) {
             title: 'ActionBridge & SymReferee MCP',
             version: '2.2.0'
           },
-          instructions: 'ActionBridge & SymReferee MCP exposes 22 deterministic read-only tools across 2 distinct domains (zero LLM calls, zero server-side storage). Domain 1 — ActionBridge MCP Migration, OAuth 2.1 & Security (18 tools): OpenAPI/prompt migration (diagnose_openapi_mcp_migration for OpenAPI specs; generate_mcp_migration_plan for phased roadmaps; convert_gpt_prompt_to_skill_md for SKILL.md + .mcp.json); RFC 9728 / JWT / headers (audit_rfc9728_config to validate existing PRM+PKCE config; generate_rfc9728_prm_bundle to author new PRM JSON & middleware; inspect_mcp_jwt_pkce for offline JWT/PKCE S256 checks; audit_mcp_http_headers for pasted curl -i wire headers); Security & schemas (audit_mcp_tool_security for combined .mcp.json + tools/list posture; scan_mcp_tool_poisoning for tools/list-only A-F poisoning CI gate; audit_mcp_token_budget for context-window bloat; diff_mcp_tool_schemas for before/after PR diffs); Transport & client configs (diagnose_mcp_client_config to debug broken .mcp.json; convert_mcp_stdio_to_http to migrate local stdio to Streamable HTTP; analyze_mcp_sse_migration for legacy /sse 2024-11-05 risk; simulate_mcp_transport_error for failure presets/JSON-RPC error triage); Authorization & readiness (design_mcp_oauth_scopes for per-tool scope matrices & step-up auth; advise_mcp_client_registration for DCR vs CIMD vs static; score_mcp_readiness for a weighted 10-dimension rollout scorecard). Domain 2 — SymReferee Academic Manuscript Suite (4 companion tools): audit_physics_latex (read-only 8-check lint), autofix_physics_latex (auto-repair returning edited .tex), audit_si_units_latex (8-check SI unit hygiene), and audit_bibtex_citations (BibTeX/DOI/.tex cross-ref audit). Each tool description includes explicit Use when: and Not for: scope boundaries.'
+          instructions: 'ActionBridge & SymReferee MCP exposes 22 deterministic read-only tools across 2 domains (offline, zero storage). Domain 1 — ActionBridge MCP Migration, OAuth 2.1 & Security (18 tools): Migration (diagnose_openapi_mcp_migration, generate_mcp_migration_plan, convert_gpt_prompt_to_skill_md); RFC 9728/JWT/Headers (audit_rfc9728_config, generate_rfc9728_prm_bundle, inspect_mcp_jwt_pkce, audit_mcp_http_headers); Security/Schemas (audit_mcp_tool_security, scan_mcp_tool_poisoning, audit_mcp_token_budget, diff_mcp_tool_schemas); Transport/Configs (diagnose_mcp_client_config, convert_mcp_stdio_to_http, analyze_mcp_sse_migration, simulate_mcp_transport_error); Auth/Readiness (design_mcp_oauth_scopes, advise_mcp_client_registration, score_mcp_readiness). Domain 2 — SymReferee Academic Manuscript Suite (4 companion tools): audit_physics_latex, autofix_physics_latex, audit_si_units_latex, audit_bibtex_citations. Every tool includes explicit Use when: and Not for: boundaries.'
         }
       }
     };
