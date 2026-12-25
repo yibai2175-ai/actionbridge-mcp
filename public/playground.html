@@ -1952,6 +1952,7 @@
                 <button type="button" class="preset-btn broken" id="btn-preset-broken">Broken / Poisoned</button>
                 <button type="button" class="preset-btn dogfood hidden" id="btn-preset-dogfood">Self-Audit Live 22 Tools</button>
                 <button type="button" class="preset-btn advisory hidden" id="btn-preset-advisory" title="Triggers both HTTPS_DOWNGRADE_REDIRECT and BROWSER_ORIGIN_BLOCKED advisory warnings">Broken 307 + Origin 403</button>
+                <button type="button" class="preset-btn advisory hidden" id="btn-preset-ssrf-imds" title="Triggers SSRF_METADATA_TARGET advisory warning (IMDS 169.254.169.254)">IMDS SSRF (169.254.169.254)</button>
               </div>
 
               <div class="pg-field-label-row">
@@ -3270,6 +3271,16 @@
                   scopes_supported: ['mcp:read', 'mcp:tools']
                 }, null, 2)
               }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF (169.254.169.254)',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning (mcp-rfc9728-probe 57e4675 parity)',
+              args: {
+                raw_headers: [
+                  'HTTP/1.1 401 Unauthorized',
+                  'WWW-Authenticate: Bearer resource_metadata="http://169.254.169.254/latest/meta-data/"'
+                ].join('\n')
+              }
             }
           }
         },
@@ -3563,9 +3574,9 @@
           name: 'simulate_mcp_transport_error',
           category: 'Transport Fix',
           catKey: 'security',
-          description: 'Deterministic MCP Streamable HTTP error simulator & root-cause diagnostician. Evaluates 301/302/307 redirects, HTTPS downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors (-32700..-32001), and SSE proxy buffering, emitting a 0-100 score, severity, affected clients, spec violations & copyable fix snippet.',
+          description: 'Deterministic MCP Streamable HTTP error simulator & root-cause diagnostician. Evaluates 301/302/307 redirects, HTTPS downgrades, missing Mcp-Session-Id expose, blocked CORS OPTIONS, WWW-Authenticate comma bugs, JSON-RPC errors (-32700..-32001), and SSE proxy buffering, emitting a 0-100 score, severity, affected clients, spec violations & copyable fix snippet. Includes 3 additive advisory checks (HTTPS_DOWNGRADE_REDIRECT, BROWSER_ORIGIN_BLOCKED, SSRF_METADATA_TARGET; mcp-rfc9728-probe 57e4675 parity).',
           params: [
-            { name: 'scenario', required: false, type: 'string', desc: 'Preset: redirect_307_downgrade, missing_expose_session, options_blocked, www_auth_comma_bug, jsonrpc_error_triage, sse_proxy_buffering, or custom.' },
+            { name: 'scenario', required: false, type: 'string', desc: 'Preset: redirect_307_downgrade, missing_expose_session, options_blocked, www_auth_comma_bug, jsonrpc_error_triage, sse_proxy_buffering, ssrf_metadata_target, or custom.' },
             { name: 'http_status', required: false, type: 'integer', desc: 'Optional HTTP status code (100-599), e.g. 200, 307, 401, 403, 406, 502.' },
             { name: 'headers', required: false, type: 'string | object', desc: 'Optional response headers object or raw curl -i header block.' },
             { name: 'body', required: false, type: 'string | object', desc: 'Optional response body or JSON-RPC error payload.' },
@@ -3594,6 +3605,19 @@
                   'content-type': 'application/json'
                 },
                 stack: 'nginx'
+              }
+            },
+            ssrf_imds: {
+              label: 'IMDS SSRF Metadata -> Express',
+              title: 'Triggers SSRF_METADATA_TARGET advisory warning (mcp-rfc9728-probe 57e4675 parity)',
+              args: {
+                scenario: 'ssrf_metadata_target',
+                http_status: 401,
+                headers: {
+                  'www-authenticate': 'Bearer resource_metadata="http://169.254.169.254/latest/meta-data/"',
+                  'content-type': 'application/json'
+                },
+                stack: 'express'
               }
             }
           }
@@ -3751,6 +3775,7 @@
       var elPresetBroken = document.getElementById('btn-preset-broken');
       var elPresetDogfood = document.getElementById('btn-preset-dogfood');
       var elPresetAdvisory = document.getElementById('btn-preset-advisory');
+      var elPresetSsrfImds = document.getElementById('btn-preset-ssrf-imds');
       var elArgs = document.getElementById('args-input');
       var elJsonErr = document.getElementById('json-error');
       var elSchemaList = document.getElementById('schema-params-list');
@@ -3791,9 +3816,14 @@
           ? 'dogfood'
           : ((kind === 'advisory' && tool && tool.presets && tool.presets.advisory)
             ? 'advisory'
-            : (kind === 'broken' ? 'broken' : 'clean'));
+            : ((kind === 'ssrf_imds' && tool && tool.presets && tool.presets.ssrf_imds)
+              ? 'ssrf_imds'
+              : (kind === 'broken' ? 'broken' : 'clean')));
         if (safeKind === 'advisory') {
           return 'advisory';
+        }
+        if (safeKind === 'ssrf_imds') {
+          return 'ssrf_imds';
         }
         var preset = tool && tool.presets ? tool.presets[safeKind] : null;
         var args = preset && preset.args && typeof preset.args === 'object' ? preset.args : null;
@@ -3815,6 +3845,9 @@
         }
         if ((p === 'advisory' || p === 'broken_307_origin' || p === 'downgrade-origin' || p === '307-origin' || p === '2') && tool && tool.presets && tool.presets.advisory) {
           return 'advisory';
+        }
+        if ((p === 'ssrf_imds' || p === 'ssrf-imds' || p === 'imds' || p === 'ssrf_metadata_target' || p === '3') && tool && tool.presets && tool.presets.ssrf_imds) {
+          return 'ssrf_imds';
         }
         if (tool && tool.presets) {
           var kinds = ['clean', 'broken'];
@@ -3997,11 +4030,14 @@
         var tool = TOOLS[state.activeIndex];
         var hasDogfood = Boolean(tool && tool.presets && tool.presets.dogfood);
         var hasAdvisory = Boolean(tool && tool.presets && tool.presets.advisory);
+        var hasSsrfImds = Boolean(tool && tool.presets && tool.presets.ssrf_imds);
         var safeKind = (kind === 'dogfood' && hasDogfood)
           ? 'dogfood'
           : ((kind === 'advisory' && hasAdvisory)
             ? 'advisory'
-            : (kind === 'broken' ? 'broken' : 'clean'));
+            : ((kind === 'ssrf_imds' && hasSsrfImds)
+              ? 'ssrf_imds'
+              : (kind === 'broken' ? 'broken' : 'clean')));
         state.activePreset = safeKind;
         var preset = tool.presets[safeKind];
         elPresetClean.classList.toggle('active', safeKind === 'clean');
@@ -4021,6 +4057,14 @@
           if (hasAdvisory) {
             elPresetAdvisory.textContent = tool.presets.advisory.label;
             elPresetAdvisory.title = tool.presets.advisory.title || 'Triggers both HTTPS_DOWNGRADE_REDIRECT and BROWSER_ORIGIN_BLOCKED advisory warnings';
+          }
+        }
+        if (elPresetSsrfImds) {
+          elPresetSsrfImds.classList.toggle('hidden', !hasSsrfImds);
+          elPresetSsrfImds.classList.toggle('active', safeKind === 'ssrf_imds');
+          if (hasSsrfImds) {
+            elPresetSsrfImds.textContent = tool.presets.ssrf_imds.label;
+            elPresetSsrfImds.title = tool.presets.ssrf_imds.title || 'Triggers SSRF_METADATA_TARGET advisory warning (IMDS 169.254.169.254)';
           }
         }
         elArgs.value = JSON.stringify(preset.args, null, 2);
@@ -4410,6 +4454,9 @@
       }
       if (elPresetAdvisory) {
         elPresetAdvisory.addEventListener('click', function () { setPreset('advisory'); });
+      }
+      if (elPresetSsrfImds) {
+        elPresetSsrfImds.addEventListener('click', function () { setPreset('ssrf_imds'); });
       }
       elFormat.addEventListener('click', function () {
         clearError();

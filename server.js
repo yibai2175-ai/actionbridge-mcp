@@ -6062,6 +6062,7 @@ function simulateMcpTransportError({
     'www_auth_comma_bug',
     'jsonrpc_error_triage',
     'sse_proxy_buffering',
+    'ssrf_metadata_target',
     'custom'
   ];
   const ALLOWED_STACKS = ['express', 'cloudflare', 'fastapi', 'nginx'];
@@ -6215,6 +6216,14 @@ function simulateMcpTransportError({
         'cache-control': 'public, max-age=60'
       },
       body: 'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n'
+    },
+    ssrf_metadata_target: {
+      http_status: 401,
+      headers: {
+        'content-type': 'application/json',
+        'www-authenticate': 'Bearer resource_metadata="http://169.254.169.254/latest/meta-data/"'
+      },
+      body: JSON.stringify({ error: 'unauthorized', error_description: 'Missing or invalid Bearer token' })
     }
   };
 
@@ -6718,7 +6727,7 @@ function simulateMcpTransportError({
   const cleanChecks = checks.map(({ penalty: _penalty, ...rest }) => rest);
   const checksPassed = cleanChecks.filter((c) => c.passed).length;
 
-  // Additive advisory checks (parity with mcp-rfc9728-probe 3e58d9b; do not alter core score or 7 checks)
+  // Additive advisory checks (parity with mcp-rfc9728-probe 57e4675; do not alter core score or 7 checks)
   const rawSimTarget = String(targetUrl ?? target_url ?? '').trim();
   let simTargetProtocol = 'https:';
   let simTrailingUrl = null;
@@ -6762,7 +6771,39 @@ function simulateMcpTransportError({
     originStatus: simOriginStatus
   });
 
-  const advisoryChecks = [httpsDowngradeCheck, browserOriginCheck];
+  const simRmUrls = [];
+  const extractSimRmUrls = (rawAuthHeader) => {
+    const s = String(rawAuthHeader || '');
+    if (!s) return;
+    const re = /resource_metadata\s*=\s*(?:"([^"]+)"|([^\s,;]+))/gi;
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      const candidate = String(m[1] ?? m[2] ?? '').trim();
+      if (candidate && !simRmUrls.includes(candidate)) simRmUrls.push(candidate);
+    }
+  };
+  for (const b of simRawBlocks) {
+    extractSimRmUrls(b.headers['www-authenticate']);
+  }
+  extractSimRmUrls(effectiveHeaders['www-authenticate']);
+  const simRedirectLocations = [];
+  for (const b of simRawBlocks) {
+    const loc = String(b.headers.location || '').trim();
+    if (loc && !simRedirectLocations.includes(loc)) simRedirectLocations.push(loc);
+  }
+  if (locationVal && !simRedirectLocations.includes(locationVal)) {
+    simRedirectLocations.push(locationVal);
+  }
+  const ssrfMetadataCheck = evaluateSsrfMetadataTargetAdvisory({
+    rmUrls: simRmUrls,
+    prmResource: (parsedBody && typeof parsedBody.resource === 'string') ? parsedBody.resource : null,
+    prmAuthorizationServers: (parsedBody && Array.isArray(parsedBody.authorization_servers)) ? parsedBody.authorization_servers : [],
+    redirectLocations: simRedirectLocations,
+    targetUrl: rawSimTarget || null,
+    baseUrl: simCanonicalUrl || null
+  });
+
+  const advisoryChecks = [httpsDowngradeCheck, browserOriginCheck, ssrfMetadataCheck];
   const warnings = advisoryChecks.filter((c) => c.status === 'FAIL');
 
   return {
@@ -9173,7 +9214,9 @@ function scoreMcpReadiness({
   browserOriginBlocked,
   browser_origin_blocked,
   buriedNormativeConstraints,
-  buried_normative_constraints
+  buried_normative_constraints,
+  ssrfMetadataTarget,
+  ssrf_metadata_target
 } = {}) {
   const BASE_PAGES_URL = 'https://yibai2175-ai.github.io';
   const PLAYGROUND_URL = 'https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/playground';
@@ -9447,6 +9490,7 @@ function scoreMcpReadiness({
   const rawHttpsDowngrade = httpsDowngradeRedirect !== undefined ? httpsDowngradeRedirect : https_downgrade_redirect;
   const rawBrowserOrigin = browserOriginBlocked !== undefined ? browserOriginBlocked : browser_origin_blocked;
   const rawBuriedConstraints = buriedNormativeConstraints !== undefined ? buriedNormativeConstraints : buried_normative_constraints;
+  const rawSsrfMetadata = ssrfMetadataTarget !== undefined ? ssrfMetadataTarget : ssrf_metadata_target;
 
   const parseOptionalBool = (val, label) => {
     if (val === undefined || val === null) return { provided: false, value: false };
@@ -9468,10 +9512,12 @@ function scoreMcpReadiness({
   const httpsDowngradeSig = parseOptionalBool(rawHttpsDowngrade, 'httpsDowngradeRedirect');
   const browserOriginSig = parseOptionalBool(rawBrowserOrigin, 'browserOriginBlocked');
   const buriedSig = parseOptionalBuried(rawBuriedConstraints, 'buriedNormativeConstraints');
+  const ssrfMetadataSig = parseOptionalBool(rawSsrfMetadata, 'ssrfMetadataTarget');
 
   const HTTPS_DOWNGRADE_PENALTY = 5;
   const BROWSER_ORIGIN_PENALTY = 5;
   const BURIED_CONSTRAINT_PENALTY = 5;
+  const SSRF_METADATA_PENALTY = 5;
 
   const edgeAdvisories = [
     {
@@ -9534,6 +9580,26 @@ function scoreMcpReadiness({
       tool_num: '#21',
       tool_name: 'Token Cost & ROI Calculator',
       tool_url: `${BASE_PAGES_URL}/tools/mcp-token-cost-roi-calculator/`
+    },
+    {
+      id: 'SSRF_METADATA_TARGET',
+      dimension: 'poison',
+      title: 'Metadata/discovery URL points to blocked SSRF target',
+      status: ssrfMetadataSig.provided ? (ssrfMetadataSig.value ? 'FAIL' : 'PASS') : 'SKIP',
+      severity: 'warning',
+      penalty: ssrfMetadataSig.value ? SSRF_METADATA_PENALTY : 0,
+      detail: ssrfMetadataSig.provided
+        ? (ssrfMetadataSig.value
+          ? 'OAuth metadata, discovery, PRM, redirect Location, or target URL resolves to a blocked IMDS, cloud metadata, or private/non-public IP target.'
+          : 'No blocked SSRF/IMDS/private metadata target reported.')
+        : 'Optional signal omitted; pass ssrfMetadataTarget (boolean) or run audit_mcp_http_headers to inspect WWW-Authenticate, PRM, and redirect Location URLs.',
+      remediation: ssrfMetadataSig.value
+        ? 'Publish only public HTTPS (or explicit dev loopback: localhost, 127.0.0.1, [::1]) metadata, discovery, and redirect URLs; block IMDS/metadata/private/CGNAT/NAT64/IPv6-ULA/link-local targets (mcp-rfc9728-probe 57e4675 parity). Run audit_mcp_http_headers to locate the exact URL surface.'
+        : null,
+      reproduce_url: `${PLAYGROUND_URL}?tool=audit_mcp_http_headers&preset=ssrf_imds&autorun=1`,
+      tool_num: '#26',
+      tool_name: 'CORS & 308 Simulator',
+      tool_url: `${BASE_PAGES_URL}/tools/mcp-error-cors-redirect-simulator/`
     }
   ];
 
@@ -10469,7 +10535,9 @@ function handlePublicMcpRpc(rpc, baseUrl) {
           browserOriginBlocked: args.browserOriginBlocked,
           browser_origin_blocked: args.browser_origin_blocked,
           buriedNormativeConstraints: args.buriedNormativeConstraints,
-          buried_normative_constraints: args.buried_normative_constraints
+          buried_normative_constraints: args.buried_normative_constraints,
+          ssrfMetadataTarget: args.ssrfMetadataTarget,
+          ssrf_metadata_target: args.ssrf_metadata_target
         });
         out = { ...res, workbenchUrl: `${baseUrl}/playground`, storeUrl: 'https://yibai4.gumroad.com' };
       } else if (name === 'generate_mcp_migration_plan') {

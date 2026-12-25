@@ -5837,7 +5837,8 @@ describe('Wave 53 — score_mcp_readiness Edge Advisories Parity', () => {
       [
         ['HTTPS_DOWNGRADE_REDIRECT', 'SKIP', 0],
         ['BROWSER_ORIGIN_BLOCKED', 'SKIP', 0],
-        ['BURIED_NORMATIVE_CONSTRAINT', 'SKIP', 0]
+        ['BURIED_NORMATIVE_CONSTRAINT', 'SKIP', 0],
+        ['SSRF_METADATA_TARGET', 'SKIP', 0]
       ]
     );
 
@@ -5845,7 +5846,8 @@ describe('Wave 53 — score_mcp_readiness Edge Advisories Parity', () => {
       preset: 'hardened_reference',
       httpsDowngradeRedirect: false,
       browserOriginBlocked: false,
-      buriedNormativeConstraints: 0
+      buriedNormativeConstraints: 0,
+      ssrfMetadataTarget: false
     }, 5302);
     assert.equal(clean.isError, false);
     assert.equal(clean.data.score, 100);
@@ -5856,7 +5858,8 @@ describe('Wave 53 — score_mcp_readiness Edge Advisories Parity', () => {
       [
         ['HTTPS_DOWNGRADE_REDIRECT', 'PASS', 0],
         ['BROWSER_ORIGIN_BLOCKED', 'PASS', 0],
-        ['BURIED_NORMATIVE_CONSTRAINT', 'PASS', 0]
+        ['BURIED_NORMATIVE_CONSTRAINT', 'PASS', 0],
+        ['SSRF_METADATA_TARGET', 'PASS', 0]
       ]
     );
   });
@@ -6029,7 +6032,7 @@ describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pil
     assert.equal(cleanOut.score, 100);
     assert.equal(cleanOut.band, 'PRODUCTION READY');
     assert.equal(cleanOut.warnings.length, 0);
-    assert.ok(Array.isArray(cleanOut.edgeAdvisories) && cleanOut.edgeAdvisories.length === 3);
+    assert.ok(Array.isArray(cleanOut.edgeAdvisories) && cleanOut.edgeAdvisories.length === 4);
 
     const advFnMatch = html.match(/(      function getAdvisorySummary\(parsed\) \{[\s\S]*?\n      \})/);
     assert.ok(advFnMatch, 'Could not extract getAdvisorySummary from playground.html');
@@ -6039,7 +6042,7 @@ describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pil
     const failSummary = advSandbox.getAdvisorySummary(advOut);
     assert.ok(failSummary, 'Expected advisory summary for failing edgeAdvisories');
     assert.equal(failSummary.hasAdvisoryChecks, true);
-    assert.equal(failSummary.totalChecks, 3);
+    assert.equal(failSummary.totalChecks, 4);
     assert.equal(failSummary.warnings.length, 3);
     assert.deepEqual(
       failSummary.ids,
@@ -6049,7 +6052,7 @@ describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pil
     const cleanSummary = advSandbox.getAdvisorySummary(cleanOut);
     assert.ok(cleanSummary, 'Expected advisory summary for clean/skip edgeAdvisories');
     assert.equal(cleanSummary.hasAdvisoryChecks, true);
-    assert.equal(cleanSummary.totalChecks, 3);
+    assert.equal(cleanSummary.totalChecks, 4);
     assert.equal(cleanSummary.warnings.length, 0);
 
     const mdFnMatch = html.match(/(      function buildMarkdownAuditReport\(tool, parsed, meta\) \{[\s\S]*?\n      \})\n\n      if \(elCopyMarkdownReport\)/);
@@ -6079,7 +6082,7 @@ describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pil
       cleanOut,
       { httpStatus: 200, latencyMs: 8, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
     );
-    assert.ok(cleanMd.includes('- **Advisory Warnings:** **PASS (0 warnings; 0 pass, 3 skip)**'), cleanMd);
+    assert.ok(cleanMd.includes('- **Advisory Warnings:** **PASS (0 warnings; 0 pass, 4 skip)**'), cleanMd);
     assert.ok(!cleanMd.includes('[ADVISORY WARN]'), cleanMd);
   });
 
@@ -6113,7 +6116,7 @@ describe('Wave 55 — Playground score_mcp_readiness Edge Advisories Preset, Pil
       explicitClean,
       { httpStatus: 200, latencyMs: 7, origin: 'https://example.com', timestamp: '2026-12-25T00:00:00.000Z' }
     );
-    assert.ok(explicitMd.includes('- **Advisory Warnings:** **PASS (0 warnings; 3 pass, 0 skip)**'), explicitMd);
+    assert.ok(explicitMd.includes('- **Advisory Warnings:** **PASS (0 warnings; 3 pass, 1 skip)**'), explicitMd);
     assert.ok(!explicitMd.includes('[ADVISORY WARN]'), explicitMd);
 
     const noWarningsField = {
@@ -8387,5 +8390,342 @@ describe('Wave 77 — audit_mcp_http_headers SSRF_METADATA_TARGET Advisory Parit
     assert.ok(html.includes('57e4675'));
   });
 });
+
+describe('Wave 79 — simulate_mcp_transport_error & score_mcp_readiness SSRF_METADATA_TARGET + Playground ssrf_imds Presets', () => {
+  const simError = (args, id = 7900) => callTool('simulate_mcp_transport_error', args, id);
+  const scoreReadinessRaw = async (args, id = 7950) => {
+    const rpc = await callMcp('tools/call', { name: 'score_mcp_readiness', arguments: args }, id);
+    const isError = Boolean(rpc.result?.isError);
+    const text = rpc.result?.content?.[0]?.text || '';
+    const data = isError ? null : JSON.parse(text);
+    return { isError, text, data };
+  };
+
+  it('simulate_mcp_transport_error exposes exact 3 advisoryCheck IDs matching probe 57e4675', async () => {
+    const out = await simError({ scenario: 'redirect_307_downgrade' }, 7901);
+    assert.deepEqual(
+      out.advisoryChecks.map((c) => c.id),
+      ['HTTPS_DOWNGRADE_REDIRECT', 'BROWSER_ORIGIN_BLOCKED', 'SSRF_METADATA_TARGET']
+    );
+  });
+
+  it('flags raw header block WWW-Authenticate resource_metadata targeting AWS IMDS 169.254.169.254', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      headers: 'HTTP/1.1 401 Unauthorized\nWWW-Authenticate: Bearer resource_metadata="http://169.254.169.254/latest/meta-data/"'
+    }, 7902);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings[0].surface, 'WWW-Authenticate.resource_metadata');
+    assert.equal(ssrf?.findings[0].host, '169.254.169.254');
+    assert.equal(ssrf?.findings[0].category, 'imds-link-local');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_METADATA_TARGET'));
+  });
+
+  it('flags raw header block unquoted resource_metadata targeting ECS IMDS 169.254.170.2', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      headers: 'HTTP/2 401\nwww-authenticate: Bearer resource_metadata=http://169.254.170.2/v2/credentials'
+    }, 7903);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings[0].host, '169.254.170.2');
+    assert.equal(ssrf?.findings[0].category, 'imds-link-local');
+  });
+
+  it('flags object headers WWW-Authenticate targeting AWS IMDS 169.254.169.254', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 401,
+      headers: {
+        'www-authenticate': 'Bearer resource_metadata="http://169.254.169.254/latest/meta-data/"',
+        'content-type': 'application/json'
+      }
+    }, 7904);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings[0].surface, 'WWW-Authenticate.resource_metadata');
+    assert.equal(ssrf?.findings[0].host, '169.254.169.254');
+  });
+
+  it('flags JSON body PRM.resource targeting cloud metadata hostname metadata.google.internal', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: {
+        resource: 'https://metadata.google.internal/computeMetadata/v1/',
+        authorization_servers: ['https://auth.example.com']
+      }
+    }, 7905);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    const f = ssrf.findings.find((item) => item.surface === 'PRM.resource');
+    assert.ok(f);
+    assert.equal(f.host, 'metadata.google.internal');
+    assert.equal(f.category, 'cloud-metadata-host');
+  });
+
+  it('flags JSON body PRM.authorization_servers[] targeting RFC 1918 private IPs', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        resource: 'https://api.example.com/mcp',
+        authorization_servers: ['https://10.0.0.9/oauth', 'https://192.168.10.5/oauth']
+      })
+    }, 7906);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.deepEqual(
+      ssrf.findings.map((f) => f.surface),
+      ['PRM.authorization_servers[0]', 'PRM.authorization_servers[1]']
+    );
+    assert.ok(ssrf.findings.every((f) => f.category === 'rfc1918-private'));
+  });
+
+  it('flags redirect Location targeting IMDS 169.254.169.254 and metadata.goog across raw blocks', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      headers: [
+        'HTTP/2 308',
+        'location: http://169.254.169.254/latest/meta-data/',
+        '',
+        'HTTP/2 307',
+        'location: https://metadata.goog/computeMetadata/v1/'
+      ].join('\n')
+    }, 7907);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.ok(ssrf.findings.some((f) => f.surface === 'Location' && f.host === '169.254.169.254'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'Location' && f.host === 'metadata.goog'));
+  });
+
+  it('flags redirect Location targeting RFC 6598 CGNAT 100.64.0.1', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 308,
+      headers: { location: 'https://100.64.0.1/mcp' }
+    }, 7908);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'cgnat-rfc6598');
+  });
+
+  it('flags redirect Location targeting RFC 6052 NAT64 [64:ff9b::a9fe:a9fe]', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 308,
+      headers: { location: 'https://[64:ff9b::a9fe:a9fe]/mcp' }
+    }, 7909);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].category, 'nat64-rfc6052');
+    assert.equal(ssrf.findings[0].reason, 'nat64_link_local_or_imds');
+  });
+
+  it('flags redirect Location targeting IPv6 link-local with zone ID [fe80::1%eth0]', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 308,
+      headers: { location: 'http://[fe80::1%eth0]/mcp' }
+    }, 7910);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf.findings[0].host, '[fe80::1%eth0]');
+    assert.equal(ssrf.findings[0].category, 'ipv6-link-local');
+  });
+
+  it('flags explicit target_url pointing to IMDS and resolves relative Location against it', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 308,
+      headers: { location: '/mcp' },
+      target_url: 'https://169.254.169.254/mcp/'
+    }, 7911);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.ok(ssrf.findings.some((f) => f.surface === 'targetUrl' && f.host === '169.254.169.254'));
+    assert.ok(ssrf.findings.some((f) => f.surface === 'Location' && f.host === '169.254.169.254'));
+  });
+
+  it('supports optional ssrf_metadata_target scenario preset triggering SSRF_METADATA_TARGET FAIL', async () => {
+    const out = await simError({ scenario: 'ssrf_metadata_target' }, 7912);
+    assert.equal(out.scenario, 'ssrf_metadata_target');
+    assert.equal(out.http_status, 401);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'FAIL');
+    assert.equal(ssrf?.findings[0].host, '169.254.169.254');
+    assert.ok(out.warnings.some((w) => w.id === 'SSRF_METADATA_TARGET'));
+  });
+
+  it('spares dev loopback hosts (localhost, 127.0.0.1, [::1]) with SSRF_METADATA_TARGET PASS', async () => {
+    for (const [url, id] of [
+      ['http://localhost:3000/mcp', 7913],
+      ['http://127.0.0.1:8080/mcp', 7914],
+      ['http://[::1]:3000/mcp', 7915]
+    ]) {
+      const origin = new URL(url).origin;
+      const out = await simError({
+        scenario: 'custom',
+        http_status: 401,
+        headers: {
+          'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`
+        },
+        body: { resource: url, authorization_servers: [origin] },
+        targetUrl: url
+      }, id);
+      const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+      assert.equal(ssrf?.status, 'PASS', url);
+      assert.equal(out.warnings.filter((w) => w.id === 'SSRF_METADATA_TARGET').length, 0, url);
+    }
+  });
+
+  it('passes public HTTPS URLs with SSRF_METADATA_TARGET PASS and 0 SSRF warnings', async () => {
+    const out = await simError({
+      scenario: 'custom',
+      http_status: 401,
+      headers: {
+        'www-authenticate': 'Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource"'
+      },
+      body: {
+        resource: 'https://api.example.com/mcp',
+        authorization_servers: ['https://auth.example.com']
+      },
+      targetUrl: 'https://api.example.com/mcp'
+    }, 7916);
+    const ssrf = out.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'PASS');
+    assert.deepEqual(ssrf?.findings, []);
+    assert.equal(out.warnings.length, 0);
+  });
+
+  it('preserves exact core 7-check score/severity/verdict invariance on existing scenarios', async () => {
+    const redirect = await simError({ scenario: 'redirect_307_downgrade' }, 7917);
+    assert.equal(redirect.checks.length, 7);
+    assert.equal(redirect.score, 30);
+    assert.equal(redirect.severity, 'CRITICAL');
+    assert.equal(redirect.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'PASS');
+
+    const comma = await simError({ scenario: 'www_auth_comma_bug' }, 7918);
+    assert.equal(comma.checks.length, 7);
+    assert.equal(comma.score, 65);
+    assert.equal(comma.severity, 'HIGH');
+    assert.equal(comma.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'PASS');
+
+    const expose = await simError({ scenario: 'missing_expose_session' }, 7919);
+    assert.equal(expose.checks.length, 7);
+    assert.equal(expose.score, 85);
+    assert.equal(expose.severity, 'WARN');
+    assert.equal(expose.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'SKIP');
+  });
+
+  it('score_mcp_readiness keeps exact backward-compatible score/verdict when ssrf_metadata_target is omitted', async () => {
+    const res = await scoreReadinessRaw({ preset: 'hardened_reference' }, 7951);
+    assert.equal(res.isError, false);
+    assert.equal(res.data.score, 100);
+    assert.equal(res.data.base_score, 100);
+    assert.equal(res.data.advisory_penalty, 0);
+    assert.equal(res.data.band, 'PRODUCTION READY');
+    assert.equal(res.data.warnings.length, 0);
+    const ssrf = res.data.edgeAdvisories.find((a) => a.id === 'SSRF_METADATA_TARGET');
+    assert.equal(ssrf?.status, 'SKIP');
+    assert.equal(ssrf?.penalty, 0);
+  });
+
+  it('score_mcp_readiness applies -5 penalty and probe 57e4675 remediation when ssrf_metadata_target is true', async () => {
+    const res = await scoreReadinessRaw({
+      preset: 'hardened_reference',
+      ssrf_metadata_target: true
+    }, 7952);
+    assert.equal(res.isError, false);
+    assert.equal(res.data.base_score, 100);
+    assert.equal(res.data.advisory_penalty, 5);
+    assert.equal(res.data.score, 95);
+    assert.equal(res.data.band, 'NEEDS WORK');
+    assert.deepEqual(res.data.warnings.map((w) => w.id), ['SSRF_METADATA_TARGET']);
+    assert.match(res.data.warnings[0].remediation, /57e4675/);
+    assert.match(res.data.warnings[0].remediation, /audit_mcp_http_headers/);
+    assert.equal(res.data.remediation_roadmap[0].id, 'SSRF_METADATA_TARGET');
+    assert.equal(res.data.remediation_roadmap[0].gain, 5);
+  });
+
+  it('score_mcp_readiness supports ssrfMetadataTarget false (PASS) and rejects non-boolean values', async () => {
+    const clean = await scoreReadinessRaw({
+      preset: 'hardened_reference',
+      ssrfMetadataTarget: false
+    }, 7953);
+    assert.equal(clean.isError, false);
+    assert.equal(clean.data.score, 100);
+    assert.equal(clean.data.edgeAdvisories.find((a) => a.id === 'SSRF_METADATA_TARGET')?.status, 'PASS');
+
+    const bad = await scoreReadinessRaw({
+      preset: 'hardened_reference',
+      ssrf_metadata_target: 'yes'
+    }, 7954);
+    assert.equal(bad.isError, true);
+  });
+
+  it('score_mcp_readiness stacks all 4 advisories cleanly (100 - 20 = 80)', async () => {
+    const res = await scoreReadinessRaw({
+      preset: 'hardened_reference',
+      https_downgrade_redirect: true,
+      browser_origin_blocked: true,
+      buried_normative_constraints: true,
+      ssrf_metadata_target: true
+    }, 7955);
+    assert.equal(res.isError, false);
+    assert.equal(res.data.base_score, 100);
+    assert.equal(res.data.advisory_penalty, 20);
+    assert.equal(res.data.score, 80);
+    assert.equal(res.data.warnings.length, 4);
+    assert.deepEqual(
+      res.data.warnings.map((w) => w.id),
+      ['HTTPS_DOWNGRADE_REDIRECT', 'BROWSER_ORIGIN_BLOCKED', 'BURIED_NORMATIVE_CONSTRAINT', 'SSRF_METADATA_TARGET']
+    );
+  });
+
+  it('playground.html exposes ssrf_imds preset on both audit_mcp_http_headers and simulate_mcp_transport_error with valid JS and deep-link round-trip', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'playground.html'), 'utf8');
+    assert.ok(html.includes('id="btn-preset-ssrf-imds"'), 'Missing btn-preset-ssrf-imds button');
+
+    const toolsMatch = html.match(/var TOOLS = (\[[\s\S]*?\n      \]);/);
+    assert.ok(toolsMatch, 'TOOLS array missing from playground.html');
+    const tools = vm.runInNewContext(toolsMatch[1]);
+
+    const headerTool = tools.find((t) => t.name === 'audit_mcp_http_headers');
+    assert.ok(headerTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on audit_mcp_http_headers');
+    assert.equal(Object.keys(headerTool.presets).length, 4);
+    assert.equal(headerTool.presets.ssrf_imds.label, 'IMDS SSRF (169.254.169.254)');
+    const headerOut = await callTool('audit_mcp_http_headers', headerTool.presets.ssrf_imds.args, 7960);
+    assert.equal(headerOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+
+    const simTool = tools.find((t) => t.name === 'simulate_mcp_transport_error');
+    assert.ok(simTool?.presets?.ssrf_imds?.args, 'Missing ssrf_imds preset on simulate_mcp_transport_error');
+    assert.equal(Object.keys(simTool.presets).length, 3);
+    assert.equal(simTool.presets.ssrf_imds.label, 'IMDS SSRF Metadata -> Express');
+    const simOut = await simError(simTool.presets.ssrf_imds.args, 7961);
+    assert.equal(simOut.advisoryChecks.find((c) => c.id === 'SSRF_METADATA_TARGET')?.status, 'FAIL');
+
+    const resolveFnMatch = html.match(/(      function resolvePresetKind\(tool, rawPreset\) \{[\s\S]*?\n      \})/);
+    const keyFnMatch = html.match(/(      function getPresetQueryKey\(tool, kind\) \{[\s\S]*?\n      \})/);
+    assert.ok(resolveFnMatch && keyFnMatch, 'Missing preset URL helpers');
+    const sandbox = {};
+    vm.runInNewContext(`${resolveFnMatch[1]}\n${keyFnMatch[1]}`, sandbox);
+    assert.equal(sandbox.resolvePresetKind(headerTool, 'ssrf_imds'), 'ssrf_imds');
+    assert.equal(sandbox.getPresetQueryKey(headerTool, 'ssrf_imds'), 'ssrf_imds');
+    assert.equal(sandbox.resolvePresetKind(simTool, 'ssrf_imds'), 'ssrf_imds');
+    assert.equal(sandbox.getPresetQueryKey(simTool, 'ssrf_imds'), 'ssrf_imds');
+
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+      .filter((m) => !/type\s*=\s*["']application\/ld\+json["']/i.test(m[1] || ''));
+    assert.ok(scripts.length >= 1, 'Expected inline JS script block');
+    for (const [idx, m] of scripts.entries()) {
+      assert.doesNotThrow(() => new vm.Script(m[2], { filename: `playground-w79-inline-${idx}.js` }));
+    }
+  });
+});
+
 
 
