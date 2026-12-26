@@ -393,6 +393,7 @@ const state = {
     kWaves: 14,
     pattern: 'interferogram',
     sweepAccum: 0,
+    autoSweep: false,
     cacheKey: '',
     cache: null,
     tileCanvasesDark: null,
@@ -12084,12 +12085,48 @@ function renderKarmanVortex(c, theme) {
 // ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
+const PLAIN_MODEL_GUIDE = {
+  dct: {
+    heading: 'Drag the slider to see how many cosine waves rebuild an 8×8 block',
+    step: 'Start here: move "Retained DCT Waves K" down to 1, then slowly back up to 64.',
+    notes: [
+      'Left grid: the 64 cosine-wave patterns JPEG combines. Smooth waves sit top-left; fine checkerboard details sit bottom-right.',
+      'Top right: the reference block next to a reconstruction built from only the first K waves.',
+      'Bottom right: how much signal energy each wave adds. Most of the visible shape appears in the first 10 to 15 waves.'
+    ]
+  }
+};
+
 function renderControlsAndTelemetry() {
   const meta = MODEL_META[state.activeModel];
   document.getElementById('model-title').textContent = meta.title;
   document.getElementById('model-desc').textContent = meta.desc;
   document.getElementById('btn-sim-action').textContent = meta.actionLabel;
   document.getElementById('btn-sim-play').textContent = state.playing ? 'Pause' : 'Play';
+
+  const headingEl = document.getElementById('lab-heading');
+  const stepEl = document.getElementById('lab-step-hint');
+  const notesEl = document.getElementById('lab-reading-notes');
+  const guide = PLAIN_MODEL_GUIDE[state.activeModel];
+  if (headingEl) {
+    headingEl.textContent = guide ? guide.heading : meta.title;
+  }
+  if (stepEl) {
+    stepEl.textContent = guide ? guide.step : meta.desc;
+  }
+  if (notesEl) {
+    notesEl.innerHTML = '';
+    if (guide && Array.isArray(guide.notes)) {
+      for (const line of guide.notes) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        notesEl.appendChild(li);
+      }
+      notesEl.parentElement.classList.remove('hidden');
+    } else {
+      notesEl.parentElement.classList.add('hidden');
+    }
+  }
 
   const offerCta = document.getElementById('sandbox-offer-cta');
   const offer = OFFER_CATALOG[meta.offerKey] || OFFER_CATALOG.pack01;
@@ -12099,12 +12136,18 @@ function renderControlsAndTelemetry() {
     offerCta.textContent = offer.cta;
   }
 
+  const primarySlot = document.getElementById('primary-control-slot');
   const container = document.getElementById('controls-sliders');
+  if (primarySlot) primarySlot.innerHTML = '';
   container.innerHTML = '';
+  let placedPrimary = false;
 
   const addRange = (id, label, min, max, step, val, fmt, onChange) => {
+    const isPrimary = Boolean(primarySlot && !placedPrimary);
+    if (isPrimary) placedPrimary = true;
+
     const item = document.createElement('div');
-    item.className = 'slider-item';
+    item.className = isPrimary ? 'primary-slider' : 'slider-item';
     const head = document.createElement('div');
     head.className = 'slider-head';
     const lbl = document.createElement('label');
@@ -12131,7 +12174,8 @@ function renderControlsAndTelemetry() {
     });
 
     item.append(head, input);
-    container.appendChild(item);
+    if (isPrimary) primarySlot.appendChild(item);
+    else container.appendChild(item);
   };
 
   if (state.activeModel === 'photonic') {
@@ -12166,6 +12210,7 @@ function renderControlsAndTelemetry() {
   } else if (state.activeModel === 'dct') {
     addRange('ctrl-k-waves', 'Retained DCT Waves K', 1, 64, 1, state.dct.kWaves, (v) => `${Math.round(v)} / 64`, (v) => {
       state.dct.kWaves = Math.round(v);
+      state.dct.autoSweep = false;
     });
 
     const item = document.createElement('div');
@@ -12924,16 +12969,20 @@ function tick(ts) {
       if (tanSlider) tanSlider.value = String(state.calculus.tangentT);
       if (tanVal) tanVal.textContent = state.calculus.tangentT.toFixed(2);
       updateTelemetryOnly();
-    } else if (state.activeModel === 'dct') {
+    } else if (state.activeModel === 'dct' && state.dct.autoSweep) {
       state.dct.sweepAccum += dt;
       if (state.dct.sweepAccum >= 0.13) {
         state.dct.sweepAccum = 0;
-        state.dct.kWaves = state.dct.kWaves >= 64 ? 1 : state.dct.kWaves + 1;
-        const kSlider = document.getElementById('ctrl-k-waves');
-        const kVal = document.getElementById('ctrl-k-waves-val');
-        if (kSlider) kSlider.value = String(state.dct.kWaves);
-        if (kVal) kVal.textContent = `${state.dct.kWaves} / 64`;
-        updateTelemetryOnly();
+        if (state.dct.kWaves >= 64) {
+          state.dct.autoSweep = false;
+        } else {
+          state.dct.kWaves += 1;
+          const kSlider = document.getElementById('ctrl-k-waves');
+          const kVal = document.getElementById('ctrl-k-waves-val');
+          if (kSlider) kSlider.value = String(state.dct.kWaves);
+          if (kVal) kVal.textContent = `${state.dct.kWaves} / 64`;
+          updateTelemetryOnly();
+        }
       }
     } else if (state.activeModel === 'bloch') {
       state.bloch.simTime += dt * 0.85;
@@ -13394,9 +13443,12 @@ function renderLatexAuditReport(data, modeLabel) {
   }
 
   if (data.recommendedPack) {
-    document.getElementById('rec-pack-title').textContent = data.recommendedPack.name;
-    document.getElementById('rec-pack-price').textContent = data.recommendedPack.price;
-    document.getElementById('rec-pack-reason').textContent = data.recommendedPack.reason;
+    const recTitle = document.getElementById('rec-pack-title');
+    const recPrice = document.getElementById('rec-pack-price');
+    const recReason = document.getElementById('rec-pack-reason');
+    if (recTitle) recTitle.textContent = data.recommendedPack.name;
+    if (recPrice) recPrice.textContent = data.recommendedPack.price;
+    if (recReason) recReason.textContent = data.recommendedPack.reason;
     const recKey = data.recommendedPack.offerKey || data.recommendedPack.id || 'pack02';
     const recOffer = OFFER_CATALOG[recKey] || OFFER_CATALOG.pack02;
     const recCta = document.getElementById('rec-pack-cta');
@@ -13612,15 +13664,26 @@ function recordCanvasVideoClip() {
 function switchTab(tabKey) {
   state.activeTab = tabKey;
   const isSandbox = tabKey === 'sandbox';
-  document.getElementById('panel-sandbox').classList.toggle('hidden', !isSandbox);
-  document.getElementById('panel-linter').classList.toggle('hidden', isSandbox);
+  const sandboxPanel = document.getElementById('panel-sandbox');
+  const linterPanel = document.getElementById('panel-linter');
+  const linterDetails = document.getElementById('lab-linter-section');
+  if (sandboxPanel) sandboxPanel.classList.toggle('hidden', !isSandbox);
+  if (linterPanel) linterPanel.classList.toggle('hidden', isSandbox);
+  if (!isSandbox && linterDetails) {
+    linterDetails.open = true;
+    linterDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   const btnSandbox = document.getElementById('tab-btn-sandbox');
   const btnLinter = document.getElementById('tab-btn-linter');
-  btnSandbox.classList.toggle('active', isSandbox);
-  btnLinter.classList.toggle('active', !isSandbox);
-  btnSandbox.setAttribute('aria-selected', String(isSandbox));
-  btnLinter.setAttribute('aria-selected', String(!isSandbox));
+  if (btnSandbox) {
+    btnSandbox.classList.toggle('active', isSandbox);
+    btnSandbox.setAttribute('aria-selected', String(isSandbox));
+  }
+  if (btnLinter) {
+    btnLinter.classList.toggle('active', !isSandbox);
+    btnLinter.setAttribute('aria-selected', String(!isSandbox));
+  }
 }
 
 function selectModel(modelKey) {
@@ -13647,11 +13710,15 @@ function selectModel(modelKey) {
 function applyTheme(themeKey) {
   state.themeKey = themeKey === 'paper' ? 'paper' : 'dark';
   const isPaper = state.themeKey === 'paper';
-  document.getElementById('studio-shell').classList.toggle('paper-mode', isPaper);
+  const shell = document.getElementById('studio-shell');
+  if (shell) shell.classList.toggle('paper-mode', isPaper);
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('paper-mode', isPaper);
+  }
   const btn = document.getElementById('btn-theme-toggle');
   if (btn) {
     btn.setAttribute('aria-pressed', String(isPaper));
-    btn.textContent = isPaper ? 'Theme: Lecture Paper ↔ Dark Cinema' : 'Theme: Dark Cinema ↔ Lecture Paper';
+    btn.textContent = isPaper ? 'Switch to Dark' : 'Switch to Light Paper';
   }
 }
 
@@ -13756,6 +13823,7 @@ function handleModelAction() {
   } else if (state.activeModel === 'dct') {
     state.dct.kWaves = 1;
     state.dct.sweepAccum = 0;
+    state.dct.autoSweep = true;
     state.playing = true;
     document.getElementById('btn-sim-play').textContent = 'Pause';
     renderControlsAndTelemetry();
@@ -13924,6 +13992,7 @@ function resetCurrentModel() {
   } else if (state.activeModel === 'dct') {
     state.dct.kWaves = 14;
     state.dct.pattern = 'interferogram';
+    state.dct.autoSweep = false;
   } else if (state.activeModel === 'bloch') {
     state.bloch.omega = 3.4;
     state.bloch.gamma1 = 0.22;
@@ -14109,7 +14178,13 @@ function initLab() {
     document.getElementById('btn-sim-play').textContent = state.playing ? 'Pause' : 'Play';
   });
   document.getElementById('btn-jump-linter').addEventListener('click', () => {
-    switchTab('linter');
+    const linterDetails = document.getElementById('lab-linter-section');
+    const linterPanel = document.getElementById('panel-linter');
+    if (linterPanel) linterPanel.classList.remove('hidden');
+    if (linterDetails) {
+      linterDetails.open = true;
+      linterDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     if (!document.getElementById('latex-input').value.trim()) {
       document.getElementById('latex-input').value = SAMPLE_TOPOLOGICAL_LATEX;
     }

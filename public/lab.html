@@ -3,33 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Interactive Lab — Yibai Studio × ActionBridge Labs</title>
-  <meta name="description" content="v6.5 real-time 24-model 60fps browser physics, Foucault pendulum Coriolis precession, D2Q9 Kármán vortex street CFD, orbital three-body choreography, Ising phase transitions, quantum tunneling, electromagnetism, relativity, chaos, optics, Fourier, mechanics, oscillators, crypto, and ML optimization sandbox with Dark Cinema / Lecture Paper toggle, 1080p PNG/WebM export, and an 8-check Physics LaTeX Drift Linter." />
+  <title>Interactive Lab — Yibai Studio</title>
+  <meta name="description" content="Interactive STEM Lab v6.5: 24-Model 60fps Canvas sandbox for Fourier/DCT cosine waves, fluid vortices, orbital mechanics, quantum tunneling, and an optional 8-check LaTeX notation linter." />
   <link rel="canonical" href="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Yibai Studio × ActionBridge Labs" />
-  <meta property="og:title" content="Interactive Lab v6.5 — 24-Model 60fps Physics Sandbox &amp; 8-Check LaTeX Linter" />
-  <meta property="og:description" content="Manipulate Foucault pendulum Coriolis precession, 2D D2Q9 Lattice-Boltzmann Kármán vortex shedding, symplectic three-body choreographies, 2D Ising phase transitions, Schrödinger quantum tunneling, Maxwell FDTD waves, Schwarzschild lensing, and Lorenz chaos live at 60fps." />
+  <meta property="og:site_name" content="Yibai Studio" />
+  <meta property="og:title" content="Interactive STEM Lab v6.5 — 24-Model 60fps Canvas" />
+  <meta property="og:description" content="Drag a single slider to see how cosine waves rebuild an 8x8 image block, plus 23 other browser simulations." />
   <meta property="og:url" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
   <meta property="og:image" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/og/og-lab.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Interactive STEM Lab v6.5 &amp; Physics LaTeX Drift Linter" />
-  <meta name="twitter:description" content="Free zero-login 24-model 60fps Canvas sandbox with 1080p PNG/WebM export and deterministic 8-check LaTeX drift linter." />
+  <meta name="twitter:title" content="Interactive STEM Lab v6.5 — 24-Model 60fps Canvas" />
+  <meta name="twitter:description" content="Quiet browser-based simulations with direct slider controls and no signup." />
   <meta name="twitter:image" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/og/og-lab.png" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "Yibai Studio Interactive STEM Lab v6.5 & Physics LaTeX Drift Linter",
+    "name": "Yibai Studio Interactive STEM Lab v6.5",
     "url": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Web",
     "isAccessibleForFree": true,
     "creator": {
       "@type": "Organization",
-      "name": "Yibai Studio × ActionBridge Labs",
+      "name": "Yibai Studio",
       "email": "yibai2175@gmail.com"
     },
     "subjectOf": [
@@ -56,507 +56,697 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="/index.css" />
   <style>
-    .nav-links a.active {
-      color: var(--accent-primary);
-      font-weight: 700;
-      position: relative;
+    :root {
+      --bg: #0f1115;
+      --surface: #161920;
+      --surface-alt: #1b1f28;
+      --border: #262b36;
+      --text: #e6e8ec;
+      --text-muted: #98a2b3;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --danger: #f87171;
+      --warn: #fbbf24;
+      --ok: #34d399;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
 
-    .nav-links a.active::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: -6px;
-      height: 2px;
-      background: var(--accent-primary);
-      border-radius: 2px;
+    body.paper-mode {
+      --bg: #faf8f5;
+      --surface: #ffffff;
+      --surface-alt: #f3efe8;
+      --border: #ddd8ce;
+      --text: #18181b;
+      --text-muted: #52525b;
+      --accent: #1d4ed8;
+      --accent-soft: rgba(29, 78, 216, 0.08);
+      --danger: #b91c1c;
+      --warn: #b45309;
+      --ok: #047857;
     }
 
-    .lab-hero {
-      background: linear-gradient(160deg, #050814 0%, #0b1428 58%, #0f1c36 100%);
-      color: #f8fafc;
-      padding: 36px 0 28px;
-      border-bottom: 1px solid #1e293b;
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
 
-    .lab-hero .hero-kicker {
-      color: #38bdf8;
-      margin-bottom: 10px;
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .lab-hero h1 {
-      color: #f8fafc;
-      margin-bottom: 12px;
+    a {
+      color: var(--accent);
+      text-decoration: none;
     }
 
-    .lab-hero .hero-lead {
-      color: #cbd5e1;
+    a:hover {
+      text-decoration: underline;
     }
 
-    .lab-hero .hero-metrics {
-      border-top-color: #1e293b;
+    .container {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 20px;
     }
 
-    .lab-hero .metric-val {
-      color: #f8fafc;
+    .hidden {
+      display: none !important;
     }
 
-    .lab-hero .metric-lbl {
-      color: #94a3b8;
+    /* Quiet hairline top bar */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
     }
 
-    .lab-workspace {
-      background: #060a17;
-      color: #e2e8f0;
-      padding: 28px 0 48px;
-      min-height: 760px;
-    }
-
-    .lab-tabs-bar {
+    .topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-    }
-
-    .lab-tabs {
-      display: inline-flex;
-      background: #0c1427;
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-md);
-      padding: 4px;
-      gap: 4px;
+      gap: 16px;
+      min-height: 48px;
+      padding-top: 8px;
+      padding-bottom: 8px;
       flex-wrap: wrap;
     }
 
-    .lab-tab {
-      background: transparent;
-      border: none;
-      color: #94a3b8;
-      font-family: inherit;
-      font-size: 13.5px;
+    .brand-mark {
+      color: var(--text);
+      font-size: 14px;
       font-weight: 600;
-      padding: 9px 16px;
-      border-radius: 7px;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      letter-spacing: -0.01em;
     }
 
-    .lab-tab:hover {
-      color: #f8fafc;
+    .brand-mark:hover {
+      text-decoration: none;
+      color: var(--accent);
     }
 
-    .lab-tab.active {
-      background: #132240;
-      color: #38bdf8;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
     }
 
-    /* Dark Editorial Studio Shell */
+    .nav-links a {
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    .nav-links a:hover,
+    .nav-links a.active {
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .nav-links a.active {
+      font-weight: 600;
+    }
+
+    /* Focused above-the-fold layout */
+    main {
+      padding: 20px 0 40px;
+    }
+
     .studio-shell {
-      background: #0a1122;
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-md);
-      padding: 18px;
-      box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55);
-      transition: background-color 0.2s ease, border-color 0.2s ease;
+      display: block;
     }
 
-    .studio-shell.paper-mode {
-      background: #f4efe4;
-      border-color: #d6cfc0;
-      color: #0f172a;
+    .page-intro {
+      margin-bottom: 14px;
     }
 
-    .studio-toolbar {
+    #lab-heading {
+      margin: 0 0 6px;
+      font-size: clamp(19px, 2.3vw, 24px);
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    #lab-step-hint {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-muted);
+      max-width: 72ch;
+    }
+
+    .canvas-stage-wrap {
+      width: fit-content;
+      max-width: 100%;
+      margin: 0 auto;
+      background: #060914;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    body.paper-mode .canvas-stage-wrap,
+    .studio-shell.paper-mode .canvas-stage-wrap {
+      background: #f5f2eb;
+    }
+
+    #lab-canvas {
+      display: block;
+      width: auto;
+      max-width: 100%;
+      height: auto;
+      max-height: calc(100vh - 230px);
+      aspect-ratio: 16 / 9;
+    }
+
+    /* Primary control right under the canvas */
+    .primary-control-slot {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    .primary-slider {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13.5px;
+    }
+
+    .slider-head label {
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Plain reading notes below the fold */
+    .reading-notes {
+      margin: 26px 0 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      max-width: 72ch;
+    }
+
+    .reading-notes h2 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .reading-notes ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .reading-notes li {
+      margin-bottom: 6px;
+    }
+
+    /* Collapsed accordion panels */
+    .notebook-sections {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    details.lab-section {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      min-width: 0;
+    }
+
+    details.lab-section > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    details.lab-section > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.lab-section > summary::after {
+      content: "+";
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    details.lab-section[open] > summary::after {
+      content: "-";
+    }
+
+    details.lab-section[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-body {
+      padding: 14px;
+      min-width: 0;
+    }
+
+    .model-meta-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 14px;
+      margin-bottom: 6px;
     }
 
-    .model-switcher {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .model-pill {
-      background: #0f1932;
-      color: #cbd5e1;
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-sm);
-      padding: 8px 13px;
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .model-pill:hover {
-      border-color: #38bdf8;
-      color: #f8fafc;
-    }
-
-    .model-pill.active {
-      background: #0c2b4d;
-      border-color: #38bdf8;
-      color: #7dd3fc;
-    }
-
-    .studio-shell.paper-mode .model-pill {
-      background: #ffffff;
-      color: #334155;
-      border-color: #cbd5e1;
-    }
-
-    .studio-shell.paper-mode .model-pill.active {
-      background: #0f4c81;
-      border-color: #0f4c81;
-      color: #ffffff;
-    }
-
-    .studio-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .theme-toggle-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: #101d36;
-      color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: var(--radius-sm);
-      padding: 8px 13px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .theme-toggle-btn:hover {
-      border-color: #f59e0b;
-    }
-
-    .studio-shell.paper-mode .theme-toggle-btn {
-      background: #0f172a;
-      color: #faf7f0;
-      border-color: #0f172a;
-    }
-
-    .canvas-stage-wrap {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      border-radius: 8px;
-      overflow: hidden;
-      border: 1px solid #1e293b;
-      background: #050814;
-    }
-
-    .studio-shell.paper-mode .canvas-stage-wrap {
-      border-color: #cbbfa9;
-      background: #faf7f0;
-    }
-
-    #lab-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    .controls-deck {
-      display: grid;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-      gap: 16px;
-      margin-top: 16px;
-    }
-
-    @media (max-width: 920px) {
-      .controls-deck {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .dark-card {
-      background: #0e172d;
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-md);
-      padding: 18px;
-      color: #e2e8f0;
-    }
-
-    .studio-shell.paper-mode .dark-card {
-      background: #ffffff;
-      border-color: #d6cfc0;
-      color: #0f172a;
-    }
-
-    .dark-card h2,
-    .dark-card h3 {
-      margin: 0 0 6px;
-      color: inherit;
-    }
-
-    .dark-muted {
-      color: #94a3b8;
-      font-size: 13.5px;
+    #model-title {
       margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
     }
 
-    .studio-shell.paper-mode .dark-muted {
-      color: #475569;
+    #model-desc {
+      margin: 0 0 12px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      max-width: 72ch;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button.btn,
+    a.btn,
+    .theme-toggle-btn {
+      appearance: none;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.2;
+      padding: 7px 12px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    button.btn:hover,
+    a.btn:hover,
+    .theme-toggle-btn:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+    }
+
+    button.btn-primary {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    button.btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
     }
 
     .slider-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
-      gap: 14px;
-      margin-top: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
     }
 
     .slider-item {
-      background: rgba(5, 8, 20, 0.45);
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-sm);
-      padding: 11px 12px;
-    }
-
-    .studio-shell.paper-mode .slider-item {
-      background: #f9f7f2;
-      border-color: #ded7c8;
-    }
-
-    .slider-head {
       display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 8px;
-      margin-bottom: 8px;
-      font-size: 12.5px;
-      font-weight: 600;
-    }
-
-    .slider-val {
-      font-family: 'JetBrains Mono', monospace;
-      color: #38bdf8;
-      font-size: 12.5px;
-    }
-
-    .studio-shell.paper-mode .slider-val {
-      color: #0f4c81;
-    }
-
-    .slider-item input[type="range"] {
-      width: 100%;
-      accent-color: #38bdf8;
-      cursor: pointer;
-    }
-
-    .studio-shell.paper-mode .slider-item input[type="range"] {
-      accent-color: #0f4c81;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      min-width: 0;
     }
 
     .slider-select {
       width: 100%;
-      background: #091022;
-      color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: 5px;
       padding: 6px 8px;
+      font-family: var(--font-sans);
       font-size: 13px;
-    }
-
-    .studio-shell.paper-mode .slider-select {
-      background: #ffffff;
-      color: #0f172a;
-      border-color: #cbd5e1;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
     }
 
     .telemetry-list {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      margin: 12px 0 14px;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px;
+      margin: 12px 0;
     }
 
-    @media (max-width: 560px) {
-      .telemetry-list {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .telemetry-box {
-      background: rgba(5, 8, 20, 0.45);
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-sm);
-      padding: 9px 11px;
-    }
-
-    .studio-shell.paper-mode .telemetry-box {
-      background: #f9f7f2;
-      border-color: #ded7c8;
+    .telemetry-item {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      min-width: 0;
     }
 
     .telemetry-lbl {
       font-size: 11.5px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      color: #94a3b8;
-    }
-
-    .studio-shell.paper-mode .telemetry-lbl {
-      color: #64748b;
+      color: var(--text-muted);
+      margin-bottom: 2px;
     }
 
     .telemetry-val {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 14px;
-      font-weight: 700;
-      margin-top: 2px;
-      color: #34d399;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: var(--text);
+      word-break: break-word;
     }
 
-    .studio-shell.paper-mode .telemetry-val {
-      color: #0b6343;
+    /* All 24 models & featured strip (folded below fold) */
+    #lab-featured-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      min-width: 0;
     }
 
-    /* Dark Editorial LaTeX Linter */
-    .linter-panel {
-      background: #0a1122;
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-md);
-      padding: 22px;
-      box-shadow: 0 14px 36px rgba(2, 6, 23, 0.45);
+    .featured-strip-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
     }
 
-    .linter-panel .field label {
-      color: #cbd5e1;
+    .featured-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
     }
 
-    .linter-panel .field input,
-    .linter-panel .field textarea {
-      background: #060b18;
-      border-color: #27344d;
-      color: #f8fafc;
+    .featured-chip,
+    .model-pill {
+      appearance: none;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg);
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
     }
 
-    .linter-panel .field input:focus,
-    .linter-panel .field textarea:focus {
-      border-color: #38bdf8;
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
-      background: #070d1d;
+    .featured-chip:hover,
+    .model-pill:hover {
+      border-color: var(--accent);
+      color: var(--text);
     }
 
-    .linter-panel .score-banner {
-      background: #060b18;
-      border-color: #1e293b;
+    .featured-chip.active,
+    .model-pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 500;
     }
 
-    .linter-panel .score-meta {
-      color: #cbd5e1;
+    .studio-toolbar {
+      min-width: 0;
     }
 
-    .linter-panel .tool-chip {
-      background: #0f1a33;
-      border-color: #263552;
-      color: #7dd3fc;
+    .model-switcher {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
     }
 
-    .linter-panel .check-item {
-      background: #0d162c;
-      border-color: #1e293b;
+    /* Optional LaTeX linter inside details */
+    .lab-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
     }
 
-    .linter-panel .check-title {
-      color: #f8fafc;
+    .lab-tab {
+      appearance: none;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      padding: 6px 11px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg);
+      color: var(--text-muted);
+      cursor: pointer;
     }
 
-    .linter-panel .check-detail {
-      color: #cbd5e1;
+    .lab-tab.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 500;
     }
 
-    .linter-panel .check-fix {
-      color: #38bdf8;
-    }
-
-    .funnel-grid {
+    .workbench {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-      gap: 18px;
-      margin-top: 24px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      min-width: 0;
     }
 
-    .funnel-card {
-      background: #0d162c;
-      border: 1px solid #1e293b;
-      border-radius: var(--radius-md);
-      padding: 20px;
+    .linter-panel {
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .funnel-card.highlighted {
-      border-color: #38bdf8;
-      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
-    }
-
-    .funnel-card h3 {
-      margin: 6px 0 4px;
-      font-size: 18px;
-      color: #f8fafc;
-    }
-
-    .funnel-card .price-amt {
-      color: #f8fafc;
-      font-size: 28px;
-      margin: 4px 0;
-    }
-
-    .funnel-card .price-amt span {
-      color: #94a3b8;
-    }
-
-    .funnel-card .feature-list {
-      color: #cbd5e1;
-      margin: 10px 0 4px;
-    }
-
-    .studio-shell,
-    .dark-card,
-    .linter-panel,
-    .funnel-card {
+      gap: 10px;
       min-width: 0;
-      max-width: 100%;
     }
 
-    .lab-tabs,
-    .model-switcher,
-    .studio-actions {
-      max-width: 100%;
+    .linter-panel h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
     }
 
-    .model-pill,
-    .theme-toggle-btn,
-    .lab-tab {
-      max-width: 100%;
-      white-space: normal;
-      text-align: left;
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .field input[type="text"],
+    .field textarea {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .field textarea.mono {
+      font-family: var(--font-mono);
+      line-height: 1.45;
+      resize: vertical;
+    }
+
+    .alert {
+      padding: 9px 12px;
+      border: 1px solid var(--danger);
+      border-radius: 4px;
+      color: var(--danger);
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .score-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      margin-bottom: 10px;
+    }
+
+    .score-num {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .score-meta {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .tools-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .tool-chip {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      color: var(--text-muted);
+    }
+
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .check-item {
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+    }
+
+    .check-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+
+    .check-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .check-detail,
+    .check-fix {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .badge-pass { color: var(--ok); border-color: var(--ok); }
+    .badge-warn { color: var(--warn); border-color: var(--warn); }
+    .badge-critical { color: var(--danger); border-color: var(--danger); }
+    .badge-info { color: var(--accent); border-color: var(--accent); }
+
+    #autofix-summary {
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--accent-soft);
+    }
+
+    /* Quiet single-line footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 18px 0 28px;
+      margin-top: 28px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      color: var(--text-muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
     }
 
     @media (max-width: 640px) {
@@ -564,319 +754,33 @@
         position: static;
       }
 
-      .topbar-inner {
-        padding: 8px 0;
-        gap: 6px 10px;
-        min-height: 0;
+      .container {
+        padding: 0 14px;
       }
 
-      .brand-sub {
-        display: none;
+      main {
+        padding: 14px 0 28px;
       }
 
-      .lab-hero {
-        padding: 20px 0 16px;
+      #lab-canvas {
+        max-height: none;
       }
 
-      .lab-hero .hero-lead {
-        font-size: 14px;
-        line-height: 1.45;
-      }
-
-      .lab-workspace {
-        padding: 14px 0 36px;
-      }
-
-      .lab-tabs-bar {
-        margin-bottom: 12px;
-        gap: 10px;
-      }
-
-      .studio-shell {
-        padding: 10px;
-      }
-
-      .studio-toolbar {
-        margin-bottom: 10px;
-        gap: 10px;
-      }
-
+      .featured-chips,
       .model-switcher {
         flex-wrap: nowrap;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
-        scrollbar-width: thin;
-        width: 100%;
-        gap: 6px;
-        padding-bottom: 6px;
-        scroll-snap-type: x proximity;
+        padding-bottom: 4px;
       }
 
+      .featured-chip,
       .model-pill {
         flex: 0 0 auto;
-        white-space: nowrap;
-        scroll-snap-align: start;
-        padding: 7px 11px;
-        font-size: 12.5px;
       }
 
-      .dark-card,
-      .linter-panel,
-      .funnel-card {
-        padding: 12px;
-      }
-
-      .controls-deck {
-        gap: 12px;
-        margin-top: 12px;
-      }
-    }
-
-    @media (max-width: 480px) {
-      .lab-tabs {
-        display: flex;
-        width: 100%;
-      }
-
-      .lab-tab {
-        flex: 1 1 100%;
-        font-size: 13px;
-        padding: 8px 12px;
-      }
-
-      .studio-actions {
-        width: 100%;
-        gap: 8px;
-      }
-
-      .theme-toggle-btn,
-      .studio-actions .btn {
-        width: 100%;
-        justify-content: center;
-        text-align: center;
-      }
-
-      .slider-grid,
-      .funnel-grid {
-        grid-template-columns: 1fr !important;
-      }
-
-      .panel-head {
-        align-items: flex-start;
-      }
-
-      .linter-panel code,
-      .dark-card code {
-        overflow-wrap: anywhere;
-      }
-    }
-
-    /* Compact 1-Click STEM Promo Bar */
-    .lab-promo-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px 14px;
-      margin: 0 0 18px;
-      padding: 10px 14px;
-      border-radius: var(--radius-md);
-      background: linear-gradient(135deg, #0b162e 0%, #10203f 100%);
-      border: 1px solid #1e3a5f;
-      color: #e2e8f0;
-      min-width: 0;
-      max-width: 100%;
-    }
-
-    .lab-promo-copy {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px 10px;
-      font-size: 13px;
-      line-height: 1.45;
-      color: #cbd5e1;
-      min-width: 0;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-
-    .lab-promo-badge {
-      display: inline-flex;
-      align-items: center;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.42);
-      color: #7dd3fc;
-      flex-shrink: 0;
-    }
-
-    .lab-promo-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      max-width: 100%;
-    }
-
-    .lab-promo-actions .btn {
-      font-size: 12px;
-      padding: 6px 10px;
-      max-width: 100%;
-    }
-
-    .btn-copy-code {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(52, 211, 153, 0.14);
-      border: 1px solid rgba(52, 211, 153, 0.45);
-      color: #6ee7b7;
-      border-radius: var(--radius-sm);
-      padding: 6px 10px;
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
-    }
-
-    .btn-copy-code:hover {
-      background: rgba(52, 211, 153, 0.25);
-      color: #ecfdf5;
-    }
-
-    @media (max-width: 480px) {
-      .lab-promo-bar {
-        padding: 10px 12px;
-      }
-
-      .lab-promo-actions {
-        width: 100%;
-      }
-
-      .lab-promo-actions .btn,
-      .lab-promo-actions .btn-copy-code {
-        flex: 1 1 auto;
-        justify-content: center;
-        text-align: center;
-      }
-    }
-
-    /* Featured Visual Demos quick-jump chip bar */
-    #lab-featured-strip {
-      display: flex;
-      align-items: center;
-      gap: 8px 10px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-      padding: 8px 10px;
-      border-radius: var(--radius-sm);
-      background: rgba(12, 20, 39, 0.9);
-      border: 1px solid #1e293b;
-      min-width: 0;
-      max-width: 100%;
-    }
-
-    .studio-shell.paper-mode #lab-featured-strip {
-      background: #ebe4d5;
-      border-color: #d6cfc0;
-    }
-
-    .featured-strip-label {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: #f59e0b;
-      flex-shrink: 0;
-    }
-
-    .studio-shell.paper-mode .featured-strip-label {
-      color: #92400e;
-    }
-
-    .featured-chips {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      min-width: 0;
-      max-width: 100%;
-      flex: 1 1 0;
-    }
-
-    .featured-chip {
-      background: #101b36;
-      color: #cbd5e1;
-      border: 1px solid #2b3c5c;
-      border-radius: 999px;
-      padding: 5px 11px;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.25;
-      cursor: pointer;
-      max-width: 100%;
-      white-space: nowrap;
-      transition: all 0.15s ease;
-    }
-
-    .featured-chip:hover {
-      border-color: #f59e0b;
-      color: #fef3c7;
-    }
-
-    .featured-chip.active {
-      background: rgba(245, 158, 11, 0.2);
-      border-color: #f59e0b;
-      color: #fde68a;
-    }
-
-    .studio-shell.paper-mode .featured-chip {
-      background: #ffffff;
-      color: #334155;
-      border-color: #cbd5e1;
-    }
-
-    .studio-shell.paper-mode .featured-chip:hover {
-      border-color: #b45309;
-      color: #78350f;
-    }
-
-    .studio-shell.paper-mode .featured-chip.active {
-      background: #b45309;
-      border-color: #b45309;
-      color: #ffffff;
-    }
-
-    @media (max-width: 640px) {
-      #lab-featured-strip {
-        padding: 7px 8px;
-        gap: 6px;
-      }
-
-      .featured-chips {
-        flex: 1 1 100%;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: thin;
-        padding-bottom: 4px;
-        scroll-snap-type: x proximity;
-      }
-
-      .featured-chip {
-        flex: 0 0 auto;
-        scroll-snap-align: start;
-        font-size: 11.5px;
-        padding: 5px 10px;
+      .workbench {
+        grid-template-columns: 1fr;
       }
     }
   </style>
@@ -884,520 +788,202 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <div class="brand">
-        <a href="/showcase" class="brand-mark">Yibai Studio × ActionBridge Labs</a>
-        <span class="brand-sub">Interactive Lab · SymPy · Sci-Viz</span>
-      </div>
+      <a href="/lab" class="brand-mark">Yibai Studio Lab</a>
       <nav class="nav-links" aria-label="Main navigation">
         <a href="/">Workbench</a>
-        <a href="/showcase">Showcase</a>
-        <a href="/lab" class="active" aria-current="page">Interactive Lab</a>
         <a href="/playground">Playground</a>
-        <a href="/claim">Claim Order</a>
+        <a href="/lab" class="active" aria-current="page">Interactive Lab</a>
+        <a href="https://github.com/yibai2175-ai/actionbridge-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
-      <div class="auth-bar">
-        <a href="/showcase#stem-offers" class="btn btn-primary btn-sm">Browse STEM Kits</a>
-      </div>
     </div>
   </header>
 
   <main>
-    <section class="hero lab-hero">
-      <div class="container">
-        <p class="hero-kicker">Yibai Studio · Interactive STEM Lab v6.5 · 24-Model Milestone 60fps Sandbox &amp; Equation Audit Workbench</p>
-        <h1>Interactive 60fps STEM Simulations &amp; 30s Physics LaTeX Drift Linter</h1>
-        <p class="hero-lead">
-          Manipulate Foucault pendulum Coriolis precession, 2D D2Q9 Lattice-Boltzmann Kármán vortex streets, symplectic three-body orbital choreographies (Figure-8, Sun–Earth–Trojan L4/L5, slingshot), 2D Metropolis Monte Carlo Ising ferromagnets vs Onsager exact magnetization, 2D Navier-Stokes Lamb-Oseen vortex pairs, 1D unitary Schrödinger quantum barrier tunneling, 1D Maxwell FDTD waves, quantum harmonic oscillator eigenstates, Schwarzschild black hole lensing, coupled oscillators &amp; beats, Lorenz chaos, double-slit interference, and complex Fourier epicycles directly in your browser—toggle Dark Cinema or Lecture Paper palettes, export a 1080p PNG/WebM clip, or run an 8-check academic audit on your LaTeX equations.
-        </p>
-        <div class="hero-metrics">
-          <div class="metric-item">
-            <span class="metric-val">24-Model 60fps Canvas</span>
-            <span class="metric-lbl">v6.5 milestone · Coriolis, Kármán LBM, three-body, Ising, quantum &amp; relativity</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-val">PNG + 5s WebM Export</span>
-            <span class="metric-lbl">Dark ↔ Paper toggle + 1080p clip capture</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-val">8-Check LaTeX Auto-Fix</span>
-            <span class="metric-lbl">Deterministic audit + 1-click notation repair</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="lab-workspace">
-      <div class="container">
-        <div class="lab-tabs-bar">
-          <div class="lab-tabs" role="tablist" aria-label="Interactive Lab Tools">
-            <button id="tab-btn-sandbox" class="lab-tab active" type="button" role="tab" aria-selected="true" data-tab="sandbox">
-              01 · 24-Model 60fps Physics &amp; Algorithm Sandbox
-            </button>
-            <button id="tab-btn-linter" class="lab-tab" type="button" role="tab" aria-selected="false" data-tab="linter">
-              02 · Free 30s Physics LaTeX &amp; Equation Drift Linter
-            </button>
-          </div>
-          <div class="action-row">
-            <a href="/showcase" class="btn btn-secondary btn-sm">Watch 1080p Video Reels</a>
-            <a href="/claim" class="btn btn-accent btn-sm">Claim Order / Custom Brief</a>
-          </div>
-        </div>
-
-        <div class="lab-promo-bar" aria-label="Verified STEM kit promo codes">
-          <div class="lab-promo-copy">
-            <span class="lab-promo-badge">1-Click STEM Promo</span>
-            <span>All-Access Bundle v6.5 <strong>$45</strong> (reg. $59) &middot; Pack 04 LaTeX + Python Kit <strong>$14</strong> (reg. $19)</span>
-          </div>
-          <div class="lab-promo-actions">
-            <button type="button" class="btn-copy-code" data-copy-code="BUNDLE45" aria-label="Copy promo code BUNDLE45">Copy BUNDLE45</button>
-            <a href="https://yibai4.gumroad.com/l/hrtmnw" class="btn btn-accent btn-sm" target="_blank" rel="noopener noreferrer">Bundle ($45)</a>
-            <button type="button" class="btn-copy-code" data-copy-code="CALC14" aria-label="Copy promo code CALC14">Copy CALC14</button>
-            <a href="https://yibai4.gumroad.com/l/evgdqu" class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer">Pack 04 ($14)</a>
-            <a href="/showcase" class="btn btn-secondary btn-sm">Showcase &rarr;</a>
-          </div>
-        </div>
-
-        <!-- PANEL 1: 60fps HTML5 Canvas Physics & Algorithm Sandbox -->
+    <div class="container">
+      <div id="studio-shell" class="studio-shell">
         <section id="panel-sandbox" role="tabpanel" aria-labelledby="tab-btn-sandbox">
-          <div id="studio-shell" class="studio-shell">
-            <div id="lab-featured-strip" role="group" aria-label="Featured Visual Demos">
-              <span class="featured-strip-label">Featured Visual Demos</span>
-              <div class="featured-chips">
-                <button class="featured-chip" type="button" data-model="dct" aria-pressed="false">8×8 DCT Cosine Waves</button>
-                <button class="featured-chip" type="button" data-model="fourier_epicycles" aria-pressed="false">Fourier Epicycles</button>
-                <button class="featured-chip" type="button" data-model="navier_stokes_karman_vortex" aria-pressed="false">Kármán Vortex LBM</button>
-                <button class="featured-chip" type="button" data-model="foucault_pendulum_coriolis" aria-pressed="false">Foucault Pendulum</button>
-                <button class="featured-chip" type="button" data-model="schrodinger_tunneling" aria-pressed="false">Quantum Tunneling</button>
-                <button class="featured-chip" type="button" data-model="kepler_three_body" aria-pressed="false">Three-Body Choreography</button>
-              </div>
-            </div>
-            <div class="studio-toolbar">
-              <div class="model-switcher" role="group" aria-label="Simulation models">
-                <button class="model-pill active" type="button" data-model="photonic">1. Photonic Time-Reflection</button>
-                <button class="model-pill" type="button" data-model="joukowsky">2. Joukowsky Airfoil Lift</button>
-                <button class="model-pill" type="button" data-model="calculus">3. Shifted Extrema &amp; Conic</button>
-                <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
-                <button class="model-pill" type="button" data-model="bloch">5. Quantum Bloch Lindblad</button>
-                <button class="model-pill" type="button" data-model="ssh">6. Topological SSH Winding</button>
-                <button class="model-pill" type="button" data-model="hofstadter">07 · Hofstadter Butterfly</button>
-                <button class="model-pill" type="button" data-model="ecc">08 · Elliptic Curve Crypto</button>
-                <button class="model-pill" type="button" data-model="mohr">09 · Mohr's Circle &amp; Buckling</button>
-                <button class="model-pill" type="button" data-model="saddle">10 · Saddle Point Escape</button>
-                <button class="model-pill" type="button" data-model="double_pendulum">11 · Double Pendulum Chaos</button>
-                <button class="model-pill" type="button" data-model="fourier_epicycles">12 · Fourier Epicycles</button>
-                <button class="model-pill" type="button" data-model="lorenz_attractor">13 · Lorenz Attractor Chaos</button>
-                <button class="model-pill" type="button" data-model="wave_interference">14 · Double-Slit Interference</button>
-                <button class="model-pill" type="button" data-model="black_hole_lensing">15 · Black Hole Lensing</button>
-                <button class="model-pill" type="button" data-model="coupled_oscillators">16 · Coupled Oscillators</button>
-                <button class="model-pill" type="button" data-model="maxwell_em_wave">17 · Maxwell EM Wave (FDTD)</button>
-                <button class="model-pill" type="button" data-model="quantum_harmonic_oscillator">18 · Quantum Harmonic Osc.</button>
-                <button class="model-pill" type="button" data-model="navier_stokes_vortex">19 · Lamb-Oseen Vortex Pair</button>
-                <button class="model-pill" type="button" data-model="schrodinger_tunneling">20 · Quantum Tunneling (SSF)</button>
-                <button class="model-pill" type="button" data-model="kepler_three_body">21 · Three-Body Choreography</button>
-                <button class="model-pill" type="button" data-model="ising_2d_phase_transition">22 · 2D Ising Phase Transition</button>
-                <button class="model-pill" type="button" data-model="foucault_pendulum_coriolis">23 · Foucault Pendulum</button>
-                <button class="model-pill" type="button" data-model="navier_stokes_karman_vortex">24 · Kármán Vortex Street</button>
-              </div>
-              <div class="studio-actions">
-                <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">
-                  Theme: Dark Cinema ↔ Lecture Paper
-                </button>
-                <button id="btn-download-png" class="btn btn-accent btn-sm" type="button">
-                  Download Free 1080p Preview PNG
-                </button>
-                <button id="btn-record-webm" class="btn btn-primary btn-sm" type="button">
-                  Record 5s 1080p Clip (.webm)
-                </button>
-                <button id="btn-share-model" class="btn btn-secondary btn-sm" type="button">
-                  Copy Share Link
-                </button>
-                <button id="btn-copy-model-link" class="btn btn-secondary btn-sm" type="button">
-                  Copy Model Link
-                </button>
-                <button id="btn-copy-latex-eq" class="btn btn-secondary btn-sm" type="button">
-                  Copy Governing LaTeX Equation
-                </button>
-              </div>
-            </div>
-
-            <div class="canvas-stage-wrap">
-              <canvas id="lab-canvas" width="1920" height="1080" aria-label="Interactive physics and algorithm visualization canvas"></canvas>
-            </div>
-
-            <div class="controls-deck">
-              <div class="dark-card">
-                <div class="panel-head" style="margin-bottom:4px;">
-                  <h2 id="model-title" class="panel-title">Photonic Time-Reflection Boundary</h2>
-                  <div class="action-row">
-                    <button id="btn-sim-action" class="btn btn-primary btn-sm" type="button">Trigger Jump at t = t₀</button>
-                    <button id="btn-sim-play" class="btn btn-secondary btn-sm" type="button">Pause</button>
-                    <button id="btn-sim-reset" class="btn btn-secondary btn-sm" type="button">Reset</button>
-                  </div>
-                </div>
-                <p id="model-desc" class="dark-muted">
-                  Instantaneous refractive index jump n₁ → n₂ conserves spatial wavevector k while splitting the pulse into forward refracted (+v₂) and time-reversed echo (−v₂) modes.
-                </p>
-                <div id="controls-sliders" class="slider-grid"></div>
-              </div>
-
-              <div class="dark-card">
-                <div class="panel-head" style="margin-bottom:4px;">
-                  <h3 class="panel-title">Live Analytical Invariants</h3>
-                  <span class="badge badge-pass">Exact Formula Mode</span>
-                </div>
-                <p class="dark-muted">Computed continuously at 60fps from exact governing laws.</p>
-                <div id="telemetry-list" class="telemetry-list"></div>
-                <div class="action-row">
-                  <a id="sandbox-offer-cta" class="btn btn-primary btn-sm" data-offer="pack01" href="https://yibai4.gumroad.com/l/zndgil" target="_blank" rel="noopener noreferrer">
-                    Get Pack 01 v4.1 ($19 w/ EARLY19)
-                  </a>
-                  <button id="btn-jump-linter" class="btn btn-secondary btn-sm" type="button">
-                    Audit LaTeX Equations →
-                  </button>
-                </div>
-              </div>
-            </div>
+          <div class="page-intro">
+            <h1 id="lab-heading">Drag the slider to see how many cosine waves rebuild an 8×8 block</h1>
+            <p id="lab-step-hint">Start here: move "Retained DCT Waves K" down to 1, then slowly back up to 64.</p>
           </div>
+
+          <div class="canvas-stage-wrap">
+            <canvas id="lab-canvas" width="1920" height="1080" aria-label="Interactive physics and algorithm visualization canvas"></canvas>
+          </div>
+
+          <div id="primary-control-slot" class="primary-control-slot"></div>
+
+          <section class="reading-notes" aria-label="What you are looking at">
+            <h2>What you're looking at</h2>
+            <ul id="lab-reading-notes">
+              <li>Left grid: the 64 cosine-wave patterns JPEG combines. Smooth waves sit top-left; fine checkerboard details sit bottom-right.</li>
+              <li>Top right: the reference block next to a reconstruction built from only the first K waves.</li>
+              <li>Bottom right: how much signal energy each wave adds. Most of the visible shape appears in the first 10 to 15 waves.</li>
+            </ul>
+          </section>
         </section>
 
-        <!-- PANEL 2: Free 30s Physics LaTeX & Equation Drift Linter -->
-        <section id="panel-linter" class="hidden" role="tabpanel" aria-labelledby="tab-btn-linter">
-          <div id="linter-alert" class="alert hidden" role="alert"></div>
-
-          <div class="workbench">
-            <div class="linter-panel">
-              <div class="panel-head">
-                <h2 class="panel-title" style="color:#f8fafc;">1. Paste Physics LaTeX Manuscript</h2>
-                <div class="preset-row">
-                  <button id="btn-load-sample" class="btn btn-secondary btn-sm" type="button">
-                    Load Topological Hamiltonian Sample
-                  </button>
-                  <button id="btn-load-clean-sample" class="btn btn-secondary btn-sm" type="button">
-                    Clean APS Sample
-                  </button>
+        <div class="notebook-sections">
+          <details id="lab-more-controls" class="lab-section">
+            <summary>More parameters &amp; live readouts</summary>
+            <div class="section-body">
+              <div class="model-meta-head">
+                <h2 id="model-title">8×8 2D Cosine Basis</h2>
+                <div class="action-row">
+                  <button id="btn-sim-action" class="btn btn-primary" type="button">Replay</button>
+                  <button id="btn-sim-play" class="btn" type="button">Pause</button>
+                  <button id="btn-sim-reset" class="btn" type="button">Reset</button>
                 </div>
               </div>
-
-              <div class="field">
-                <label for="latex-title">Manuscript / Section Title</label>
-                <input id="latex-title" type="text" maxlength="120" value="SSH & Haldane Topological Hamiltonian Draft" />
-              </div>
-
-              <div class="field">
-                <label for="latex-input">LaTeX Source (Equations, Prose &amp; Symbols)</label>
-                <textarea id="latex-input" class="mono" rows="15" placeholder="Paste your LaTeX equations or click 'Load Topological Hamiltonian Sample'..."></textarea>
-              </div>
-
-              <div class="action-row" style="flex-wrap:wrap;">
-                <button id="btn-run-latex-audit" class="btn btn-primary" type="button">Run 8-Check Equation Audit</button>
-                <button id="btn-autofix-latex" class="btn btn-accent" type="button">Auto-Fix LaTeX Issues ✨</button>
-                <button id="btn-copy-latex" class="btn btn-secondary btn-sm" type="button">Copy .tex</button>
-                <button id="btn-download-latex" class="btn btn-secondary btn-sm" type="button">Download .tex</button>
-                <button id="btn-clear-latex" class="btn btn-ghost btn-sm" type="button">Clear</button>
+              <p id="model-desc">
+                Explore how weighted sums of 64 2D cosine basis functions approximate an 8×8 image block.
+              </p>
+              <div id="controls-sliders" class="slider-grid"></div>
+              <div id="telemetry-list" class="telemetry-list"></div>
+              <div class="action-row">
+                <button id="btn-jump-linter" class="btn" type="button">Open LaTeX linter</button>
               </div>
             </div>
+          </details>
 
-            <div class="linter-panel">
-              <div class="panel-head">
-                <h2 class="panel-title" style="color:#f8fafc;">2. 8-Check Referee Audit Report</h2>
-                <span id="audit-engine-badge" class="badge badge-info">Ready</span>
+          <details id="lab-share-export" class="lab-section">
+            <summary>Theme, export &amp; share</summary>
+            <div class="section-body">
+              <div class="action-row">
+                <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">Switch to Light Paper</button>
+                <button id="btn-download-png" class="btn" type="button">Download PNG</button>
+                <button id="btn-record-webm" class="btn" type="button">Record 5s WebM</button>
+                <button id="btn-share-model" class="btn" type="button">Copy Share Link</button>
+                <button id="btn-copy-model-link" class="btn" type="button">Copy Model Link</button>
+                <button id="btn-copy-latex-eq" class="btn" type="button">Copy Governing LaTeX Equation</button>
               </div>
+            </div>
+          </details>
 
-              <div id="latex-empty">
-                <p class="dark-muted" style="margin-bottom:14px;">
-                  Click <strong>Load Topological Hamiltonian Sample</strong> or paste your own paper draft on the left, then click <strong>Run 8-Check Equation Audit</strong> or <strong>Auto-Fix LaTeX Issues ✨</strong>.
-                </p>
-                <div class="check-list">
-                  <div class="check-item">
-                    <div class="check-top"><span class="badge badge-info">8 Checks</span><span class="check-title">What this deterministic referee linter catches &amp; repairs</span></div>
-                    <p class="check-detail">1. Balanced math delimiters &amp; environments · 2. Drifting symbols &amp; subscripts · 3. Vector notation mixing (\vec vs \mathbf) · 4. Italic dx/dt vs \mathrm{d}x · 5. Unclosed \left/\right &amp; [A, B] commutators · 6. Missing \label{eq:...} · 7. Two-column PRB overflow risk (&gt;75 tokens) · 8. Dropped \hbar, k_B, c &amp; unit mismatches.</p>
-                  </div>
+          <details id="lab-all-models" class="lab-section">
+            <summary>All 24 simulations</summary>
+            <div class="section-body">
+              <div id="lab-featured-strip" role="group" aria-label="Featured Visual Demos">
+                <span class="featured-strip-label">Featured Visual Demos</span>
+                <div class="featured-chips">
+                  <button class="featured-chip" type="button" data-model="dct" aria-pressed="false">8×8 DCT Cosine Waves</button>
+                  <button class="featured-chip" type="button" data-model="fourier_epicycles" aria-pressed="false">Fourier Epicycles</button>
+                  <button class="featured-chip" type="button" data-model="navier_stokes_karman_vortex" aria-pressed="false">Kármán Vortex LBM</button>
+                  <button class="featured-chip" type="button" data-model="foucault_pendulum_coriolis" aria-pressed="false">Foucault Pendulum</button>
+                  <button class="featured-chip" type="button" data-model="schrodinger_tunneling" aria-pressed="false">Quantum Tunneling</button>
+                  <button class="featured-chip" type="button" data-model="kepler_three_body" aria-pressed="false">Three-Body Choreography</button>
                 </div>
               </div>
+              <div class="studio-toolbar">
+                <div class="model-switcher" role="group" aria-label="Simulation models">
+                  <button class="model-pill active" type="button" data-model="photonic">1. Photonic Time-Reflection</button>
+                  <button class="model-pill" type="button" data-model="joukowsky">2. Joukowsky Airfoil Lift</button>
+                  <button class="model-pill" type="button" data-model="calculus">3. Shifted Extrema &amp; Conic</button>
+                  <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
+                  <button class="model-pill" type="button" data-model="bloch">5. Quantum Bloch Lindblad</button>
+                  <button class="model-pill" type="button" data-model="ssh">6. Topological SSH Winding</button>
+                  <button class="model-pill" type="button" data-model="hofstadter">07 · Hofstadter Butterfly</button>
+                  <button class="model-pill" type="button" data-model="ecc">08 · Elliptic Curve Crypto</button>
+                  <button class="model-pill" type="button" data-model="mohr">09 · Mohr's Circle &amp; Buckling</button>
+                  <button class="model-pill" type="button" data-model="saddle">10 · Saddle Point Escape</button>
+                  <button class="model-pill" type="button" data-model="double_pendulum">11 · Double Pendulum Chaos</button>
+                  <button class="model-pill" type="button" data-model="fourier_epicycles">12 · Fourier Epicycles</button>
+                  <button class="model-pill" type="button" data-model="lorenz_attractor">13 · Lorenz Attractor Chaos</button>
+                  <button class="model-pill" type="button" data-model="wave_interference">14 · Double-Slit Interference</button>
+                  <button class="model-pill" type="button" data-model="black_hole_lensing">15 · Black Hole Lensing</button>
+                  <button class="model-pill" type="button" data-model="coupled_oscillators">16 · Coupled Oscillators</button>
+                  <button class="model-pill" type="button" data-model="maxwell_em_wave">17 · Maxwell EM Wave (FDTD)</button>
+                  <button class="model-pill" type="button" data-model="quantum_harmonic_oscillator">18 · Quantum Harmonic Osc.</button>
+                  <button class="model-pill" type="button" data-model="navier_stokes_vortex">19 · Lamb-Oseen Vortex Pair</button>
+                  <button class="model-pill" type="button" data-model="schrodinger_tunneling">20 · Quantum Tunneling (SSF)</button>
+                  <button class="model-pill" type="button" data-model="kepler_three_body">21 · Three-Body Choreography</button>
+                  <button class="model-pill" type="button" data-model="ising_2d_phase_transition">22 · 2D Ising Phase Transition</button>
+                  <button class="model-pill" type="button" data-model="foucault_pendulum_coriolis">23 · Foucault Pendulum</button>
+                  <button class="model-pill" type="button" data-model="navier_stokes_karman_vortex">24 · Kármán Vortex Street</button>
+                </div>
+              </div>
+            </div>
+          </details>
 
-              <div id="latex-results" class="hidden">
-                <div id="autofix-summary" class="hidden" style="background:#0b2538;border:1px solid #38bdf8;border-radius:8px;padding:12px;margin-bottom:12px;color:#e0f2fe;font-size:13px;"></div>
-                <div class="score-banner">
-                  <div>
-                    <div class="telemetry-lbl">Manuscript Notation Readiness</div>
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;">
-                      <div id="latex-score" class="score-num" style="color:#f8fafc;">-- / 100</div>
-                      <span id="latex-verdict-badge" class="badge badge-info">UNDECIDED</span>
+          <details id="lab-linter-section" class="lab-section">
+            <summary>Optional: Physics LaTeX drift linter</summary>
+            <div class="section-body">
+              <div class="lab-tabs hidden" role="tablist" aria-label="Lab views">
+                <button id="tab-btn-sandbox" class="lab-tab active" type="button" role="tab" aria-selected="true" data-tab="sandbox">Simulation</button>
+                <button id="tab-btn-linter" class="lab-tab" type="button" role="tab" aria-selected="false" data-tab="linter">LaTeX Linter</button>
+              </div>
+
+              <section id="panel-linter" role="tabpanel" aria-labelledby="tab-btn-linter">
+                <div id="linter-alert" class="alert hidden" role="alert"></div>
+                <div class="workbench">
+                  <div class="linter-panel">
+                    <h3>1. Paste LaTeX source</h3>
+                    <div class="action-row">
+                      <button id="btn-load-sample" class="btn" type="button">Load sample draft</button>
+                      <button id="btn-load-clean-sample" class="btn" type="button">Load clean sample</button>
+                    </div>
+                    <div class="field">
+                      <label for="latex-title">Title</label>
+                      <input id="latex-title" type="text" maxlength="120" value="SSH & Haldane Topological Hamiltonian Draft" />
+                    </div>
+                    <div class="field">
+                      <label for="latex-input">LaTeX source</label>
+                      <textarea id="latex-input" class="mono" rows="12" placeholder="Paste LaTeX equations or load a sample draft..."></textarea>
+                    </div>
+                    <div class="action-row">
+                      <button id="btn-run-latex-audit" class="btn btn-primary" type="button">Run 8-check audit</button>
+                      <button id="btn-autofix-latex" class="btn" type="button">Auto-fix LaTeX issues</button>
+                      <button id="btn-copy-latex" class="btn" type="button">Copy .tex</button>
+                      <button id="btn-download-latex" class="btn" type="button">Download .tex</button>
+                      <button id="btn-clear-latex" class="btn" type="button">Clear</button>
                     </div>
                   </div>
-                  <div id="latex-summary-meta" class="score-meta">0 equations · 0 symbols</div>
-                </div>
 
-                <div id="latex-symbols-strip" class="tools-strip"></div>
-                <div id="latex-checks-list" class="check-list"></div>
-
-                <div id="latex-recommended-banner" class="dark-card" style="margin-top:14px;border-color:#38bdf8;">
-                  <div class="panel-head" style="margin-bottom:6px;">
-                    <strong id="rec-pack-title" style="color:#7dd3fc;">Recommended Next Step</strong>
-                    <span id="rec-pack-price" class="promo-pill">$24</span>
+                  <div class="linter-panel">
+                    <div class="model-meta-head">
+                      <h3>2. Audit report</h3>
+                      <span id="audit-engine-badge" class="badge badge-info">Ready</span>
+                    </div>
+                    <div id="latex-empty">
+                      <p class="check-detail">Checks delimiter balance, drifting symbols, vector notation consistency, differential formatting, unclosed \left/\right pairs, missing \label tags, long two-column lines, and dropped physical constants.</p>
+                    </div>
+                    <div id="latex-results" class="hidden">
+                      <div id="autofix-summary" class="hidden"></div>
+                      <div class="score-banner">
+                        <div>
+                          <div class="telemetry-lbl">Notation readiness</div>
+                          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
+                            <span id="latex-score" class="score-num">-- / 100</span>
+                            <span id="latex-verdict-badge" class="badge badge-info">UNDECIDED</span>
+                          </div>
+                        </div>
+                        <div id="latex-summary-meta" class="score-meta">0 equations · 0 symbols</div>
+                      </div>
+                      <div id="latex-symbols-strip" class="tools-strip"></div>
+                      <div id="latex-checks-list" class="check-list"></div>
+                    </div>
                   </div>
-                  <p id="rec-pack-reason" class="dark-muted" style="margin-bottom:12px;"></p>
-                  <div class="action-row">
-                    <a id="rec-pack-cta" class="btn btn-primary btn-sm" data-offer="pack02" href="https://yibai4.gumroad.com/l/lekie" target="_blank" rel="noopener noreferrer">
-                      Get Pack 02 v4.1 SymPy Referee Suite ($24)
-                    </a>
-                    <a class="btn btn-accent btn-sm" data-offer="bundle_all" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">
-                      Mega-Bundle v6.5 ($45 w/ BUNDLE45)
-                    </a>
-                  </div>
                 </div>
-              </div>
+              </section>
             </div>
-          </div>
-        </section>
-
-        <!-- Unified Creator & Researcher Funnel Strip -->
-        <section class="funnel-grid" aria-label="Recommended research and creator packs">
-          <article class="funnel-card highlighted">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-info">Pack 02 v4.1 · Symbolic Verification</span>
-                <span class="promo-pill">SymPy Referee</span>
-              </div>
-              <h3>AI Physics Referee Cross-Audit &amp; SymPy Suite v4.1</h3>
-              <div class="price-amt">$24 <span>one-time download</span></div>
-              <p class="dark-muted">Go beyond syntax checks—catch factor-of-2 slips, Lindblad CPTP positivity violations, Berry curvature gauge errors, and winding-number bugs before peer review.</p>
-              <ul class="feature-list">
-                <li>8 SymPy Proofs (SSH, Haldane, Lindblad, Euler, Fresnel, QHO, WKB)</li>
-                <li>Automated LaTeX Cross-Ref, Symbol Drift &amp; arXiv Preflight Linter</li>
-                <li>Multi-Model Referee Cross-Audit SOP &amp; GitHub Actions CI</li>
-              </ul>
-            </div>
-            <a class="btn btn-primary" data-offer="pack02" href="https://yibai4.gumroad.com/l/lekie" target="_blank" rel="noopener noreferrer">
-              Get Pack 02 v4.1 SymPy Referee Suite ($24)
-            </a>
-          </article>
-
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-pass">Mega-Bundle v6.5 · Best Value</span>
-                <span class="promo-pill">Code: BUNDLE45</span>
-              </div>
-              <h3>All-Access Mega-Bundle v6.5 (Packs 01–06)</h3>
-              <div class="price-amt">$45 <span>w/ BUNDLE45 (reg. $59)</span></div>
-              <p class="dark-muted">Unlock all 6 kits: Packs 01–05 v4.1 and Pack 06 v7.2 (24 Modules / 22 Servers / 66 Tools) with SymPy verification, 8 LaTeX modules, and 5 PPTX decks (432 anims).</p>
-              <ul class="feature-list">
-                <li>Packs 01–05 v4.1 (10+9 Scenes, 8 SymPy Proofs, 8 Workbooks, 432 Anims)</li>
-                <li>Pack 06 v7.2: 24 Production MCP &amp; OAuth 2.1 Modules (66 Tools)</li>
-                <li>Commercial Creator &amp; Classroom License Included</li>
-              </ul>
-            </div>
-            <a class="btn btn-accent" data-offer="bundle_all" href="https://yibai4.gumroad.com/l/hrtmnw" target="_blank" rel="noopener noreferrer">
-              Get Mega-Bundle v6.5 ($45 w/ BUNDLE45)
-            </a>
-          </article>
-
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-warning">48h Bespoke Service</span>
-                <span class="promo-pill">Equation-Verified</span>
-              </div>
-              <h3>Custom 1080p Physics / Math Animation</h3>
-              <div class="price-amt">$79 <span>Starter</span> · $149 <span>Lecture</span></div>
-              <p class="dark-muted">Send your manuscript equations or lecture script and get 1080p 16:9 + 9:16 animation cuts verified symbolically.</p>
-              <ul class="feature-list">
-                <li>15s Concept Clip ($79) or 30–45s Lecture Cut ($149)</li>
-                <li>Dark Cinema &amp; Lecture Paper styling</li>
-                <li>Fast brief intake right after checkout via <a href="/claim" style="color:#7dd3fc;">/claim</a></li>
-              </ul>
-            </div>
-            <a class="btn btn-secondary" data-offer="custom_anim" href="https://yibai4.gumroad.com/l/kodakm" target="_blank" rel="noopener noreferrer">
-              Order 48h Custom Animation ($79 / $149)
-            </a>
-          </article>
-        </section>
-
-        <section class="funnel-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));margin-top:18px;" aria-label="Individual STEM visual and curriculum kits">
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-pass">Pack 01 v4.1 · 10 Scenes</span>
-                <span class="promo-pill">Code: EARLY19</span>
-              </div>
-              <h3>STEM Visual Explainer Kit v4.1 (10 Scenes)</h3>
-              <div class="price-amt">$19 <span>w/ EARLY19 (reg. $29)</span></div>
-              <p class="dark-muted">10 pure-Python 16:9 + 9:16 animation scenes plus Lab v6.5 24-model companion, QA quickstart, and CI template.</p>
-            </div>
-            <a class="btn btn-primary btn-sm" data-offer="pack01" href="https://yibai4.gumroad.com/l/zndgil" target="_blank" rel="noopener noreferrer">
-              Get Pack 01 v4.1 ($19 w/ EARLY19)
-            </a>
-          </article>
-
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-info">Pack 03 v4.1 · 9 Scenes</span>
-                <span class="promo-pill">Code: ALGO14</span>
-              </div>
-              <h3>Visual Algorithms &amp; Quantum Suite v4.1</h3>
-              <div class="price-amt">$14 <span>w/ ALGO14 (reg. $19)</span></div>
-              <p class="dark-muted">9 standalone Python animations (incl. Foucault Coriolis RK4 &amp; D2Q9 LBM vortex street) plus RANDU spectral quickstart.</p>
-            </div>
-            <a class="btn btn-primary btn-sm" data-offer="pack03" href="https://yibai4.gumroad.com/l/nvhfdx" target="_blank" rel="noopener noreferrer">
-              Get Pack 03 v4.1 ($14 w/ ALGO14)
-            </a>
-          </article>
-
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-info">Pack 04 v4.1 · 8 Workbooks</span>
-                <span class="promo-pill">Code: CALC14</span>
-              </div>
-              <h3>AP/IB/Olympiad LaTeX + Python Kit v4.1</h3>
-              <div class="price-amt">$14 <span>w/ CALC14 (reg. $19)</span></div>
-              <p class="dark-muted">8 LaTeX + PDF + Python modules plus offline MIT LaTeX hygiene CLIs and 3 GitHub Actions CI templates.</p>
-            </div>
-            <a class="btn btn-primary btn-sm" data-offer="pack04" href="https://yibai4.gumroad.com/l/evgdqu" target="_blank" rel="noopener noreferrer">
-              Get Pack 04 v4.1 ($14 w/ CALC14)
-            </a>
-          </article>
-
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-pass">Pack 05 v4.1 · 432 Anims</span>
-                <span class="promo-pill">Code: DECK9</span>
-              </div>
-              <h3>British-Editorial &amp; Neon PPTX Decks v4.1</h3>
-              <div class="price-amt">$9 <span>w/ DECK9 (reg. $15)</span></div>
-              <p class="dark-muted">5 widescreen 16:9 decks (52 slides, 432 native F5 animations) plus standalone OOXML inventory auditor.</p>
-            </div>
-            <a class="btn btn-primary btn-sm" data-offer="pack05" href="https://yibai4.gumroad.com/l/gngmvv" target="_blank" rel="noopener noreferrer">
-              Get Pack 05 v4.1 ($9 w/ DECK9)
-            </a>
-          </article>
-        </section>
-
-        <section class="funnel-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));margin-top:18px;" aria-label="Developer MCP templates and migration sprint">
-          <article class="funnel-card highlighted">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-info">Pack 06 v7.2 · 24 Modules</span>
-                <span class="promo-pill">Code: MCP19</span>
-              </div>
-              <h3>24 Production MCP OAuth 2.1 Modules (v7.2)</h3>
-              <div class="price-amt">$19 <span>w/ MCP19 (reg. $29)</span></div>
-              <p class="dark-muted">Ship hardened remote MCP servers faster with 24 modules / 22 zero-dependency Node 22 &amp; Cloudflare Worker servers (66 guarded tools) featuring Streamable HTTP, PKCE S256 OAuth 2.1, and RFC 9728.</p>
-              <ul class="feature-list">
-                <li>24 Buyer Modules / 22 Servers (v7.2 · 66 Guarded Tools)</li>
-                <li>Includes <code>mcp-schema-diff</code> CI Guard &amp; <code>bibtex-citation-auditor</code> MCP</li>
-                <li>OAuth 2.1 + PKCE S256, RFC 9728, Docker &amp; Wrangler Configs</li>
-              </ul>
-            </div>
-            <a class="btn btn-primary btn-sm" data-offer="pack06" href="https://yibai4.gumroad.com/l/wzhtph" target="_blank" rel="noopener noreferrer">
-              Get Pack 06 v7.2 ($19 w/ MCP19)
-            </a>
-          </article>
-
-          <article class="funnel-card">
-            <div>
-              <div class="panel-head" style="margin-bottom:4px;">
-                <span class="badge badge-warning">48h Turnkey Service</span>
-                <span class="promo-pill">Fixed Scope</span>
-              </div>
-              <h3>48h Custom GPT / Gemini Gem → MCP Migration Sprint</h3>
-              <div class="price-amt">$149 <span>fixed price</span></div>
-              <p class="dark-muted">Port your retiring Custom GPT Actions or Gemini Gems to a live OAuth 2.1 remote MCP server with deterministic OpenAPI linting, parity checks, and clean handoff docs.</p>
-              <ul class="feature-list">
-                <li>OpenAPI Schema Audit, Auth Wiring &amp; Tool Parity Suite</li>
-                <li>Live Remote <code>/mcp</code> Deployment Ready for Claude / Cursor</li>
-                <li>48-Hour Delivery + Quick Brief Intake via <a href="/claim" style="color:#7dd3fc;">/claim</a></li>
-              </ul>
-            </div>
-            <a class="btn btn-accent btn-sm" data-offer="migration_sprint" href="https://yibai4.gumroad.com/l/tzjabr" target="_blank" rel="noopener noreferrer">
-              Book 48h Migration Sprint ($149)
-            </a>
-          </article>
-        </section>
-
-        <section id="engineering-guides" aria-label="Published engineering tutorials on Dev.to" style="margin-top:32px;">
-          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <div>
-              <h2 style="color:#f8fafc;font-size:21px;margin:0 0 6px;">First-Principles Engineering Deep-Dives (Dev.to @yibai2175)</h2>
-              <p class="dark-muted" style="margin:0;">Runnable tutorials companioning this interactive sandbox, our deterministic linters, and all 3 MIT open-source repositories.</p>
-            </div>
-            <a href="https://dev.to/yibai2175" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">All Tutorials on Dev.to &rarr;</a>
-          </div>
-          <div class="funnel-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));margin-top:14px;">
-            <article class="funnel-card">
-              <div>
-                <div class="panel-head" style="margin-bottom:4px;">
-                  <span class="badge badge-pass">Guide 01 · MCP</span>
-                  <span class="promo-pill">OAuth 2.1</span>
-                </div>
-                <h3>Migrating Custom GPTs &amp; Gemini Gems to OAuth 2.1 MCP</h3>
-                <p class="dark-muted">8-check offline OpenAPI linter, Streamable HTTP <code>/mcp</code>, PKCE S256 &amp; BYOK portals. Repo: <a href="https://github.com/yibai2175-ai/actionbridge-mcp" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">actionbridge-mcp</a></p>
-              </div>
-              <a class="btn btn-secondary btn-sm" href="https://dev.to/yibai2175/migrating-retired-custom-gpts-and-gemini-gems-to-oauth-21-remote-mcp-servers-and-byok-portals-2oc5" target="_blank" rel="noopener noreferrer">Read on Dev.to &rarr;</a>
-            </article>
-
-            <article class="funnel-card">
-              <div>
-                <div class="panel-head" style="margin-bottom:4px;">
-                  <span class="badge badge-info">Guide 02 · Sci-Viz</span>
-                  <span class="promo-pill">Zero TeXLive</span>
-                </div>
-                <h3>Pure-Python 1080p Physics Animations &amp; Dark/Paper Splits</h3>
-                <p class="dark-muted">Computer Modern <code>mathtext</code>, Gaussian bloom &amp; raw RGBA <code>ffmpeg</code> piping. Repo: <a href="https://github.com/yibai2175-ai/python-stem-physics-animations" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">python-stem-physics-animations</a></p>
-              </div>
-              <a class="btn btn-secondary btn-sm" href="https://dev.to/yibai2175/broadcast-grade-physics-animations-in-pure-python-without-texlive-bloom-computer-modern-32p7" target="_blank" rel="noopener noreferrer">Read on Dev.to &rarr;</a>
-            </article>
-
-            <article class="funnel-card">
-              <div>
-                <div class="panel-head" style="margin-bottom:4px;">
-                  <span class="badge badge-warning">Guide 03 · SymPy</span>
-                  <span class="promo-pill">||R|| = 0</span>
-                </div>
-                <h3>Catching LLM Physics Hallucinations with SymPy &amp; LaTeX Linting</h3>
-                <p class="dark-muted">Deterministic 3-gate proof pipeline, SSH winding &amp; FHS Chern verification. Repo: <a href="https://github.com/yibai2175-ai/python-stem-physics-animations" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">python-stem-physics-animations</a></p>
-              </div>
-              <a class="btn btn-secondary btn-sm" href="https://dev.to/yibai2175/catching-llm-physics-hallucinations-with-sympy-symbolic-residuals-and-deterministic-latex-linting-3oaa" target="_blank" rel="noopener noreferrer">Read on Dev.to &rarr;</a>
-            </article>
-
-            <article class="funnel-card">
-              <div>
-                <div class="panel-head" style="margin-bottom:4px;">
-                  <span class="badge badge-info">Guide 04 · Algorithms</span>
-                  <span class="promo-pill">NumPy</span>
-                </div>
-                <h3>JPEG 64-Wave 2D DCT, PRNG FFT &amp; 180° Shutter Blur</h3>
-                <p class="dark-muted">Type-II DCT orthogonality, Marsaglia hyperplanes &amp; temporal <code>sinc</code> blur. Repo: <a href="https://github.com/yibai2175-ai/visual-algorithms-python" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">visual-algorithms-python</a></p>
-              </div>
-              <a class="btn btn-secondary btn-sm" href="https://dev.to/yibai2175/jpeg-64-wave-2d-dct-prng-spectral-artifacts-and-180-degree-shutter-motion-blur-from-scratch-in-41om" target="_blank" rel="noopener noreferrer">Read on Dev.to &rarr;</a>
-            </article>
-          </div>
-        </section>
+          </details>
+        </div>
       </div>
-    </section>
+    </div>
   </main>
 
-  <footer class="footer">
+  <footer>
     <div class="container footer-inner">
-      <div>
-        <strong>Yibai Studio × ActionBridge Labs</strong> · Interactive Physics Lab, Symbolic Verification &amp; Developer Migration Tooling.
-        <br />Support &amp; Custom Inquiries: <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
-      </div>
-      <div class="footer-links">
+      <span>Yibai Studio Interactive Lab — client-side canvas simulations.</span>
+      <nav class="footer-links" aria-label="Footer links">
         <a href="/">Workbench</a>
-        <a href="/showcase">Showcase</a>
-        <a href="/lab">Interactive Lab</a>
-        <a href="#engineering-guides">Guides (Dev.to)</a>
-        <a href="/claim">Claim Order</a>
-        <a href="https://dev.to/yibai2175" target="_blank" rel="noopener noreferrer">Dev.to</a>
-        <a href="https://github.com/yibai2175-ai" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </div>
+        <a href="/playground">Playground</a>
+        <a href="/showcase">Other projects &amp; kits</a>
+        <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
+      </nav>
     </div>
   </footer>
 
-  <script type="module" src="/lab.js"></script>
+  <script src="/lab.js?v=6.6"></script>
 </body>
 </html>

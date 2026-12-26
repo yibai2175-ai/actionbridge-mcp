@@ -1182,24 +1182,32 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(localOk.warnings.length, 0, 'localhost http:// should not emit non-localhost warning');
   });
 
-  it('GET /lab includes Copy Governing LaTeX Equation button and 1-Click STEM Promo Bar (BUNDLE45/CALC14)', async () => {
+  it('GET /lab keeps focused above-the-fold layout, Copy Governing LaTeX Equation button, zero mid-page sales/promo bars, and one quiet footer /showcase link', async () => {
     const res = await fetch(`${BASE_URL}/lab`);
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes('id="btn-copy-latex-eq"'), '/lab missing #btn-copy-latex-eq button');
     assert.ok(html.includes('Copy Governing LaTeX Equation'), '/lab missing Copy Governing LaTeX Equation label');
-    assert.ok(html.includes('lab-promo-bar'), '/lab missing .lab-promo-bar');
-    assert.ok(html.includes('data-copy-code="BUNDLE45"'), '/lab missing BUNDLE45 copy control');
-    assert.ok(html.includes('data-copy-code="CALC14"'), '/lab missing CALC14 copy control');
-    assert.ok(html.includes('$45'), '/lab promo bar missing $45');
-    assert.ok(html.includes('$14'), '/lab promo bar missing $14');
-    assert.ok(html.includes('https://yibai4.gumroad.com/l/hrtmnw'), '/lab missing verified hrtmnw Bundle link');
-    assert.ok(html.includes('https://yibai4.gumroad.com/l/evgdqu'), '/lab missing verified evgdqu Pack 04 link');
-    assert.ok(html.includes('href="/showcase"'), '/lab missing /showcase link');
+    assert.ok(html.includes('id="lab-heading"'), '/lab missing #lab-heading');
+    assert.ok(html.includes('id="lab-step-hint"'), '/lab missing #lab-step-hint');
+    assert.ok(html.includes('id="primary-control-slot"'), '/lab missing #primary-control-slot');
+    assert.ok(html.includes('id="lab-reading-notes"'), '/lab missing #lab-reading-notes');
+    assert.equal(html.includes('lab-promo-bar'), false, '/lab must not render mid-page .lab-promo-bar');
+    assert.equal(html.includes('funnel-card'), false, '/lab must not render .funnel-card sales walls');
+    assert.equal(html.includes('sandbox-offer-cta'), false, '/lab must not render #sandbox-offer-cta');
+    assert.equal(html.includes('latex-recommended-banner'), false, '/lab must not render #latex-recommended-banner');
+    assert.equal(html.includes('data-copy-code="BUNDLE45"'), false, '/lab must not embed BUNDLE45 promo button');
+    assert.equal(html.includes('data-copy-code="CALC14"'), false, '/lab must not embed CALC14 promo button');
+    assert.equal(/gumroad\.com/i.test(html), false, '/lab must not embed Gumroad buy links');
+    const showcaseLinks = [...html.matchAll(/href="\/showcase"/g)];
+    assert.equal(showcaseLinks.length, 1, '/lab should keep exactly one quiet footer link to /showcase');
+    const footerMatch = html.match(/<footer>([\s\S]*?)<\/footer>/);
+    assert.ok(footerMatch && footerMatch[1].includes('href="/showcase"'), '/lab /showcase link must live in footer');
 
     const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
     assert.ok(labJs.includes('Copied LaTeX!'), 'lab.js missing "Copied LaTeX!" feedback');
     assert.ok(labJs.includes('copyGoverningEquation'), 'lab.js missing copyGoverningEquation handler');
+    assert.ok(labJs.includes('autoSweep: false'), 'lab.js DCT must not auto-sweep on initial load');
   });
 
   it('public/lab.js maps all 24 MODEL_META models cleanly to valid MODEL_EQUATIONS LaTeX blocks', () => {
@@ -1254,7 +1262,8 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
       assert.equal(/fonts\.googleapis\.com/i.test(content), false, `${name} contains fonts.googleapis.com`);
     }
     assert.ok(html.includes('.cfg-client-selector'), 'playground.html missing .cfg-client-selector');
-    assert.ok(labHtml.includes('.lab-promo-bar'), 'lab.html missing .lab-promo-bar');
+    assert.equal(labHtml.includes('.lab-promo-bar'), false, 'lab.html must not contain .lab-promo-bar');
+    assert.ok(labHtml.includes('.primary-control-slot'), 'lab.html missing .primary-control-slot');
   });
 
   it('GET /llms.txt returns 200 with 125-route GEO Hub, 25/25 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
