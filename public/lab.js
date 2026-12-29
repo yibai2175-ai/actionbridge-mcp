@@ -75,213 +75,150 @@ while the topological winding invariant is computed via
 Equations~\eqref{eq:ssh_chiral} and~\eqref{eq:winding} yield gap $E_{\mathrm{gap}} = 2|v - w|$ and evolution $\mathrm{i}\hbar \partial_t \psi = H\psi$.
 \end{document}`;
 
-const OFFER_CATALOG = {
-  pack01: {
-    url: 'https://yibai4.gumroad.com/l/zndgil',
-    cta: 'Get Pack 01 v3.0 ($19 w/ EARLY19)'
-  },
-  pack02: {
-    url: 'https://yibai4.gumroad.com/l/lekie',
-    cta: 'Get Pack 02 v3.0 SymPy Suite ($24)'
-  },
-  pack03: {
-    url: 'https://yibai4.gumroad.com/l/nvhfdx',
-    cta: 'Get Pack 03 Visual Algorithms ($14 w/ ALGO14)'
-  },
-  pack04: {
-    url: 'https://yibai4.gumroad.com/l/evgdqu',
-    cta: 'Get Pack 04 Calculus & Conics Kit ($14 w/ CALC14)'
-  },
-  pack05: {
-    url: 'https://yibai4.gumroad.com/l/gngmvv',
-    cta: 'Get Pack 05 72-Anim PPTX Decks ($9 w/ DECK9)'
-  },
-  pack06: {
-    url: 'https://yibai4.gumroad.com/l/wzhtph',
-    cta: 'Get Pack 06 v6.0 ($19 w/ MCP19)'
-  },
-  migration_sprint: {
-    url: 'https://yibai4.gumroad.com/l/tzjabr',
-    cta: 'Book 48h Migration Sprint ($149)'
-  },
-  bundle_all: {
-    url: 'https://yibai4.gumroad.com/l/hrtmnw',
-    cta: 'Get Mega-Bundle v5.0 ($45 w/ BUNDLE45)'
-  },
-  custom_anim: {
-    url: 'https://yibai4.gumroad.com/l/kodakm',
-    cta: 'Order 48h Custom Animation ($79 / $149)'
-  }
-};
-
 const MODEL_META = {
   photonic: {
     title: 'Photonic Time-Reflection Boundary',
     tag: '01 · PHOTONIC METAMATERIALS',
     desc: 'Instantaneous refractive index jump n₁ → n₂ conserves spatial wavevector k while splitting the pulse into forward refracted (+v₂) and time-reversed echo (−v₂) modes.',
-    actionLabel: 'Trigger Jump at t = t₀',
-    offerKey: 'pack01'
+    actionLabel: 'Trigger Jump at t = t₀'
   },
   joukowsky: {
     title: 'Joukowsky Airfoil Vortex Lift',
     tag: '02 · AERODYNAMIC CONFORMAL FLOW',
     desc: 'Conformal circle-to-airfoil mapping z = ζ + a²/ζ with real-time particle streamlines, circulation Γ, and Kutta trailing-edge smoothness.',
-    actionLabel: 'Snap Γ to Kutta Condition',
-    offerKey: 'pack01'
+    actionLabel: 'Snap Γ to Kutta Condition'
   },
   calculus: {
     title: 'Calculus Shifted Extrema & Conic Chord',
     tag: '03 · ANALYTIC SYMMETRY & CONIC OPTICS',
     desc: 'Twin geometric proof: asymmetric convex folding proving x₁ + x₂ > 2x₀ paired with live conic focal chord harmonic invariance 1/|AF| + 1/|BF| = 2/(ep).',
-    actionLabel: 'Sweep Tangent & Chord',
-    offerKey: 'pack04'
+    actionLabel: 'Sweep Tangent & Chord'
   },
   dct: {
-    title: '8×8 2D Cosine Basis (JPEG Wave Explorer)',
-    tag: '04 · ORTHONORMAL DCT-II DECOMPOSITION',
-    desc: 'Zig-zag accumulation of K = 1..64 orthonormal 2D cosine basis waves reconstructing target signals with live spectral energy and PSNR telemetry.',
-    actionLabel: 'Replay K = 1 → 64 Sweep',
-    offerKey: 'pack03'
+    title: 'JPEG and the 8 by 8 pixel block',
+    tag: '04 · DISCRETE COSINE TRANSFORM',
+    desc: 'Keep more cosine patterns to recover the details of a single grayscale block.',
+    actionLabel: 'Play from 1 to 64'
   },
   bloch: {
     title: 'Quantum Bloch Sphere & Lindblad Decoherence',
     tag: '05 · OPEN QUANTUM SYSTEMS',
     desc: 'Real-time Bloch vector r(t) under Rabi precession Ω, energy relaxation γ₁ (1/T₁), and pure dephasing γ_φ (1/T₂*), paired with live purity Tr(ρ²) and coherence |ρ₀₁| decay.',
-    actionLabel: 'Restart Pulse Evolution',
-    offerKey: 'pack03'
+    actionLabel: 'Restart Pulse Evolution'
   },
   ssh: {
     title: '1D Topological SSH Winding & Edge Zero-Modes',
     tag: '06 · TOPOLOGICAL CONDENSED MATTER',
     desc: 'Momentum-space Bloch loop (d_x(k), d_y(k)) coupled to an exact N=16 open-chain real-space Jacobi eigensolver revealing protected mid-gap edge modes when w > v.',
-    actionLabel: 'Toggle Trivial ↔ Topological',
-    offerKey: 'pack02'
+    actionLabel: 'Toggle Trivial ↔ Topological'
   },
   hofstadter: {
     title: 'Hofstadter Butterfly & Magnetic Subband Chern Gaps',
     tag: '07 · FRACTAL QUANTUM HALL SPECTRUM',
     desc: 'Exact Harper equation Jacobi eigenspectrum E(α) across rational flux α = p/q (q = 2..18) revealing the iconic self-similar fractal butterfly and TKNN Diophantine Chern integers.',
-    actionLabel: 'Cycle Magic Flux p/q',
-    offerKey: 'pack02'
+    actionLabel: 'Cycle Magic Flux p/q'
   },
   ecc: {
     title: 'Elliptic Curve Cryptography & Chord-Tangent Group Law',
     tag: '08 · PUBLIC-KEY ARITHMETIC & ECDLP',
     desc: 'Real Weierstrass curve y² = x³ + ax + b with live discriminant Δ = −16(4a³+27b²), animated chord-and-tangent point addition P + Q = R, scalar multiplication 1P..kP, and toy F₂₃ scatter preview.',
-    actionLabel: 'Replay P + Q → kP Steps',
-    offerKey: 'pack03'
+    actionLabel: 'Replay P + Q → kP Steps'
   },
   mohr: {
     title: "Mohr's Circle & Euler Column Buckling",
     tag: '09 · SOLID MECHANICS & STABILITY',
     desc: '2D plane-stress transformation (σ_x, σ_y, τ_xy) → principal stresses (σ₁, σ₂, τ_max, 2θ_p) with rotated stress element vectors coupled to an Euler pinned-pinned column buckling curve (P_cr = π²EI/(KL)²).',
-    actionLabel: 'Snap θ to Principal Angle θ_p',
-    offerKey: 'pack01'
+    actionLabel: 'Snap θ to Principal Angle θ_p'
   },
   saddle: {
     title: 'Neural Saddle Point Escape (SGD vs. Heavy-Ball)',
     tag: '10 · NON-CONVEX ML OPTIMIZATION',
     desc: 'Contour landscape f(x,y) = x² − y² + 0.15(x⁴ + y⁴) comparing vanilla SGD stalling near the saddle (0, 0) against Polyak Heavy-Ball momentum escaping rapidly to the twin global minima.',
-    actionLabel: 'Replay Race from Step 0',
-    offerKey: 'pack03'
+    actionLabel: 'Replay Race from Step 0'
   },
   double_pendulum: {
     title: 'Chaotic Double Pendulum & Lyapunov Divergence',
     tag: '11 · NONLINEAR CHAOS & RK4 DYNAMICS',
     desc: 'Twin RK4 double pendulums launched Δθ₀ = 0.001 rad apart revealing exponential sensitivity to initial conditions via live log₁₀|Δθ(t)| divergence, finite-time Lyapunov exponent λ, and mechanical energy conservation |ΔE/E₀|.',
-    actionLabel: 'Restart Twin Drop (Δθ₀ = 0.001)',
-    offerKey: 'pack01'
+    actionLabel: 'Restart Twin Drop (Δθ₀ = 0.001)'
   },
   fourier_epicycles: {
     title: 'Complex Fourier Epicycles Drawing Engine',
     tag: '12 · HARMONIC ANALYSIS & DFT PHASORS',
     desc: 'Interactive N-harmonic rotating complex phasor chain (N = 1..32) tracing closed parametric and polygonal contours with live |c_k| amplitude spectrum and exact Parseval RMS reconstruction error.',
-    actionLabel: 'Clear & Redraw Trace',
-    offerKey: 'pack01'
+    actionLabel: 'Clear & Redraw Trace'
   },
   lorenz_attractor: {
     title: 'Lorenz Strange Attractor Chaos (Twin RK4)',
     tag: '13 · LORENZ CHAOS & TWIN RK4',
     desc: 'Twin-trajectory RK4 integration of dx/dt = σ(y−x), dy/dt = x(ρ−z)−y, dz/dt = xy−βz launched Δx₀ apart, showing 3D rotating attractor wings, live log₁₀‖Δr(t)‖ butterfly divergence, and Lyapunov exponent λ.',
-    actionLabel: 'Restart Twin Drop (Δx₀)',
-    offerKey: 'pack01'
+    actionLabel: 'Restart Twin Drop (Δx₀)'
   },
   wave_interference: {
     title: '2D Double-Slit Optical & Quantum Wave Interference',
     tag: '14 · COHERENT OPTICS & DECOHERENCE',
     desc: 'Real-time 2D coherent wave field emerging from twin slits with spectral wavelength λ (400–700 nm), slit separation d (μm), screen distance L (cm), and which-path visibility V modulating I(y) = I₀·sinc²(πay/λL)·[1 + V·cos(2πdy/λL)]/2.',
-    actionLabel: 'Toggle V = 1.0 ↔ V = 0.0',
-    offerKey: 'pack01'
+    actionLabel: 'Toggle V = 1.0 ↔ V = 0.0'
   },
   black_hole_lensing: {
     title: 'Schwarzschild Gravitational Lensing & Photon Sphere',
     tag: '15 · GENERAL RELATIVITY & NULL GEODESICS',
     desc: 'RK4 null-geodesic ray tracing solving the Binet equation u″ + u = (3/2)r_s u² around a Schwarzschild black hole with event horizon r_s, photon sphere r_ph = 1.5 r_s, critical capture radius b_c = (3√3/2)r_s, tilted accretion disk, and warped Einstein ring sky view.',
-    actionLabel: 'Snap y_s → 0 (Einstein Ring)',
-    offerKey: 'pack01'
+    actionLabel: 'Snap y_s → 0 (Einstein Ring)'
   },
   coupled_oscillators: {
     title: 'Coupled Harmonic Oscillators, Normal Modes & Beats',
     tag: '16 · NORMAL MODES & ENERGY BEATS',
     desc: 'Real-time RK4 two-mass, three-spring rig with spring constant k, coupling stiffness k_c, damping γ, and initial mode mix α (−1 anti-phase, 0 single-mass beat, +1 in-phase), displaying physical x₁/x₂ beat envelopes alongside decoupled normal modes q₊, q₋.',
-    actionLabel: 'Cycle Mode: Beat → In-Phase → Anti-Phase',
-    offerKey: 'pack01'
+    actionLabel: 'Cycle Mode: Beat → In-Phase → Anti-Phase'
   },
   maxwell_em_wave: {
     title: '1D Maxwell EM Wave Propagation (Yee-Grid FDTD)',
     tag: '17 · MAXWELL FDTD & FRESNEL OPTICS',
     desc: 'Real-time 1D staggered Yee-grid FDTD solver (E_z, H_y leapfrog) with 1st-order Mur absorbing boundary conditions and a TFSF source launching CW or Gaussian pulses across a dielectric slab (n₂, width d), paired with exact Fresnel R, T, R+T energy checks and Snell critical/Brewster angles.',
-    actionLabel: 'Toggle CW ↔ Gaussian Pulse',
-    offerKey: 'pack01'
+    actionLabel: 'Toggle CW ↔ Gaussian Pulse'
   },
   quantum_harmonic_oscillator: {
     title: 'Quantum Harmonic Oscillator & Coherent Wavepacket',
     tag: '18 · QUANTUM HERMITE & COHERENT STATES',
     desc: 'Exact analytical eigenstates ψ_n(x,t) (n = 0..6 Hermite-Gaussian) and Glauber coherent wavepackets |α(t)⟩ inside V(x) = ½mω²x² (ħ = m = 1), displaying |ψ(x,t)|², Re/Im phase waves, Fock occupation spectrum, phase-space 1-σ ellipse, and live Δx·Δp/ħ Heisenberg uncertainty check.',
-    actionLabel: 'Toggle Eigenstate |n⟩ ↔ Coherent |α⟩',
-    offerKey: 'pack03'
+    actionLabel: 'Toggle Eigenstate |n⟩ ↔ Coherent |α⟩'
   },
   navier_stokes_vortex: {
     title: '2D Lamb-Oseen Vortex Dipole & Co-Rotating Pair Merger',
     tag: '19 · NAVIER-STOKES LAMB-OSEEN VORTICITY',
     desc: 'Exact Lamb-Oseen Gaussian viscous core diffusion r_c(t) = √(r_c0² + 4νt) coupled with RK4 regularized Biot-Savart mutual advection. Switch between translating vortex dipoles (Γ₂ = −Γ₁) and co-rotating merging pairs (Γ₂ = +Γ₁) with live vorticity heatmap, velocity streamlines, exact enstrophy Z(t), and midline ω(s) cross-section.',
-    actionLabel: 'Toggle Dipole ↔ Co-Rotating',
-    offerKey: 'pack01'
+    actionLabel: 'Toggle Dipole ↔ Co-Rotating'
   },
   schrodinger_tunneling: {
     title: '1D Quantum Barrier Tunneling (Unitary Split-Step Fourier)',
     tag: '20 · UNITARY SCHRÖDINGER TUNNELING',
     desc: 'Norm-preserving 1D Strang Split-Step Fourier solver (|norm − 1| < 10⁻¹³) launching a Gaussian wavepacket against a rectangular potential barrier V₀ of width a (ħ = m = 1). Inspect live interference fringes, evanescent barrier decay, R + B + T = 1.0000 unitarity, exact Ramsauer/tunneling T(E), and WKB analytic comparison.',
-    actionLabel: 'Launch Pulse (t = 0)',
-    offerKey: 'pack03'
+    actionLabel: 'Launch Pulse (t = 0)'
   },
   kepler_three_body: {
     title: '2D Symplectic Three-Body Choreography (Velocity-Verlet)',
     tag: '21 · SYMPLECTIC THREE-BODY ORBITS',
     desc: 'Second-order symplectic Velocity-Verlet integrator (G = 1) comparing exact Moore–Chenciner–Montgomery Figure-8 choreography, Sun–Earth–Trojan L4/L5 Lagrange equilibrium, and a perturbed binary slingshot. Adjust mass perturbation δm, speed scale, and trail length while monitoring bounded energy drift |ΔE/E₀|, angular momentum L_z, and live K/U/E energy balance.',
-    actionLabel: 'Cycle Preset: Fig-8 → Trojan → Slingshot',
-    offerKey: 'pack01'
+    actionLabel: 'Cycle Preset: Fig-8 → Trojan → Slingshot'
   },
   ising_2d_phase_transition: {
     title: '2D Metropolis Monte Carlo Ising Ferromagnet (48×48)',
     tag: '22 · 2D ISING PHASE TRANSITION',
     desc: 'Periodic 48×48 square-lattice Ising model (J = 1) simulated via Metropolis single-spin-flip sweeps across the exact Onsager critical point T_c = 2/ln(1+√2) ≈ 2.269185. Explore critical slowing down, fractal domain walls, external field h biasing, live |M| vs Onsager exact spontaneous magnetization M_exact(T), and magnetic susceptibility χ.',
-    actionLabel: 'Randomize Spins',
-    offerKey: 'pack02'
+    actionLabel: 'Randomize Spins'
   },
   foucault_pendulum_coriolis: {
     title: 'Foucault Pendulum & Rotating-Frame Coriolis Precession',
     tag: '23 · FOUCAULT PENDULUM & CORIOLIS',
     desc: 'RK4 integration of a pendulum in Earth’s rotating frame (ẍ = −ω₀²x + 2ω_z ẏ, ÿ = −ω₀²y − 2ω_z ẋ). Drag latitude φ across −90° to +90° to observe hemisphere precession sign reversal, rosette trails, live Coriolis force vector F_c = −2m(Ω × v), angular velocity ω_z = Ω sin φ, and exact precession period T = 24h / |sin φ|.',
-    actionLabel: 'Cycle City Latitude',
-    offerKey: 'pack01'
+    actionLabel: 'Cycle City Latitude'
   },
   navier_stokes_karman_vortex: {
     title: '2D Kármán Vortex Street (D2Q9 Lattice-Boltzmann CFD)',
     tag: '24 · D2Q9 KÁRMÁN VORTEX STREET',
     desc: 'Real-time 2D D2Q9 BGK Lattice-Boltzmann fluid solver (128×56) around a cylindrical obstacle showing alternating vortex shedding above Re_c ≈ 47. Adjust Reynolds number Re to inspect the smooth cyan/amber diverging vorticity heatmap, wake transverse velocity probe u_y(t), live shedding frequency f, and Strouhal number St = fD/U₀ vs empirical Roshko relation.',
-    actionLabel: 'Cycle Re Regime',
-    offerKey: 'pack03'
+    actionLabel: 'Cycle Re Regime'
   }
 };
 
@@ -390,14 +327,11 @@ const state = {
     sweeping: false
   },
   dct: {
-    kWaves: 14,
-    pattern: 'interferogram',
+    kWaves: 6,
+    pattern: 'ridge',
     sweepAccum: 0,
-    autoSweep: false,
     cacheKey: '',
-    cache: null,
-    tileCanvasesDark: null,
-    tileCanvasesPaper: null
+    cache: null
   },
   bloch: {
     omega: 3.4,
@@ -2109,11 +2043,11 @@ const ZIGZAG_64 = (() => {
   for (let s = 0; s <= 14; s += 1) {
     if (s % 2 === 0) {
       for (let u = Math.min(s, 7); u >= Math.max(0, s - 7); u -= 1) {
-        order.push([u, s - u]);
+        order.push([s - u, u]);
       }
     } else {
       for (let u = Math.max(0, s - 7); u <= Math.min(s, 7); u += 1) {
-        order.push([u, s - u]);
+        order.push([s - u, u]);
       }
     }
   }
@@ -2134,7 +2068,7 @@ const DCT_BASIS_8X8 = (() => {
   const basis2d = [];
   for (let u = 0; u < 8; u += 1) {
     for (let v = 0; v < 8; v += 1) {
-      const mat = new Float32Array(64);
+      const mat = new Float64Array(64);
       for (let y = 0; y < 8; y += 1) {
         for (let x = 0; x < 8; x += 1) {
           mat[y * 8 + x] = c1d[u][x] * c1d[v][y];
@@ -2146,362 +2080,150 @@ const DCT_BASIS_8X8 = (() => {
   return { c1d, basis2d };
 })();
 
-function buildPattern32x32(patternKey) {
-  const N = 32;
-  const img = new Float32Array(N * N);
-  for (let y = 0; y < N; y += 1) {
-    const yn = (y / (N - 1)) * 2 - 1;
-    for (let x = 0; x < N; x += 1) {
-      const xn = (x / (N - 1)) * 2 - 1;
-      let val = 0;
-      if (patternKey === 'interferogram') {
-        const r1 = Math.hypot(xn + 0.35, yn + 0.15);
-        const r2 = Math.hypot(xn - 0.35, yn - 0.15);
-        const ring = 0.5 + 0.5 * Math.cos(10.5 * r1 - 9.0 * r2);
-        const env = Math.exp(-0.9 * (xn * xn + yn * yn));
-        val = 0.15 + 0.85 * env * ring;
-      } else if (patternKey === 'airfoil') {
-        const dx = xn - 0.05;
-        const dy = yn;
-        const camber = 0.12 * (1 - dx * dx);
-        const halfThick = dx > -0.75 && dx < 0.85
-          ? 0.32 * Math.sqrt(Math.max(0, (dx + 0.75) / 1.6)) * (0.85 - dx)
-          : -1;
-        const inside = Math.abs(dy - camber) < halfThick;
-        val = inside ? 0.92 : (0.22 + 0.18 * Math.sin(3.2 * yn) * Math.cos(2.5 * xn));
-      } else {
-        // Quantum Crest
-        const r = Math.hypot(xn, yn);
-        const th = Math.atan2(yn, xn);
-        const crest = Math.cos(4 * th) * Math.exp(-2.8 * (r - 0.52) ** 2);
-        const core = Math.exp(-12 * r * r);
-        val = Math.max(0, Math.min(1, 0.25 + 0.55 * core + 0.45 * crest));
-      }
-      img[y * N + x] = Math.max(0, Math.min(1, val));
-    }
+// Grayscale values are in [0, 255]. Work on one block throughout: the plot,
+// the measurements, the basis diagram and the exported file describe it.
+function makeDctBlock(pattern) {
+  if (pattern === 'ridge') {
+    return Float64Array.of(
+      46,  52,  57,  60,  63,  68,  70,  69,
+      72,  79,  86,  89,  95, 248, 247,  95,
+     105, 113, 120, 124, 127, 252, 251, 127,
+     144, 152, 154, 162, 166, 172, 168, 161,
+     177, 181,  28, 188, 194, 197,  74, 186,
+     203,  42,  24,  35, 213,  91,  60,  75,
+      55,  37,  26,  31,  48,  42,  36,  34,
+      33,  28,  22,  23,  30,  27,  23,  21
+    );
   }
-  return img;
+  const image = new Float64Array(64);
+  for (let p = 0; p < 64; p += 1) {
+    const x = (p % 8) * 2 / 7 - 1;
+    const y = Math.floor(p / 8) * 2 / 7 - 1;
+    let brightness;
+    if (pattern === 'interferogram') {
+      const phase = 10.5 * Math.hypot(x + .35, y + .15) - 9 * Math.hypot(x - .35, y - .15);
+      brightness = .15 + .85 * Math.exp(-.9 * (x * x + y * y)) * (.5 + .5 * Math.cos(phase));
+    } else if (pattern === 'airfoil') {
+      const dx = x - .05;
+      const camber = .12 * (1 - dx * dx);
+      const thickness = .32 * Math.sqrt(Math.max(0, (dx + .75) / 1.6)) * (.85 - dx);
+      brightness = Math.abs(y - camber) < thickness ? .92 : .22 + .18 * Math.sin(3.2 * y) * Math.cos(2.5 * x);
+    } else {
+      const r = Math.hypot(x, y);
+      const crest = Math.cos(4 * Math.atan2(y, x)) * Math.exp(-2.8 * (r - .52) ** 2);
+      brightness = .25 + .55 * Math.exp(-12 * r * r) + .45 * crest;
+    }
+    image[p] = Math.round(255 * Math.max(0, Math.min(1, brightness)));
+  }
+  return image;
 }
 
-function getDctPatternData(patternKey) {
-  if (state.dct.cache && state.dct.cacheKey === patternKey) {
-    return state.dct.cache;
-  }
-  const N = 32;
-  const target = buildPattern32x32(patternKey);
-  const blockCoeffs = []; // 16 blocks, each 64 coeffs indexed u*8+v
-
-  const modeEnergy = new Float32Array(64);
-  let totalEnergy = 0;
-
-  for (let by = 0; by < 4; by += 1) {
-    for (let bx = 0; bx < 4; bx += 1) {
-      const coeffs = new Float32Array(64);
-      for (let u = 0; u < 8; u += 1) {
-        for (let v = 0; v < 8; v += 1) {
-          const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
-          let sum = 0;
-          for (let y = 0; y < 8; y += 1) {
-            const gy = by * 8 + y;
-            for (let x = 0; x < 8; x += 1) {
-              sum += target[gy * N + (bx * 8 + x)] * basis[y * 8 + x];
-            }
-          }
-          coeffs[u * 8 + v] = sum;
-          totalEnergy += sum * sum;
-        }
-      }
-      blockCoeffs.push(coeffs);
-    }
-  }
-
-  // Accumulate incremental reconstructions for K = 1..64
-  const reconByK = [];
-  const energyPctByK = [];
-  const psnrByK = [];
-  const running = new Float32Array(N * N);
-  let cumEnergy = 0;
-
-  for (let k = 0; k < 64; k += 1) {
-    const [u, v] = ZIGZAG_64[k];
+function decomposeDctBlock(target) {
+  // Project once onto the orthonormal basis. The first term is the mean.
+  // No rounding between additions; quantize only for the 8-bit displays.
+  const sum = new Float64Array(64);
+  const frames = [];
+  let energy = 0;
+  for (const [u, v] of ZIGZAG_64) {
     const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
-    let kEnergy = 0;
-
-    let bIdx = 0;
-    for (let by = 0; by < 4; by += 1) {
-      for (let bx = 0; bx < 4; bx += 1) {
-        const cVal = blockCoeffs[bIdx][u * 8 + v];
-        kEnergy += cVal * cVal;
-        for (let y = 0; y < 8; y += 1) {
-          const gy = by * 8 + y;
-          for (let x = 0; x < 8; x += 1) {
-            running[gy * N + (bx * 8 + x)] += cVal * basis[y * 8 + x];
-          }
-        }
-        bIdx += 1;
-      }
+    let coefficient = 0;
+    for (let p = 0; p < 64; p += 1) coefficient += target[p] * basis[p];
+    energy += coefficient ** 2;
+    const pixels = new Uint8ClampedArray(64);
+    let squaredError = 0;
+    for (let p = 0; p < 64; p += 1) {
+      sum[p] += coefficient * basis[p];
+      pixels[p] = Math.round(sum[p] + 1e-10);
+      squaredError += (target[p] - pixels[p]) ** 2;
     }
-
-    modeEnergy[k] = kEnergy;
-    cumEnergy += kEnergy;
-
-    const snap = new Float32Array(running);
-    reconByK.push(snap);
-    energyPctByK.push((cumEnergy / Math.max(1e-9, totalEnergy)) * 100);
-
-    let mse = 0;
-    for (let p = 0; p < N * N; p += 1) {
-      const clamped = Math.max(0, Math.min(1, snap[p]));
-      const diff = target[p] - clamped;
-      mse += diff * diff;
-    }
-    mse /= N * N;
-    psnrByK.push(mse < 1e-10 ? 99.9 : 10 * Math.log10(1.0 / mse));
+    const mse = squaredError / 64;
+    frames.push({ pixels, energy, psnr: mse === 0 ? Infinity : 10 * Math.log10(255 ** 2 / mse) });
   }
-
-  let spatialEnergy = 0;
-  for (let p = 0; p < N * N; p += 1) spatialEnergy += target[p] * target[p];
-  const parsevalResidual = Math.abs(totalEnergy - spatialEnergy);
-
-  const cache = { target, reconByK, energyPctByK, psnrByK, modeEnergy, totalEnergy, parsevalResidual };
-  state.dct.cache = cache;
-  state.dct.cacheKey = patternKey;
-  return cache;
-}
-
-function ensureDctTileBitmaps(theme) {
-  const existing = theme.isDark ? state.dct.tileCanvasesDark : state.dct.tileCanvasesPaper;
-  if (existing) return existing;
-
-  const tiles = [];
-  for (let u = 0; u < 8; u += 1) {
-    for (let v = 0; v < 8; v += 1) {
-      const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
-      const off = document.createElement('canvas');
-      off.width = 48;
-      off.height = 48;
-      const oc = off.getContext('2d');
-      const cell = 6;
-      for (let y = 0; y < 8; y += 1) {
-        for (let x = 0; x < 8; x += 1) {
-          const val = basis[y * 8 + x] * 4.0; // scale [-0.25..0.25] -> [-1..1]
-          const t = Math.max(0, Math.min(1, 0.5 + 0.5 * val));
-          if (theme.isDark) {
-            const r = Math.round(8 + 240 * Math.max(0, t - 0.5) * 1.4);
-            const g = Math.round(25 + 175 * t);
-            const b = Math.round(60 + 195 * Math.min(1, t * 1.2));
-            oc.fillStyle = `rgb(${r},${g},${b})`;
-          } else {
-            const lum = Math.round(25 + 222 * t);
-            oc.fillStyle = `rgb(${lum},${lum},${Math.min(255, lum + 6)})`;
-          }
-          oc.fillRect(x * cell, y * cell, cell, cell);
-        }
-      }
-      tiles.push(off);
-    }
-  }
-  if (theme.isDark) state.dct.tileCanvasesDark = tiles;
-  else state.dct.tileCanvasesPaper = tiles;
-  return tiles;
-}
-
-function draw32x32Image(c, theme, data32, x, y, size) {
-  const N = 32;
-  const cell = size / N;
-  for (let py = 0; py < N; py += 1) {
-    for (let px = 0; px < N; px += 1) {
-      const v = Math.max(0, Math.min(1, data32[py * N + px]));
-      if (theme.isDark) {
-        const r = Math.round(8 + 240 * Math.pow(v, 1.5));
-        const g = Math.round(20 + 190 * v);
-        const b = Math.round(45 + 210 * Math.sqrt(v));
-        c.fillStyle = `rgb(${r},${g},${b})`;
-      } else {
-        const r = Math.round(250 - 220 * v);
-        const g = Math.round(247 - 175 * v);
-        const b = Math.round(240 - 115 * v);
-        c.fillStyle = `rgb(${r},${g},${b})`;
-      }
-      c.fillRect(x + px * cell, y + py * cell, Math.ceil(cell), Math.ceil(cell));
-    }
-  }
-  c.strokeStyle = theme.border;
-  c.lineWidth = 2;
-  c.strokeRect(x, y, size, size);
+  return { target, frames, energy };
 }
 
 function computeDctQuantities() {
-  const k = Math.max(1, Math.min(64, Math.round(state.dct.kWaves)));
-  const data = getDctPatternData(state.dct.pattern);
+  const dct = state.dct;
+  if (!dct.cache || dct.cacheKey !== dct.pattern) {
+    dct.cache = decomposeDctBlock(makeDctBlock(dct.pattern));
+    dct.cacheKey = dct.pattern;
+  }
+  const k = Math.max(1, Math.min(64, Math.round(dct.kWaves)));
+  const { target, frames, energy } = dct.cache;
+  const frame = frames[k - 1];
   const [activeU, activeV] = ZIGZAG_64[k - 1];
   return {
-    k,
-    activeU,
-    activeV,
-    energyPct: data.energyPctByK[k - 1],
-    psnr: data.psnrByK[k - 1],
-    compressionRatio: 64 / k,
-    parsevalResidual: data.parsevalResidual,
-    data
+    k, target, activeU, activeV, pixels: frame.pixels, psnr: frame.psnr,
+    energyPct: energy ? frame.energy * 100 / energy : 100
   };
 }
 
+function paintBlock(c, pixels, x, y, cell) {
+  for (let p = 0; p < 64; p += 1) {
+    const lum = pixels[p];
+    c.fillStyle = 'rgb(' + lum + ',' + lum + ',' + lum + ')';
+    c.fillRect(x + (p % 8) * cell, y + Math.floor(p / 8) * cell, cell, cell);
+  }
+}
+
+function paintBasisGrid(q) {
+  const board = document.getElementById('dct-basis');
+  const c = board.getContext('2d');
+  const colors = getComputedStyle(document.documentElement);
+  c.clearRect(0, 0, board.width, board.height);
+  for (let index = 0; index < 64; index += 1) {
+    const [u, v] = ZIGZAG_64[index];
+    const x = u * 70 + 7;
+    const y = v * 70 + 7;
+    const basis = DCT_BASIS_8X8.basis2d[u * 8 + v];
+    c.globalAlpha = index < q.k ? 1 : .19;
+    paintBlock(c, basis.map(b => Math.round(128 + 504 * b)), x, y, 8);
+    if (index === q.k - 1) {
+      c.strokeStyle = colors.getPropertyValue('--accent');
+      c.lineWidth = 4;
+      c.strokeRect(x - 2, y - 2, 68, 68);
+    }
+  }
+  c.globalAlpha = 1;
+  board.setAttribute('aria-label', 'Cosine patterns. Last added horizontal frequency ' + q.activeU + ', vertical frequency ' + q.activeV);
+}
+
+function updateDctView(q) {
+  const original = document.getElementById('dct-original');
+  const rebuilt = document.getElementById('dct-rebuilt');
+  paintBlock(original.getContext('2d'), q.target, 0, 0, 1);
+  paintBlock(rebuilt.getContext('2d'), q.pixels, 0, 0, 1);
+  const input = document.getElementById('ctrl-k-waves');
+  const value = q.k + ' / 64';
+  input.value = String(q.k);
+  input.setAttribute('aria-valuetext', value);
+  document.getElementById('ctrl-k-waves-val').textContent = value;
+  const ridge = state.dct.pattern === 'ridge';
+  document.getElementById('dct-instruction').hidden = !ridge;
+  document.getElementById('dct-generic-instruction').hidden = ridge;
+  input.setAttribute('aria-describedby', ridge ? 'dct-instruction' : 'dct-generic-instruction');
+  if (document.getElementById('wave-notes').open) paintBasisGrid(q);
+}
+
+// The visible blocks use native HTML captions. Give the 1080p export
+// the same pixels and independent captions without any page controls.
 function renderDct(c, theme) {
   const q = computeDctQuantities();
-  const tiles = ensureDctTileBitmaps(theme);
-
-  drawStudioChrome(
-    c,
-    theme,
-    MODEL_META.dct.tag,
-    `Parseval Residual ||R|| = ${q.parsevalResidual.toExponential(1)}`,
-    `8×8 2D Orthonormal DCT-II · K = ${q.k}/64 Waves · Active Mode (u=${q.activeU}, v=${q.activeV}) · Energy = ${q.energyPct.toFixed(1)}%`
-  );
-
-  // LEFT CARD: 8x8 Basis Matrix Gallery
-  drawCardPanel(
-    c,
-    theme,
-    48,
-    102,
-    892,
-    904,
-    '8×8 Orthonormal 2D Cosine Basis Matrix',
-    `Retained: ${q.k} / 64 Zig-Zag Waves`,
-    theme.cyan
-  );
-
-  const gridX = 114;
-  const gridY = 200;
-  const cellPitch = 96;
-  const tileSz = 82;
-
-  // Map (u, v) -> zig-zag rank 1..64
-  const rankGrid = new Int32Array(64);
-  for (let i = 0; i < 64; i += 1) {
-    const [u, v] = ZIGZAG_64[i];
-    rankGrid[v * 8 + u] = i + 1; // col u, row v
-  }
-
-  for (let v = 0; v < 8; v += 1) {
-    for (let u = 0; u < 8; u += 1) {
-      const rank = rankGrid[v * 8 + u];
-      const tx = gridX + u * cellPitch;
-      const ty = gridY + v * cellPitch;
-      const isActive = rank <= q.k;
-      const isCurrent = rank === q.k;
-
-      c.save();
-      c.globalAlpha = isActive ? 1.0 : 0.24;
-      c.drawImage(tiles[u * 8 + v], tx, ty, tileSz, tileSz);
-      c.restore();
-
-      c.save();
-      c.strokeStyle = isCurrent ? theme.amber : (isActive ? theme.cyan : theme.border);
-      c.lineWidth = isCurrent ? 4 : (isActive ? 2 : 1);
-      c.strokeRect(tx, ty, tileSz, tileSz);
-
-      // Rank pill
-      const rankStr = String(rank);
-      c.font = '700 12px "JetBrains Mono", monospace';
-      const rw = c.measureText(rankStr).width + 8;
-      c.fillStyle = theme.isDark ? 'rgba(5, 8, 20, 0.78)' : 'rgba(255, 255, 255, 0.85)';
-      c.fillRect(tx + 2, ty + 2, rw, 16);
-      c.fillStyle = isCurrent ? theme.amberSoft : (isActive ? theme.cyanSoft : theme.muted);
-      c.textBaseline = 'top';
-      c.fillText(rankStr, tx + 6, ty + 4);
-      c.restore();
-    }
-  }
-
-  // Zig-zag path line connecting 1..K
-  if (q.k > 1) {
-    const zzPts = [];
-    for (let i = 0; i < q.k; i += 1) {
-      const [u, v] = ZIGZAG_64[i];
-      zzPts.push([gridX + u * cellPitch + tileSz * 0.5, gridY + v * cellPitch + tileSz * 0.5]);
-    }
-    c.save();
-    c.strokeStyle = theme.amberSoft;
-    c.globalAlpha = 0.72;
-    c.lineWidth = 2.5;
-    c.beginPath();
-    c.moveTo(zzPts[0][0], zzPts[0][1]);
-    for (let i = 1; i < zzPts.length; i += 1) c.lineTo(zzPts[i][0], zzPts[i][1]);
-    c.stroke();
-    c.restore();
-  }
-
-  // RIGHT-TOP CARD: Target vs K-Wave Partial Reconstruction
-  drawCardPanel(
-    c,
-    theme,
-    972,
-    102,
-    900,
-    476,
-    'Target Signal vs K-Wave Reconstruction',
-    `PSNR: ${q.k === 64 ? '∞' : q.psnr.toFixed(1)} dB · ${q.compressionRatio.toFixed(1)}×`,
-    theme.amber
-  );
-
-  const reconData = q.data.reconByK[q.k - 1];
-  const imgSize = 272;
-  draw32x32Image(c, theme, q.data.target, 1018, 218, imgSize);
-  draw32x32Image(c, theme, reconData, 1326, 218, imgSize);
-
-  // Active Basis Tile Preview
-  const activeTile = tiles[q.activeU * 8 + q.activeV];
-  c.drawImage(activeTile, 1644, 240, 176, 176);
-  c.strokeStyle = theme.amber;
-  c.lineWidth = 3;
-  c.strokeRect(1644, 240, 176, 176);
-
-  c.font = '600 17px Inter, sans-serif';
+  c.save();
+  c.fillStyle = theme.isDark ? '#151716' : '#faf9f4';
+  c.fillRect(0, 0, 1920, 1080);
   c.fillStyle = theme.text;
-  c.textBaseline = 'top';
-  c.fillText('Reference Target (64/64)', 1046, 504);
-  c.fillStyle = theme.cyanSoft;
-  c.fillText(`Reconstructed (${q.k}/64)`, 1356, 504);
-  c.fillStyle = theme.amberSoft;
-  c.fillText(`Mode (u=${q.activeU}, v=${q.activeV})`, 1656, 434);
-
-  // RIGHT-BOTTOM CARD: Spectral Energy Spectrum
-  drawCardPanel(
-    c,
-    theme,
-    972,
-    602,
-    900,
-    404,
-    'Zig-Zag Spectral Energy Capture',
-    `${q.energyPct.toFixed(2)}% Captured`,
-    theme.emerald
-  );
-
-  const barBox = { x: 1032, y: 694, w: 790, h: 196 };
-  c.fillStyle = theme.cardWell;
-  c.fillRect(barBox.x, barBox.y, barBox.w, barBox.h);
-  c.strokeStyle = theme.border;
-  c.strokeRect(barBox.x, barBox.y, barBox.w, barBox.h);
-
-  const maxModeE = Math.max(1e-6, ...q.data.modeEnergy.slice(1)); // exclude DC domination so AC peaks show
-  const bw = (barBox.w - 20) / 64;
-  for (let i = 0; i < 64; i += 1) {
-    const norm = i === 0 ? 1.0 : Math.min(1.0, Math.sqrt(q.data.modeEnergy[i] / maxModeE));
-    const bh = Math.max(4, norm * (barBox.h - 24));
-    const bx = barBox.x + 10 + i * bw;
-    const by = barBox.y + barBox.h - 8 - bh;
-    const isCur = i === q.k - 1;
-    const isRetained = i < q.k;
-    c.fillStyle = isCur ? theme.amber : (isRetained ? theme.emerald : (theme.isDark ? '#1e293b' : '#cbd5e1'));
-    c.fillRect(bx, by, Math.max(3, bw - 3), bh);
-  }
-
-  c.font = '700 18px "JetBrains Mono", monospace';
-  c.fillStyle = theme.emerald;
-  c.fillText(`Energy Retained: ${q.energyPct.toFixed(2)}%   |   PSNR: ${q.k === 64 ? '∞' : q.psnr.toFixed(1)} dB   |   Ratio: ${(64 / q.k).toFixed(1)} : 1`, 1032, 922);
+  c.font = '48px Georgia, serif';
+  c.textBaseline = 'alphabetic';
+  c.textAlign = 'left';
+  c.fillText('Original', 112, 108);
+  c.fillText('Reconstruction', 1008, 108);
+  c.font = '36px monospace';
+  c.textAlign = 'right';
+  c.fillText('K = ' + q.k + ' / 64', 1808, 108);
+  paintBlock(c, q.target, 112, 157, 100);
+  paintBlock(c, q.pixels, 1008, 157, 100);
+  c.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -12085,69 +11807,95 @@ function renderKarmanVortex(c, theme) {
 // ---------------------------------------------------------------------------
 // Controls & Telemetry Synchronization
 // ---------------------------------------------------------------------------
-const PLAIN_MODEL_GUIDE = {
-  dct: {
-    heading: 'Drag the slider to see how many cosine waves rebuild an 8×8 block',
-    step: 'Start here: move "Retained DCT Waves K" down to 1, then slowly back up to 64.',
-    notes: [
-      'Left grid: the 64 cosine-wave patterns JPEG combines. Smooth waves sit top-left; fine checkerboard details sit bottom-right.',
-      'Top right: the reference block next to a reconstruction built from only the first K waves.',
-      'Bottom right: how much signal energy each wave adds. Most of the visible shape appears in the first 10 to 15 waves.'
-    ]
+// Avoid pre-running unrelated simulations when a reader opens a shared link.
+const initializers = new Map([
+  ['joukowsky', () => initJoukParticles(state.joukowsky.particleCount)],
+  ['double_pendulum', () => resetDoublePendulumRun()],
+  ['lorenz_attractor', () => resetLorenzRun()],
+  ['coupled_oscillators', () => resetCoupledOscillators()],
+  ['maxwell_em_wave', () => resetMaxwellEm(true)],
+  ['navier_stokes_vortex', () => resetNavierStokes(true)],
+  ['schrodinger_tunneling', () => resetSchrodinger(true)],
+  ['kepler_three_body', () => resetThreeBody(true)],
+  ['ising_2d_phase_transition', () => resetIsing(true)],
+  ['foucault_pendulum_coriolis', () => resetFoucault(true)],
+  ['navier_stokes_karman_vortex', () => resetKarmanVortex(true)]
+]);
+
+let pendingFrame = null;
+function requestLabFrame() {
+  if (pendingFrame === null && state.activeTab === 'sandbox') {
+    pendingFrame = window.requestAnimationFrame(tick);
   }
-};
+}
+
+function setDctPlaying(playing) {
+  state.playing = playing;
+  state.dct.sweepAccum = 0;
+  state.lastTs = 0;
+  document.getElementById('btn-sim-play').textContent = playing ? 'Pause' : 'Play';
+  if (playing) requestLabFrame();
+}
+
+function prepareView() {
+  const isDct = state.activeModel === 'dct';
+  const shell = document.getElementById('studio-shell');
+  const init = initializers.get(state.activeModel);
+  if (init) {
+    init();
+    initializers.delete(state.activeModel);
+  }
+  if (shell.dataset.activeModel !== state.activeModel) {
+    shell.dataset.activeModel = state.activeModel;
+    shell.classList.toggle('is-dct', isDct);
+    document.getElementById('dct-view').hidden = !isDct;
+    document.getElementById('other-view').hidden = isDct;
+    document.getElementById('wave-notes').hidden = !isDct;
+    document.getElementById('wave-notes').open = false;
+    document.getElementById('lab-settings').open = !isDct;
+    document.getElementById('lab-explore').open = false;
+    document.title = (isDct ? 'JPEG in 8×8 pixels' : MODEL_META[state.activeModel].title) + ' · Interactive Lab';
+    state.lastTs = 0;
+    state.playing = !isDct;
+  }
+  if (!isDct) requestLabFrame();
+}
+
+function bindDctControls() {
+  const slider = document.getElementById('ctrl-k-waves');
+  slider.addEventListener('pointerdown', () => setDctPlaying(false));
+  slider.addEventListener('input', () => {
+    setDctPlaying(false);
+    state.dct.kWaves = slider.valueAsNumber;
+    updateTelemetryOnly();
+  });
+  document.getElementById('wave-notes').addEventListener('toggle', (event) => {
+    if (event.target.open && state.activeModel === 'dct') paintBasisGrid(computeDctQuantities());
+  });
+}
+
+function goToExperiment() {
+  document.getElementById('lab-explore').open = false;
+  const heading = state.activeModel === 'dct' ? 'dct-title' : 'model-title';
+  document.getElementById(heading).focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
 
 function renderControlsAndTelemetry() {
+  prepareView();
   const meta = MODEL_META[state.activeModel];
   document.getElementById('model-title').textContent = meta.title;
   document.getElementById('model-desc').textContent = meta.desc;
   document.getElementById('btn-sim-action').textContent = meta.actionLabel;
   document.getElementById('btn-sim-play').textContent = state.playing ? 'Pause' : 'Play';
 
-  const headingEl = document.getElementById('lab-heading');
-  const stepEl = document.getElementById('lab-step-hint');
-  const notesEl = document.getElementById('lab-reading-notes');
-  const guide = PLAIN_MODEL_GUIDE[state.activeModel];
-  if (headingEl) {
-    headingEl.textContent = guide ? guide.heading : meta.title;
-  }
-  if (stepEl) {
-    stepEl.textContent = guide ? guide.step : meta.desc;
-  }
-  if (notesEl) {
-    notesEl.innerHTML = '';
-    if (guide && Array.isArray(guide.notes)) {
-      for (const line of guide.notes) {
-        const li = document.createElement('li');
-        li.textContent = line;
-        notesEl.appendChild(li);
-      }
-      notesEl.parentElement.classList.remove('hidden');
-    } else {
-      notesEl.parentElement.classList.add('hidden');
-    }
-  }
-
-  const offerCta = document.getElementById('sandbox-offer-cta');
-  const offer = OFFER_CATALOG[meta.offerKey] || OFFER_CATALOG.pack01;
-  if (offerCta && offer) {
-    offerCta.href = offer.url;
-    offerCta.dataset.offer = meta.offerKey;
-    offerCta.textContent = offer.cta;
-  }
-
-  const primarySlot = document.getElementById('primary-control-slot');
   const container = document.getElementById('controls-sliders');
-  if (primarySlot) primarySlot.innerHTML = '';
   container.innerHTML = '';
-  let placedPrimary = false;
 
   const addRange = (id, label, min, max, step, val, fmt, onChange) => {
-    const isPrimary = Boolean(primarySlot && !placedPrimary);
-    if (isPrimary) placedPrimary = true;
-
     const item = document.createElement('div');
-    item.className = isPrimary ? 'primary-slider' : 'slider-item';
+    item.className = 'slider-item';
     const head = document.createElement('div');
     head.className = 'slider-head';
     const lbl = document.createElement('label');
@@ -12174,8 +11922,7 @@ function renderControlsAndTelemetry() {
     });
 
     item.append(head, input);
-    if (isPrimary) primarySlot.appendChild(item);
-    else container.appendChild(item);
+    container.appendChild(item);
   };
 
   if (state.activeModel === 'photonic') {
@@ -12208,23 +11955,18 @@ function renderControlsAndTelemetry() {
       state.calculus.sweeping = false;
     });
   } else if (state.activeModel === 'dct') {
-    addRange('ctrl-k-waves', 'Retained DCT Waves K', 1, 64, 1, state.dct.kWaves, (v) => `${Math.round(v)} / 64`, (v) => {
-      state.dct.kWaves = Math.round(v);
-      state.dct.autoSweep = false;
-    });
-
     const item = document.createElement('div');
     item.className = 'slider-item';
     const head = document.createElement('div');
     head.className = 'slider-head';
     const lbl = document.createElement('label');
     lbl.setAttribute('for', 'ctrl-dct-pattern');
-    lbl.textContent = 'Target Signal Pattern';
+    lbl.textContent = 'Image block';
     head.appendChild(lbl);
     const sel = document.createElement('select');
     sel.id = 'ctrl-dct-pattern';
     sel.className = 'slider-select';
-    for (const [val, text] of [['interferogram', 'Optical Interferogram'], ['airfoil', 'Airfoil Silhouette'], ['quantum', 'Quantum Crest']]) {
+    for (const [val, text] of [['ridge', 'Moon over a ridge'], ['interferogram', 'Optical interferogram'], ['airfoil', 'Airfoil Silhouette'], ['quantum', 'Quantum Crest']]) {
       const opt = document.createElement('option');
       opt.value = val;
       opt.textContent = text;
@@ -12232,6 +11974,7 @@ function renderControlsAndTelemetry() {
       sel.appendChild(opt);
     }
     sel.addEventListener('change', () => {
+      setDctPlaying(false);
       state.dct.pattern = sel.value;
       updateTelemetryOnly();
     });
@@ -12742,11 +12485,11 @@ function updateTelemetryOnly() {
   } else if (state.activeModel === 'dct') {
     const q = computeDctQuantities();
     items = [
-      ['Active Basis (u, v)', `(${q.activeU}, ${q.activeV})`],
-      ['Spectral Energy', `${q.energyPct.toFixed(2)}%`],
-      ['Signal PSNR', q.k === 64 ? '∞ dB' : `${q.psnr.toFixed(1)} dB`],
-      ['Compression Ratio', `${q.compressionRatio.toFixed(1)} : 1`]
+      ['Last frequency (horizontal, vertical)', '(' + q.activeU + ', ' + q.activeV + ')'],
+      ['Energy retained', q.energyPct.toFixed(2) + '%'],
+      ['Peak signal-to-noise ratio', q.psnr === Infinity ? 'Identical pixels' : q.psnr.toFixed(1) + ' dB']
     ];
+    updateDctView(q);
   } else if (state.activeModel === 'bloch') {
     const q = computeBlochStateAt(state.bloch.simTime, state.bloch.omega, state.bloch.gamma1, state.bloch.gammaPhi);
     items = [
@@ -12948,6 +12691,9 @@ function updateTelemetryOnly() {
 // Animation Loop
 // ---------------------------------------------------------------------------
 function tick(ts) {
+  pendingFrame = null;
+  if (state.activeTab !== 'sandbox') return;
+  if (state.activeModel === 'dct' && !state.playing && !state.recording) return;
   if (!state.lastTs) state.lastTs = ts;
   const dt = Math.min(0.05, (ts - state.lastTs) / 1000);
   state.lastTs = ts;
@@ -12969,20 +12715,13 @@ function tick(ts) {
       if (tanSlider) tanSlider.value = String(state.calculus.tangentT);
       if (tanVal) tanVal.textContent = state.calculus.tangentT.toFixed(2);
       updateTelemetryOnly();
-    } else if (state.activeModel === 'dct' && state.dct.autoSweep) {
+    } else if (state.activeModel === 'dct') {
       state.dct.sweepAccum += dt;
       if (state.dct.sweepAccum >= 0.13) {
-        state.dct.sweepAccum = 0;
-        if (state.dct.kWaves >= 64) {
-          state.dct.autoSweep = false;
-        } else {
-          state.dct.kWaves += 1;
-          const kSlider = document.getElementById('ctrl-k-waves');
-          const kVal = document.getElementById('ctrl-k-waves-val');
-          if (kSlider) kSlider.value = String(state.dct.kWaves);
-          if (kVal) kVal.textContent = `${state.dct.kWaves} / 64`;
-          updateTelemetryOnly();
-        }
+        state.dct.sweepAccum -= 0.13;
+        state.dct.kWaves = Math.min(64, state.dct.kWaves + 1);
+        if (state.dct.kWaves === 64) setDctPlaying(false);
+        updateTelemetryOnly();
       }
     } else if (state.activeModel === 'bloch') {
       state.bloch.simTime += dt * 0.85;
@@ -13082,7 +12821,7 @@ function tick(ts) {
   else if (state.activeModel === 'foucault_pendulum_coriolis') renderFoucault(ctx, theme);
   else if (state.activeModel === 'navier_stokes_karman_vortex') renderKarmanVortex(ctx, theme);
 
-  window.requestAnimationFrame(tick);
+  if (state.activeModel !== 'dct' || state.playing || state.recording) requestLabFrame();
 }
 
 // ---------------------------------------------------------------------------
@@ -13118,16 +12857,9 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
           severity: 'critical',
           title: 'Empty LaTeX Manuscript Input',
           detail: 'No LaTeX equations or prose provided to audit.',
-          fix: 'Paste a LaTeX section or click "Load Topological Hamiltonian Sample".'
+          fix: 'Paste equations or load an example.'
         }
-      ],
-      recommendedPack: {
-        id: 'pack02',
-        name: 'Pack 02 v3.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
-        price: '$24',
-        offerKey: 'pack02',
-        reason: 'Paste equations to run all 8 consistency & SymPy checks.'
-      }
+      ]
     };
   }
 
@@ -13353,22 +13085,7 @@ function runLocalLatexAuditFallback({ latexText = '', title = 'Physics Manuscrip
     equationCount: displayBlocks.length,
     symbolCount: symbols.length,
     symbols,
-    checks,
-    recommendedPack: critCount > 0
-      ? {
-          id: 'pack02',
-          name: 'Pack 02 v3.0 — AI Physics Referee Cross-Audit & SymPy Suite ($24)',
-          price: '$24',
-          offerKey: 'pack02',
-          reason: `Caught ${critCount} critical issue(s). Run local SymPy Hamiltonian, Lindblad, Fresnel, QHO & WKB verification.`
-        }
-      : {
-          id: 'bundle_all',
-          name: 'All-Access Mega-Bundle v5.0 (Packs 01–06 · $45 w/ BUNDLE45)',
-          price: '$45 w/ BUNDLE45',
-          offerKey: 'bundle_all',
-          reason: 'Equations look crisp! Pair symbolic checks with Packs 01–05 plus Pack 06 v6.0 (22 MCP templates / 66 tools).'
-        }
+    checks
   };
 }
 
@@ -13442,22 +13159,6 @@ function renderLatexAuditReport(data, modeLabel) {
     list.appendChild(item);
   }
 
-  if (data.recommendedPack) {
-    const recTitle = document.getElementById('rec-pack-title');
-    const recPrice = document.getElementById('rec-pack-price');
-    const recReason = document.getElementById('rec-pack-reason');
-    if (recTitle) recTitle.textContent = data.recommendedPack.name;
-    if (recPrice) recPrice.textContent = data.recommendedPack.price;
-    if (recReason) recReason.textContent = data.recommendedPack.reason;
-    const recKey = data.recommendedPack.offerKey || data.recommendedPack.id || 'pack02';
-    const recOffer = OFFER_CATALOG[recKey] || OFFER_CATALOG.pack02;
-    const recCta = document.getElementById('rec-pack-cta');
-    if (recCta && recOffer) {
-      recCta.href = recOffer.url;
-      recCta.dataset.offer = recKey;
-      recCta.textContent = recOffer.cta;
-    }
-  }
 }
 
 async function runLatexAudit() {
@@ -13490,7 +13191,7 @@ async function runLatexAudit() {
     renderLatexAuditReport(localData, 'Local Browser Engine');
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Run 8-Check Equation Audit';
+    btn.textContent = 'Run checks';
   }
 }
 
@@ -13506,7 +13207,7 @@ async function runLatexAutoFix() {
   const inputEl = document.getElementById('latex-input');
   const latexText = inputEl.value;
   if (!latexText.trim()) {
-    alert('Paste a LaTeX physics snippet or click "Load Flawed Sample" first.');
+    document.getElementById('latex-input').focus();
     return;
   }
   const btn = document.getElementById('btn-autofix-latex');
@@ -13547,7 +13248,7 @@ async function runLatexAutoFix() {
     }
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Auto-Fix LaTeX Issues ✨';
+    btn.textContent = 'Fix errors';
   }
 }
 
@@ -13613,10 +13314,16 @@ function recordCanvasVideoClip() {
 
   const chunks = [];
   state.recording = true;
-  if (!state.playing) {
+  if (state.activeModel === 'dct') {
+    renderDct(ctx, THEMES[state.themeKey]);
+    if (state.dct.kWaves === 64) {
+      state.dct.kWaves = 1;
+      updateTelemetryOnly();
+    }
+    setDctPlaying(true);
+  } else if (!state.playing) {
     state.playing = true;
-    const playBtn = document.getElementById('btn-sim-play');
-    if (playBtn) playBtn.textContent = 'Pause';
+    document.getElementById('btn-sim-play').textContent = 'Pause';
   }
 
   let remaining = 5;
@@ -13634,6 +13341,7 @@ function recordCanvasVideoClip() {
   };
   recorder.onstop = () => {
     clearInterval(timer);
+    recorder.stream.getTracks().forEach((track) => track.stop());
     state.recording = false;
     if (btn) {
       btn.disabled = false;
@@ -13664,33 +13372,35 @@ function recordCanvasVideoClip() {
 function switchTab(tabKey) {
   state.activeTab = tabKey;
   const isSandbox = tabKey === 'sandbox';
-  const sandboxPanel = document.getElementById('panel-sandbox');
-  const linterPanel = document.getElementById('panel-linter');
-  const linterDetails = document.getElementById('lab-linter-section');
-  if (sandboxPanel) sandboxPanel.classList.toggle('hidden', !isSandbox);
-  if (linterPanel) linterPanel.classList.toggle('hidden', isSandbox);
-  if (!isSandbox && linterDetails) {
-    linterDetails.open = true;
-    linterDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  document.getElementById('panel-sandbox').classList.toggle('hidden', !isSandbox);
+  document.getElementById('panel-linter').classList.toggle('hidden', isSandbox);
 
-  const btnSandbox = document.getElementById('tab-btn-sandbox');
-  const btnLinter = document.getElementById('tab-btn-linter');
-  if (btnSandbox) {
-    btnSandbox.classList.toggle('active', isSandbox);
-    btnSandbox.setAttribute('aria-selected', String(isSandbox));
+  if (isSandbox) {
+    goToExperiment();
+    requestLabFrame();
+  } else {
+    if (state.activeModel === 'dct') setDctPlaying(false);
+    document.getElementById('tab-btn-sandbox').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }
-  if (btnLinter) {
-    btnLinter.classList.toggle('active', !isSandbox);
-    btnLinter.setAttribute('aria-selected', String(!isSandbox));
+  if (/^https?:/.test(window.location.protocol)) {
+    const next = new URL(window.location.href);
+    if (isSandbox) {
+      next.searchParams.delete('tab');
+      next.hash = '';
+    } else {
+      next.searchParams.set('tab', 'linter');
+    }
+    window.history.replaceState(null, '', next.pathname + next.search);
   }
 }
 
 function selectModel(modelKey) {
-  if (!MODEL_META[modelKey]) return;
+  if (!Object.hasOwn(MODEL_META, modelKey)) return;
   state.activeModel = modelKey;
   document.querySelectorAll('.model-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.model === modelKey);
+    btn.setAttribute('aria-pressed', String(btn.dataset.model === modelKey));
   });
   document.querySelectorAll('#lab-featured-strip .featured-chip').forEach((chip) => {
     const isActive = chip.dataset.model === modelKey;
@@ -13710,20 +13420,24 @@ function selectModel(modelKey) {
 function applyTheme(themeKey) {
   state.themeKey = themeKey === 'paper' ? 'paper' : 'dark';
   const isPaper = state.themeKey === 'paper';
-  const shell = document.getElementById('studio-shell');
-  if (shell) shell.classList.toggle('paper-mode', isPaper);
-  if (typeof document !== 'undefined' && document.body) {
-    document.body.classList.toggle('paper-mode', isPaper);
-  }
+  document.documentElement.classList.toggle('paper-mode', isPaper);
   const btn = document.getElementById('btn-theme-toggle');
   if (btn) {
     btn.setAttribute('aria-pressed', String(isPaper));
-    btn.textContent = isPaper ? 'Switch to Dark' : 'Switch to Light Paper';
+    btn.textContent = isPaper ? 'Use dark theme' : 'Use paper theme';
+  }
+  if (state.activeModel === 'dct' && document.getElementById('wave-notes').open) {
+    paintBasisGrid(computeDctQuantities());
   }
 }
 
 function toggleTheme() {
   applyTheme(state.themeKey === 'dark' ? 'paper' : 'dark');
+  if (/^https?:/.test(window.location.protocol)) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('theme', state.themeKey);
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
 }
 
 async function copyTextWithFallback(text) {
@@ -13744,16 +13458,6 @@ async function copyTextWithFallback(text) {
   tmp.select();
   try { document.execCommand('copy'); } catch { /* ignore */ }
   tmp.remove();
-}
-
-async function shareCurrentModel() {
-  const shareUrl = `${window.location.origin}/lab?model=${state.activeModel}&theme=${state.themeKey}`;
-  const btn = document.getElementById('btn-share-model');
-  await copyTextWithFallback(shareUrl);
-  if (btn) {
-    btn.textContent = 'Copied Link ✓';
-    setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1800);
-  }
 }
 
 async function copyModelLink() {
@@ -13782,6 +13486,7 @@ async function copyGoverningEquation() {
 }
 
 function downloadCanvasPng() {
+  if (state.activeModel === 'dct') renderDct(ctx, THEMES[state.themeKey]);
   const filename = `yibai-lab-${state.activeModel}-${state.themeKey}-1080p.png`;
   const triggerDownload = (url) => {
     const a = document.createElement('a');
@@ -13822,11 +13527,8 @@ function handleModelAction() {
     document.getElementById('btn-sim-play').textContent = 'Pause';
   } else if (state.activeModel === 'dct') {
     state.dct.kWaves = 1;
-    state.dct.sweepAccum = 0;
-    state.dct.autoSweep = true;
-    state.playing = true;
-    document.getElementById('btn-sim-play').textContent = 'Pause';
-    renderControlsAndTelemetry();
+    updateTelemetryOnly();
+    setDctPlaying(true);
   } else if (state.activeModel === 'bloch') {
     state.bloch.simTime = 0;
     state.playing = true;
@@ -13990,9 +13692,9 @@ function resetCurrentModel() {
     state.calculus.tangentT = 1.1;
     state.calculus.sweeping = false;
   } else if (state.activeModel === 'dct') {
-    state.dct.kWaves = 14;
-    state.dct.pattern = 'interferogram';
-    state.dct.autoSweep = false;
+    state.dct.kWaves = 6;
+    state.dct.pattern = 'ridge';
+    setDctPlaying(false);
   } else if (state.activeModel === 'bloch') {
     state.bloch.omega = 3.4;
     state.bloch.gamma1 = 0.22;
@@ -14116,41 +13818,35 @@ function resetCurrentModel() {
     state.navier_stokes_karman_vortex.stepsPerFrame = 6;
     resetKarmanVortex(true);
   }
-  state.playing = true;
+  state.playing = state.activeModel !== 'dct';
   renderControlsAndTelemetry();
 }
 
 function initLab() {
-  initJoukParticles(state.joukowsky.particleCount);
-  resetDoublePendulumRun();
-  resetLorenzRun();
-  resetCoupledOscillators();
-  resetMaxwellEm(true);
-  resetNavierStokes(true);
-  resetSchrodinger(true);
-  resetThreeBody(true);
-  resetIsing(true);
-  resetFoucault(true);
-  resetKarmanVortex(true);
-
+  document.documentElement.lang = /^zh(-|$)/i.test(navigator.language) ? 'zh-CN' : 'en';
+  bindDctControls();
   document.querySelectorAll('.lab-tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   });
 
   document.querySelectorAll('.model-pill').forEach((pill) => {
-    pill.addEventListener('click', () => selectModel(pill.dataset.model));
+    pill.addEventListener('click', () => {
+      selectModel(pill.dataset.model);
+      goToExperiment();
+    });
   });
 
   document.querySelectorAll('#lab-featured-strip .featured-chip').forEach((chip) => {
-    chip.addEventListener('click', () => selectModel(chip.dataset.model));
+    chip.addEventListener('click', () => {
+      selectModel(chip.dataset.model);
+      goToExperiment();
+    });
   });
 
   document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
   document.getElementById('btn-download-png').addEventListener('click', downloadCanvasPng);
   const recordBtn = document.getElementById('btn-record-webm');
   if (recordBtn) recordBtn.addEventListener('click', recordCanvasVideoClip);
-  const shareBtn = document.getElementById('btn-share-model');
-  if (shareBtn) shareBtn.addEventListener('click', shareCurrentModel);
   const copyModelLinkBtn = document.getElementById('btn-copy-model-link');
   if (copyModelLinkBtn) copyModelLinkBtn.addEventListener('click', copyModelLink);
   const copyEqBtn = document.getElementById('btn-copy-latex-eq');
@@ -14160,34 +13856,19 @@ function initLab() {
       copyEqBtn.title = MODEL_EQUATIONS[state.activeModel].replace(/\s+/g, ' ').trim();
     }
   }
-  document.querySelectorAll('[data-copy-code]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const code = btn.getAttribute('data-copy-code') || '';
-      if (!code) return;
-      await copyTextWithFallback(code);
-      const orig = btn.dataset.origLabel || btn.textContent;
-      btn.dataset.origLabel = orig;
-      btn.textContent = `Copied ${code}!`;
-      setTimeout(() => { btn.textContent = orig; }, 1800);
-    });
-  });
   document.getElementById('btn-sim-action').addEventListener('click', handleModelAction);
   document.getElementById('btn-sim-reset').addEventListener('click', resetCurrentModel);
   document.getElementById('btn-sim-play').addEventListener('click', () => {
+    if (state.activeModel === 'dct') {
+      if (!state.playing && state.dct.kWaves === 64) {
+        state.dct.kWaves = 1;
+        updateTelemetryOnly();
+      }
+      setDctPlaying(!state.playing);
+      return;
+    }
     state.playing = !state.playing;
     document.getElementById('btn-sim-play').textContent = state.playing ? 'Pause' : 'Play';
-  });
-  document.getElementById('btn-jump-linter').addEventListener('click', () => {
-    const linterDetails = document.getElementById('lab-linter-section');
-    const linterPanel = document.getElementById('panel-linter');
-    if (linterPanel) linterPanel.classList.remove('hidden');
-    if (linterDetails) {
-      linterDetails.open = true;
-      linterDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    if (!document.getElementById('latex-input').value.trim()) {
-      document.getElementById('latex-input').value = SAMPLE_TOPOLOGICAL_LATEX;
-    }
   });
 
   // Panel 2 Linter controls
@@ -14224,24 +13905,17 @@ function initLab() {
     document.getElementById('audit-engine-badge').className = 'badge badge-info';
   });
 
-  // Deep link support (?tab=linter or #linter, ?model=photonic|joukowsky|calculus|dct|bloch|ssh|hofstadter|ecc|mohr|saddle|double_pendulum|fourier_epicycles|lorenz_attractor|wave_interference|black_hole_lensing|coupled_oscillators|maxwell_em_wave|quantum_harmonic_oscillator|navier_stokes_vortex|schrodinger_tunneling|kepler_three_body|ising_2d_phase_transition|foucault_pendulum_coriolis|navier_stokes_karman_vortex, ?theme=paper)
   const params = new URLSearchParams(window.location.search);
-  const reqTheme = params.get('theme');
-  if (reqTheme === 'paper' || reqTheme === 'dark') {
-    applyTheme(reqTheme);
-  }
+  const showLinter = params.get('tab') === 'linter' || window.location.hash === '#linter';
+  applyTheme(params.get('theme'));
   const reqModel = params.get('model');
-  if (reqModel && MODEL_META[reqModel]) {
+  if (reqModel && Object.hasOwn(MODEL_META, reqModel)) {
     selectModel(reqModel);
   } else {
     renderControlsAndTelemetry();
   }
-
-  if (params.get('tab') === 'linter' || window.location.hash === '#linter') {
-    switchTab('linter');
-  }
-
-  window.requestAnimationFrame(tick);
+  document.getElementById('studio-shell').hidden = false;
+  if (showLinter) switchTab('linter');
 }
 
 initLab();

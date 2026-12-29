@@ -97,9 +97,6 @@ function extractFunctionSource(source, fnName) {
 const THEMES = evalExpression(
   extractBlock(LAB_JS, /const THEMES = (\{[\s\S]*?\n\});/, 'THEMES')
 );
-const OFFER_CATALOG = evalExpression(
-  extractBlock(LAB_JS, /const OFFER_CATALOG = (\{[\s\S]*?\n\});/, 'OFFER_CATALOG')
-);
 const MODEL_META = evalExpression(
   extractBlock(LAB_JS, /const MODEL_META = (\{[\s\S]*?\n\});/, 'MODEL_META')
 );
@@ -224,7 +221,7 @@ describe('/lab v6.5 syntax, schema & version hygiene', () => {
   it('public/lab.js header and public/lab.html declare 24-model /lab v6.5 milestone', () => {
     assert.match(LAB_JS.split('\n')[0], /Lab v6\.5.*24-Model/i);
     assert.match(LAB_HTML, /Interactive STEM Lab v6\.5/);
-    assert.match(LAB_HTML, /24-Model 60fps Canvas/);
+    assert.equal(HTML_PILL_SLUGS.length, 24);
   });
 
   it('zero stale 16-Model Lab, 22-Model, or /lab v6.0 strings exist across public/', () => {
@@ -257,7 +254,8 @@ describe('/lab v6.5 24-model registry & renderer invariants', () => {
     assert.deepEqual(HTML_PILL_SLUGS, MODEL_KEYS);
   });
 
-  it('every model has non-empty title, category tag, description, actionLabel, and valid offerKey', () => {
+  it('every model has non-empty title, category tag, description, actionLabel, and zero sales offerKey', () => {
+    assert.equal(LAB_JS.includes('OFFER_CATALOG'), false);
     for (const id of MODEL_KEYS) {
       const meta = MODEL_META[id];
       assert.equal(typeof meta.title, 'string', `${id}.title must be a string`);
@@ -268,7 +266,7 @@ describe('/lab v6.5 24-model registry & renderer invariants', () => {
       assert.ok(meta.desc.trim().length >= 30, `${id}.desc must be non-empty`);
       assert.equal(typeof meta.actionLabel, 'string', `${id}.actionLabel must be a string`);
       assert.ok(meta.actionLabel.trim().length >= 4, `${id}.actionLabel must be non-empty`);
-      assert.ok(OFFER_CATALOG[meta.offerKey], `${id}.offerKey "${meta.offerKey}" must exist in OFFER_CATALOG`);
+      assert.equal('offerKey' in meta, false, `${id} must not carry sales offerKey`);
     }
   });
 
@@ -284,7 +282,7 @@ describe('/lab v6.5 24-model registry & renderer invariants', () => {
     }
   });
 
-  it('every model has a renderer dispatch in tick() calling a defined function with drawStudioChrome equation', () => {
+  it('every model has a renderer dispatch in tick() calling a defined function with drawStudioChrome equation (except badge-free editorial dct)', () => {
     for (const id of MODEL_KEYS) {
       const dispatchRe = new RegExp(`(?:else )?if \\(state\\.activeModel === '${id}'\\) (render\\w+)\\(ctx, theme\\);`);
       const dispatchMatch = LAB_JS.match(dispatchRe);
@@ -292,14 +290,20 @@ describe('/lab v6.5 24-model registry & renderer invariants', () => {
       const fnName = dispatchMatch[1];
       const fnSrc = extractFunctionSource(LAB_JS, fnName);
       const chromeIdx = fnSrc.indexOf('drawStudioChrome(');
-      assert.ok(chromeIdx !== -1, `Renderer ${fnName} for "${id}" must call drawStudioChrome`);
-      const chromeSlice = fnSrc.slice(chromeIdx, chromeIdx + 700);
-      assert.ok(
-        chromeSlice.includes(`MODEL_META.${id}.tag`),
-        `Renderer ${fnName} must pass MODEL_META.${id}.tag to drawStudioChrome`
-      );
-      const commaCount = (chromeSlice.match(/,/g) || []).length;
-      assert.ok(commaCount >= 4, `Renderer ${fnName} must supply equation/subtitle argument to drawStudioChrome`);
+      if (id === 'dct') {
+        assert.equal(chromeIdx, -1, 'Editorial renderDct must not call drawStudioChrome');
+        assert.ok(fnSrc.includes("'Original'"), 'renderDct missing Original label');
+        assert.ok(fnSrc.includes("'Reconstruction'"), 'renderDct missing Reconstruction label');
+      } else {
+        assert.ok(chromeIdx !== -1, `Renderer ${fnName} for "${id}" must call drawStudioChrome`);
+        const chromeSlice = fnSrc.slice(chromeIdx, chromeIdx + 700);
+        assert.ok(
+          chromeSlice.includes(`MODEL_META.${id}.tag`),
+          `Renderer ${fnName} must pass MODEL_META.${id}.tag to drawStudioChrome`
+        );
+        const commaCount = (chromeSlice.match(/,/g) || []).length;
+        assert.ok(commaCount >= 4, `Renderer ${fnName} must supply equation/subtitle argument to drawStudioChrome`);
+      }
     }
   });
 

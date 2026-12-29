@@ -1108,7 +1108,13 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.ok(files.length >= 6, `Expected >=6 html/css files in public/, got ${files.length}`);
     for (const name of files) {
       const content = fs.readFileSync(path.join(pubDir, name), 'utf8');
-      assert.equal(cjk.test(content), false, `public/${name} contains raw CJK characters`);
+      if (name === 'lab.html') {
+        assert.ok(content.includes('lang="zh-CN"') && content.includes('lang="en"'), 'public/lab.html must pair lang="en" and lang="zh-CN" copy');
+        const withoutZh = content.replace(/<([a-z0-9]+)\s+[^>]*lang="zh-CN"[^>]*>[\s\S]*?<\/\1>/gi, '');
+        assert.equal(cjk.test(withoutZh), false, 'public/lab.html contains raw CJK outside lang="zh-CN" elements');
+      } else {
+        assert.equal(cjk.test(content), false, `public/${name} contains raw CJK characters`);
+      }
     }
   });
 
@@ -1182,16 +1188,27 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(localOk.warnings.length, 0, 'localhost http:// should not emit non-localhost warning');
   });
 
-  it('GET /lab keeps focused above-the-fold layout, Copy Governing LaTeX Equation button, zero mid-page sales/promo bars, and one quiet footer /showcase link', async () => {
+  it('GET /lab matches live editorial layout with zero mid-page sales/promo bars, Copy Governing LaTeX Equation button, and single quiet footer link', async () => {
     const res = await fetch(`${BASE_URL}/lab`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('id="btn-copy-latex-eq"'), '/lab missing #btn-copy-latex-eq button');
-    assert.ok(html.includes('Copy Governing LaTeX Equation'), '/lab missing Copy Governing LaTeX Equation label');
-    assert.ok(html.includes('id="lab-heading"'), '/lab missing #lab-heading');
-    assert.ok(html.includes('id="lab-step-hint"'), '/lab missing #lab-step-hint');
-    assert.ok(html.includes('id="primary-control-slot"'), '/lab missing #primary-control-slot');
-    assert.ok(html.includes('id="lab-reading-notes"'), '/lab missing #lab-reading-notes');
+    for (const needle of [
+      'id="dct-view"',
+      'id="dct-title"',
+      'id="dct-instruction"',
+      'id="dct-original"',
+      'id="dct-rebuilt"',
+      'id="dct-basis"',
+      'class="primary-control"',
+      'id="ctrl-k-waves"',
+      'id="wave-notes"',
+      'id="lab-settings"',
+      'id="lab-explore"',
+      'id="btn-copy-latex-eq"',
+      'Copy Governing LaTeX Equation'
+    ]) {
+      assert.ok(html.includes(needle), `/lab missing ${needle}`);
+    }
     assert.equal(html.includes('lab-promo-bar'), false, '/lab must not render mid-page .lab-promo-bar');
     assert.equal(html.includes('funnel-card'), false, '/lab must not render .funnel-card sales walls');
     assert.equal(html.includes('sandbox-offer-cta'), false, '/lab must not render #sandbox-offer-cta');
@@ -1199,15 +1216,14 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     assert.equal(html.includes('data-copy-code="BUNDLE45"'), false, '/lab must not embed BUNDLE45 promo button');
     assert.equal(html.includes('data-copy-code="CALC14"'), false, '/lab must not embed CALC14 promo button');
     assert.equal(/gumroad\.com/i.test(html), false, '/lab must not embed Gumroad buy links');
-    const showcaseLinks = [...html.matchAll(/href="\/showcase"/g)];
-    assert.equal(showcaseLinks.length, 1, '/lab should keep exactly one quiet footer link to /showcase');
-    const footerMatch = html.match(/<footer>([\s\S]*?)<\/footer>/);
-    assert.ok(footerMatch && footerMatch[1].includes('href="/showcase"'), '/lab /showcase link must live in footer');
+    assert.equal(html.includes('href="/showcase"'), false, '/lab must not link /showcase');
+    assert.ok(html.includes('<footer><a href="/playground">API playground</a></footer>'), '/lab footer must keep only the single quiet API playground link');
 
     const labJs = fs.readFileSync(path.join(ROOT, 'public/lab.js'), 'utf8');
     assert.ok(labJs.includes('Copied LaTeX!'), 'lab.js missing "Copied LaTeX!" feedback');
     assert.ok(labJs.includes('copyGoverningEquation'), 'lab.js missing copyGoverningEquation handler');
-    assert.ok(labJs.includes('autoSweep: false'), 'lab.js DCT must not auto-sweep on initial load');
+    assert.ok(labJs.includes('setDctPlaying(false)'), 'lab.js DCT must support stopping auto-sweep');
+    assert.equal(labJs.includes('OFFER_CATALOG'), false, 'lab.js must not carry OFFER_CATALOG sales catalog');
   });
 
   it('public/lab.js maps all 24 MODEL_META models cleanly to valid MODEL_EQUATIONS LaTeX blocks', () => {
@@ -1263,7 +1279,7 @@ describe('Live ephemeral server.js & /mcp v2.2.0 tests', () => {
     }
     assert.ok(html.includes('.cfg-client-selector'), 'playground.html missing .cfg-client-selector');
     assert.equal(labHtml.includes('.lab-promo-bar'), false, 'lab.html must not contain .lab-promo-bar');
-    assert.ok(labHtml.includes('.primary-control-slot'), 'lab.html missing .primary-control-slot');
+    assert.ok(labHtml.includes('.primary-control'), 'lab.html missing .primary-control');
   });
 
   it('GET /llms.txt returns 200 with 125-route GEO Hub, 25/25 tools, 52-server benchmark, /playground deep-links, 8-ZIP /claim, all 12 Gumroad SKUs & promo codes', async () => {
@@ -2526,7 +2542,13 @@ describe('Wave 29 — /lab Featured Visual Demos, Permalink Sync, /claim Sprint 
     for (const [name, content] of targets) {
       assert.equal(/fonts\.googleapis\.com/i.test(content), false, `${name} contains fonts.googleapis.com`);
       assert.equal(/fonts\.gstatic\.com/i.test(content), false, `${name} contains fonts.gstatic.com`);
-      assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(content), false, `${name} contains raw CJK characters`);
+      if (name === 'public/lab.html') {
+        assert.ok(content.includes('lang="zh-CN"') && content.includes('lang="en"'), 'public/lab.html must pair lang="en" and lang="zh-CN" copy');
+        const withoutZh = content.replace(/<([a-z0-9]+)\s+[^>]*lang="zh-CN"[^>]*>[\s\S]*?<\/\1>/gi, '');
+        assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(withoutZh), false, `${name} contains raw CJK outside lang="zh-CN" elements`);
+      } else {
+        assert.equal(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(content), false, `${name} contains raw CJK characters`);
+      }
       assert.equal(content.includes('pack06-production-mcp-oauth21-kit'), false, `${name} contains banned 404 slug`);
     }
   });

@@ -2,35 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Interactive Lab — Yibai Studio</title>
-  <meta name="description" content="Interactive STEM Lab v6.5: 24-Model 60fps Canvas sandbox for Fourier/DCT cosine waves, fluid vortices, orbital mechanics, quantum tunneling, and an optional 8-check LaTeX notation linter." />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Lab · ActionBridge</title>
+  <meta name="description" content="Explore physics and signal processing one experiment at a time. Adjust a setting and see what changes." />
   <link rel="canonical" href="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Yibai Studio" />
-  <meta property="og:title" content="Interactive STEM Lab v6.5 — 24-Model 60fps Canvas" />
-  <meta property="og:description" content="Drag a single slider to see how cosine waves rebuild an 8x8 image block, plus 23 other browser simulations." />
-  <meta property="og:url" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
+  <meta property="og:site_name" content="ActionBridge Labs" />
   <meta property="og:image" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/og/og-lab.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A grayscale 8 by 8 image and its reconstruction from six cosine patterns." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Interactive STEM Lab v6.5 — 24-Model 60fps Canvas" />
-  <meta name="twitter:description" content="Quiet browser-based simulations with direct slider controls and no signup." />
+  <meta name="twitter:title" content="Interactive Lab · ActionBridge" />
+  <meta name="twitter:description" content="Compare an image block with its reconstruction. Which details appear first?" />
   <meta name="twitter:image" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/og/og-lab.png" />
+  <meta property="og:title" content="Interactive Lab · ActionBridge" />
+  <meta property="og:description" content="Look at a single image block, add a wave, and see which details return." />
+  <meta property="og:url" content="https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "Yibai Studio Interactive STEM Lab v6.5",
+    "name": "Yibai Studio Interactive STEM Lab v6.5 & Physics LaTeX Drift Linter",
     "url": "https://actionbridge-mcp-hf3mflzhvq-de.a.run.app/lab",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Web",
     "isAccessibleForFree": true,
     "creator": {
       "@type": "Organization",
-      "name": "Yibai Studio",
-      "email": "yibai2175@gmail.com"
+      "name": "Yibai Studio × ActionBridge Labs"
     },
     "subjectOf": [
       {
@@ -58,932 +58,378 @@
   </script>
   <style>
     :root {
-      --bg: #0f1115;
-      --surface: #161920;
-      --surface-alt: #1b1f28;
-      --border: #262b36;
-      --text: #e6e8ec;
-      --text-muted: #98a2b3;
-      --accent: #60a5fa;
-      --accent-soft: rgba(96, 165, 250, 0.14);
-      --danger: #f87171;
-      --warn: #fbbf24;
-      --ok: #34d399;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      color-scheme: dark;
+      --bg: #151716;
+      --ink: #eeeee8;
+      --secondary: #b0b6ae;
+      --subtle: #9ea79f;
+      --line: #393e3b;
+      --track: #525955;
+      --accent: #e8b879;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --text: "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
     }
-
-    body.paper-mode {
-      --bg: #faf8f5;
-      --surface: #ffffff;
-      --surface-alt: #f3efe8;
-      --border: #ddd8ce;
-      --text: #18181b;
-      --text-muted: #52525b;
-      --accent: #1d4ed8;
-      --accent-soft: rgba(29, 78, 216, 0.08);
-      --danger: #b91c1c;
-      --warn: #b45309;
-      --ok: #047857;
+    :root.paper-mode {
+      color-scheme: light;
+      --bg: #faf9f4;
+      --ink: #1a221e;
+      --secondary: #434d45;
+      --subtle: #525d55;
+      --line: #c4cbc4;
+      --track: #b7bfb8;
+      --accent: #90431b;
     }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
+    * { box-sizing: border-box; }
+    [hidden], .hidden, :root:lang(en) [lang="zh-CN"], :root:lang(zh) [lang="en"] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.52 var(--text); }
+    h1, h2, p, figure { margin: 0; }
+    h1, h2 { font: 400 clamp(32px, 4.2vw, 52px)/1.11 Georgia, "Times New Roman", serif; letter-spacing: -.037em; text-wrap: balance; }
+    h1:lang(zh) { font: 500 clamp(26px, 3.2vw, 40px)/1.32 "Songti SC", SimSun, serif; letter-spacing: .01em; }
+    h2 { font-size: 28px; margin: 1em 0 .3em; }
+    p { color: var(--secondary); }
+    header { position: static; }
+    header p { margin-top: 15px; text-wrap: pretty; }
+    canvas, input, select, textarea { display: block; max-width: 100%; }
+    input, button, select, textarea, a { color: inherit; font: inherit; touch-action: manipulation; }
+    button, input:not([type="range"]), select, textarea {
+      border: 1px solid var(--track);
       background: var(--bg);
-      color: var(--text);
-      font-family: var(--font-sans);
-      font-size: 15px;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    a {
-      color: var(--accent);
-      text-decoration: none;
-    }
-
-    a:hover {
-      text-decoration: underline;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 980px;
-      margin: 0 auto;
-      padding: 0 20px;
-    }
-
-    .hidden {
-      display: none !important;
-    }
-
-    /* Quiet hairline top bar */
-    .topbar {
-      border-bottom: 1px solid var(--border);
-      background: var(--bg);
-    }
-
-    .topbar-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      min-height: 48px;
-      padding-top: 8px;
-      padding-bottom: 8px;
-      flex-wrap: wrap;
-    }
-
-    .brand-mark {
-      color: var(--text);
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-
-    .brand-mark:hover {
-      text-decoration: none;
-      color: var(--accent);
-    }
-
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      flex-wrap: wrap;
-    }
-
-    .nav-links a {
-      color: var(--text-muted);
-      font-size: 13.5px;
-    }
-
-    .nav-links a:hover,
-    .nav-links a.active {
-      color: var(--text);
-      text-decoration: none;
-    }
-
-    .nav-links a.active {
-      font-weight: 600;
-    }
-
-    /* Focused above-the-fold layout */
-    main {
-      padding: 20px 0 40px;
-    }
-
-    .studio-shell {
-      display: block;
-    }
-
-    .page-intro {
-      margin-bottom: 14px;
-    }
-
-    #lab-heading {
-      margin: 0 0 6px;
-      font-size: clamp(19px, 2.3vw, 24px);
-      font-weight: 600;
-      line-height: 1.25;
-      letter-spacing: -0.015em;
-      color: var(--text);
-    }
-
-    #lab-step-hint {
-      margin: 0;
-      font-size: 14px;
-      color: var(--text-muted);
-      max-width: 72ch;
-    }
-
-    .canvas-stage-wrap {
-      width: fit-content;
-      max-width: 100%;
-      margin: 0 auto;
-      background: #060914;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      overflow: hidden;
-      min-width: 0;
-    }
-
-    body.paper-mode .canvas-stage-wrap,
-    .studio-shell.paper-mode .canvas-stage-wrap {
-      background: #f5f2eb;
-    }
-
-    #lab-canvas {
-      display: block;
-      width: auto;
-      max-width: 100%;
-      height: auto;
-      max-height: calc(100vh - 230px);
-      aspect-ratio: 16 / 9;
-    }
-
-    /* Primary control right under the canvas */
-    .primary-control-slot {
-      margin-top: 12px;
-      padding: 12px 14px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--surface);
-    }
-
-    .primary-slider {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .slider-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 13.5px;
-    }
-
-    .slider-head label {
-      font-weight: 500;
-      color: var(--text);
-    }
-
-    .slider-val {
-      font-family: var(--font-mono);
-      font-size: 13px;
-      color: var(--accent);
-      white-space: nowrap;
-    }
-
-    input[type="range"] {
-      width: 100%;
-      margin: 0;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    /* Plain reading notes below the fold */
-    .reading-notes {
-      margin: 26px 0 22px;
-      padding-top: 18px;
-      border-top: 1px solid var(--border);
-      max-width: 72ch;
-    }
-
-    .reading-notes h2 {
-      margin: 0 0 8px;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .reading-notes ul {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--text-muted);
-      font-size: 14px;
-    }
-
-    .reading-notes li {
-      margin-bottom: 6px;
-    }
-
-    /* Collapsed accordion panels */
-    .notebook-sections {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    details.lab-section {
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--surface);
-      min-width: 0;
-    }
-
-    details.lab-section > summary {
-      list-style: none;
-      cursor: pointer;
-      padding: 12px 14px;
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--text);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      user-select: none;
-    }
-
-    details.lab-section > summary::-webkit-details-marker {
-      display: none;
-    }
-
-    details.lab-section > summary::after {
-      content: "+";
-      font-family: var(--font-mono);
-      font-size: 15px;
-      color: var(--text-muted);
-    }
-
-    details.lab-section[open] > summary::after {
-      content: "-";
-    }
-
-    details.lab-section[open] > summary {
-      border-bottom: 1px solid var(--border);
-    }
-
-    .section-body {
-      padding: 14px;
-      min-width: 0;
-    }
-
-    .model-meta-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 6px;
-    }
-
-    #model-title {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    #model-desc {
-      margin: 0 0 12px;
-      font-size: 13.5px;
-      color: var(--text-muted);
-      max-width: 72ch;
-    }
-
-    .action-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-
-    button.btn,
-    a.btn,
-    .theme-toggle-btn {
-      appearance: none;
-      font-family: var(--font-sans);
-      font-size: 13px;
-      font-weight: 500;
-      line-height: 1.2;
-      padding: 7px 12px;
-      border-radius: 5px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--text);
-      cursor: pointer;
-      text-decoration: none;
-    }
-
-    button.btn:hover,
-    a.btn:hover,
-    .theme-toggle-btn:hover {
-      border-color: var(--accent);
-      text-decoration: none;
-    }
-
-    button.btn-primary {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--text);
-    }
-
-    button.btn:disabled {
-      opacity: 0.6;
-      cursor: wait;
-    }
-
-    .slider-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .slider-item {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      background: var(--bg);
-      min-width: 0;
-    }
-
-    .slider-select {
-      width: 100%;
-      padding: 6px 8px;
-      font-family: var(--font-sans);
-      font-size: 13px;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-    }
-
-    .telemetry-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 8px;
-      margin: 12px 0;
-    }
-
-    .telemetry-item {
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      background: var(--bg);
-      min-width: 0;
-    }
-
-    .telemetry-lbl {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin-bottom: 2px;
-    }
-
-    .telemetry-val {
-      font-family: var(--font-mono);
-      font-size: 13.5px;
-      color: var(--text);
-      word-break: break-word;
-    }
-
-    /* All 24 models & featured strip (folded below fold) */
-    #lab-featured-strip {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-      min-width: 0;
-    }
-
-    .featured-strip-label {
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--text-muted);
-      white-space: nowrap;
-    }
-
-    .featured-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .featured-chip,
-    .model-pill {
-      appearance: none;
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      padding: 5px 10px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--bg);
-      color: var(--text-muted);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .featured-chip:hover,
-    .model-pill:hover {
-      border-color: var(--accent);
-      color: var(--text);
-    }
-
-    .featured-chip.active,
-    .model-pill.active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      color: var(--text);
-      font-weight: 500;
-    }
-
-    .studio-toolbar {
-      min-width: 0;
-    }
-
-    .model-switcher {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    /* Optional LaTeX linter inside details */
-    .lab-tabs {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-    }
-
-    .lab-tab {
-      appearance: none;
-      font-family: var(--font-sans);
-      font-size: 13px;
-      padding: 6px 11px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--bg);
-      color: var(--text-muted);
-      cursor: pointer;
-    }
-
-    .lab-tab.active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      color: var(--text);
-      font-weight: 500;
-    }
-
-    .workbench {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      min-width: 0;
-    }
-
-    .linter-panel {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .linter-panel h3 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .field label {
-      font-size: 12.5px;
-      color: var(--text-muted);
-    }
-
-    .field input[type="text"],
-    .field textarea {
-      width: 100%;
-      padding: 8px 10px;
-      font-size: 13px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--bg);
-      color: var(--text);
-    }
-
-    .field textarea.mono {
-      font-family: var(--font-mono);
-      line-height: 1.45;
-      resize: vertical;
-    }
-
-    .alert {
+      border-radius: 3px;
       padding: 9px 12px;
-      border: 1px solid var(--danger);
-      border-radius: 4px;
-      color: var(--danger);
-      font-size: 13px;
-      margin-bottom: 10px;
+      line-height: 1.35;
     }
-
-    .score-banner {
-      display: flex;
+    input, select, textarea { width: 100%; min-width: 0; }
+    button, summary, select { cursor: pointer; }
+    button { min-height: 42px; font-size: 15px; }
+    button:hover, a:hover, summary:hover, button.active { color: var(--accent); border-color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    :disabled { opacity: .65; cursor: default; }
+    main { width: min(100% - 48px, 1120px); margin-inline: auto; }
+    main.is-dct { max-width: 760px; }
+    #dct-view {
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
       align-items: center;
+      padding-block: clamp(32px, 6vh, 88px);
+    }
+    .dct-sheet { min-width: 0; }
+    #dct-title:focus, #model-title:focus { outline: none; }
+    .dct-sheet h1 { font-size: clamp(34px, min(5vw, 5.7vh), 48px); }
+    .dct-sheet h1:lang(zh) { font-size: clamp(27px, min(4vw, 4.9vh), 40px); }
+    .comparison {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(20px, 4vw, 48px);
+      margin-block: clamp(28px, 5vh, 56px) clamp(24px, 4.5vh, 52px);
+    }
+    figcaption { margin-bottom: 10px; font-size: 15px; color: var(--secondary); }
+    figure canvas {
+      width: 100%;
+      aspect-ratio: 1;
+      image-rendering: crisp-edges;
+      image-rendering: pixelated;
+    }
+    .slider-head, .scale { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .slider-head { font-weight: 500; }
+    output, .slider-val { color: var(--accent); font: 500 17px/1.3 var(--mono); white-space: nowrap; }
+    .scale { color: var(--subtle); font: 13px/1.2 var(--mono); padding: 0 3px; }
+    input[type="range"] {
+      appearance: none;
+      cursor: pointer;
+      padding: 0;
+      margin: 0;
+      width: 100%;
+      height: 46px;
+      background: transparent;
+      accent-color: var(--accent);
+      touch-action: pan-y;
+    }
+    input[type="range"]::-webkit-slider-runnable-track { height: 3px; background: var(--track); }
+    input[type="range"]::-moz-range-track { height: 3px; background: var(--track); }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      border: 0;
+      width: 20px;
+      height: 20px;
+      margin-top: -8.5px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    input[type="range"]::-moz-range-thumb { border: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); }
+    input[type="range"]:active { cursor: grabbing; }
+    #other-view { padding-block: 42px 24px; }
+    #other-view header { max-width: 80ch; margin-bottom: 26px; }
+    #lab-canvas { width: 100%; height: auto; }
+    details { border-top: 1px solid var(--line); padding-bottom: 0; }
+    details[open] { padding-bottom: 24px; }
+    summary { padding: 20px 2px; font-weight: 500; line-height: 1.35; }
+    summary::marker { color: var(--subtle); }
+    .notes { display: grid; gap: 26px; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+    .notes p { font-size: 16px; margin-bottom: 1em; }
+    .notes .caveat { color: var(--subtle); font-size: 15px; }
+    #dct-basis { align-self: start; width: 100%; height: auto; }
+    .action-row, .model-switcher, #lab-featured-strip, .check-top, #latex-symbols-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      align-items: center;
+    }
+    .action-row { margin: 15px 0; }
+    .slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 18px; }
+    .slider-item, .telemetry-box { min-width: 0; }
+    .slider-item { font-size: 15px; }
+    .slider-item select { margin-block: 8px; }
+    #telemetry-list { margin-block: 20px; }
+    .telemetry-box {
+      display: flex;
       justify-content: space-between;
-      gap: 10px;
       flex-wrap: wrap;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      background: var(--bg);
-      margin-bottom: 10px;
+      padding: 9px 0;
+      gap: 6px 16px;
+      border-bottom: 1px solid var(--line);
+      font-size: 15px;
     }
-
-    .score-num {
-      font-family: var(--font-mono);
-      font-size: 18px;
-      font-weight: 600;
-      color: var(--text);
+    .telemetry-lbl { color: var(--secondary); }
+    .telemetry-val { font-family: var(--mono); overflow-wrap: anywhere; }
+    #lab-featured-strip { flex-wrap: nowrap; min-width: 0; overflow-x: auto; padding: 6px 4px 16px; }
+    #lab-featured-strip button { flex: none; }
+    .model-switcher { margin: 8px 0 20px; }
+    .model-switcher button, .lab-tab {
+      border: none;
+      background: transparent;
+      text-align: left;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      text-decoration-color: var(--track);
+      padding: 7px 4px;
     }
-
-    .score-meta {
-      font-size: 12.5px;
-      color: var(--text-muted);
+    .model-switcher button { flex: 1 1 235px; }
+    #panel-linter { max-width: 780px; margin: 24px auto 48px; overflow-wrap: anywhere; }
+    #panel-linter h1 { margin-block: .5em; }
+    #panel-linter label { display: block; margin: 20px 0 8px; }
+    #panel-linter textarea { font: 15px/1.5 var(--mono); resize: vertical; }
+    #latex-symbols-strip, #audit-engine-badge { color: var(--secondary); font: 14px/1.6 var(--mono); margin: 18px 0; }
+    .check-item { border-top: 1px solid var(--line); padding-block: 16px; }
+    .check-item p { margin: 8px 0 0; font-size: 15px; }
+    .badge-critical, .badge-warning, .alert { color: var(--accent); }
+    footer { border-top: 1px solid var(--line); font-size: 14px; color: var(--subtle); padding: 24px 0 42px; }
+    footer a { text-underline-offset: 3px; }
+    @media (min-width: 680px) {
+      main.is-dct { max-width: clamp(555px, 87vh, 760px); }
+      .dct-sheet h1 { text-wrap: pretty; }
     }
-
-    .tools-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 10px;
+    @media (max-width: 679px) {
+      main { width: calc(100% - 40px); }
+      #dct-view { padding-block: clamp(30px, 8svh, 80px); }
+      .dct-sheet h1 { font-size: clamp(29px, 7.95vw, 40px); line-height: 1.13; }
+      .dct-sheet h1:lang(zh) { font-size: clamp(24px, 6.6vw, 34px); line-height: 1.36; }
+      .comparison { gap: 16px; }
+      header p { font-size: 16px; }
+      figcaption { font-size: 14px; }
+      .slider-head, output { font-size: 16px; }
+      .notes { grid-template-columns: 100%; }
+      #dct-basis { width: min(100%, 284px); }
+      .slider-grid { grid-template-columns: minmax(0, 1fr); }
+      .model-switcher { gap: 1px; }
     }
-
-    .tool-chip {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      padding: 2px 6px;
-      border: 1px solid var(--border);
-      border-radius: 3px;
-      color: var(--text-muted);
+    @media (min-width: 680px) and (max-height: 790px) {
+      #dct-view { padding-block: 24px; }
+      .dct-sheet h1 { font-size: min(5.3vh, 39px); }
+      .comparison { margin-block: 26px; }
+      header p { font-size: 16px; }
     }
-
-    .check-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+    @media (max-height: 650px) {
+      #dct-view { padding-block: 20px; }
+      .comparison { margin-block: 17px; }
+      header p { margin-top: 10px; font-size: 15px; }
+      figcaption { margin-bottom: 6px; }
+      .dct-sheet h1 { font-size: clamp(25px, 6.6vw, 32px); }
     }
-
-    .check-item {
-      padding: 9px 11px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      background: var(--bg);
+    @media (min-width: 490px) and (max-height: 670px) {
+      main.is-dct { max-width: min(100% - 40px, 82vh); }
     }
-
-    .check-top {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 3px;
+    @media (min-width: 450px) and (max-width: 679px) and (max-height: 770px) {
+      #dct-view { padding-block: 20px; }
+      .dct-sheet h1 { font-size: clamp(28px, 5.5vw, 35px); }
+      .comparison { margin-block: 20px; }
     }
-
-    .check-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text);
+    @media (orientation: landscape) and (min-width: 480px) and (max-height: 570px) {
+      main.is-dct { max-width: min(100% - 40px, 830px); }
+      .dct-sheet { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 12px 26px; }
+      .comparison { margin: 0; gap: 14px; align-self: center; }
+      .primary-control { grid-column: 1 / -1; }
+      .dct-sheet h1, .dct-sheet h1:lang(zh) { font-size: clamp(19px, 3.1vw, 27px); }
+      header p { font-size: 14px; }
+      figcaption { font-size: 13px; }
+      #dct-view { padding-block: 14px; }
     }
-
-    .check-detail,
-    .check-fix {
-      margin: 2px 0 0;
-      font-size: 12.5px;
-      color: var(--text-muted);
+    @media (orientation: landscape) and (max-height: 365px) {
+      #dct-view { padding-block: 10px; }
+      .dct-sheet { gap: 8px 18px; }
+      .dct-sheet h1 { font-size: 21px; }
+      .comparison { width: 100%; max-width: 310px; justify-self: end; }
+      .dct-sheet header p { margin-top: 6px; line-height: 1.35; }
     }
-
-    .badge {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      text-transform: uppercase;
-      padding: 1px 6px;
-      border-radius: 3px;
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-    }
-
-    .badge-pass { color: var(--ok); border-color: var(--ok); }
-    .badge-warn { color: var(--warn); border-color: var(--warn); }
-    .badge-critical { color: var(--danger); border-color: var(--danger); }
-    .badge-info { color: var(--accent); border-color: var(--accent); }
-
-    #autofix-summary {
-      border: 1px solid var(--accent);
-      border-radius: 4px;
-      padding: 8px 10px;
-      margin-bottom: 10px;
-      font-size: 13px;
-      color: var(--text);
-      background: var(--accent-soft);
-    }
-
-    /* Quiet single-line footer */
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 18px 0 28px;
-      margin-top: 28px;
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-
-    .footer-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .footer-links {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    .footer-links a {
-      color: var(--text-muted);
-    }
-
-    .footer-links a:hover {
-      color: var(--text);
-    }
-
-    @media (max-width: 640px) {
-      .topbar {
-        position: static;
-      }
-
-      .container {
-        padding: 0 14px;
-      }
-
-      main {
-        padding: 14px 0 28px;
-      }
-
-      #lab-canvas {
-        max-height: none;
-      }
-
-      .featured-chips,
-      .model-switcher {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        padding-bottom: 4px;
-      }
-
-      .featured-chip,
-      .model-pill {
-        flex: 0 0 auto;
-      }
-
-      .workbench {
-        grid-template-columns: 1fr;
-      }
+    @media (forced-colors: active) {
+      input[type="range"] { appearance: auto; }
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a href="/lab" class="brand-mark">Yibai Studio Lab</a>
-      <nav class="nav-links" aria-label="Main navigation">
-        <a href="/">Workbench</a>
-        <a href="/playground">Playground</a>
-        <a href="/lab" class="active" aria-current="page">Interactive Lab</a>
-        <a href="https://github.com/yibai2175-ai/actionbridge-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </nav>
-    </div>
-  </header>
-
-  <main>
-    <div class="container">
-      <div id="studio-shell" class="studio-shell">
-        <section id="panel-sandbox" role="tabpanel" aria-labelledby="tab-btn-sandbox">
-          <div class="page-intro">
-            <h1 id="lab-heading">Drag the slider to see how many cosine waves rebuild an 8×8 block</h1>
-            <p id="lab-step-hint">Start here: move "Retained DCT Waves K" down to 1, then slowly back up to 64.</p>
+  <noscript>Enable JavaScript to move the slider and compare the two images.</noscript>
+  <main id="studio-shell" hidden>
+    <section id="panel-sandbox" aria-label="Experiment">
+      <article id="dct-view" hidden aria-labelledby="dct-title">
+        <div class="dct-sheet">
+          <header>
+            <h1 id="dct-title" tabindex="-1">
+              <span lang="en">Drag the slider to see how JPEG builds an 8×8 block from cosine waves.</span>
+              <span lang="zh-CN">拖动滑块，看 JPEG 用多少个余弦波拼出 8×8 像素块</span>
+            </h1>
+            <p id="dct-instruction">
+              <span lang="en">Slide left to 1, then slowly back to 64. Watch the moon and ridge reappear on the right.</span>
+              <span lang="zh-CN">先拖到 1，再慢慢滑到 64，看看右图的月亮和山脊怎样浮现。</span>
+            </p>
+            <p id="dct-generic-instruction" hidden>
+              <span lang="en">Slide from 1 to 64. Watch which details return first on the right.</span>
+              <span lang="zh-CN">从 1 慢慢拖到 64，观察右图最先出现哪些细节。</span>
+            </p>
+          </header>
+          <div class="comparison">
+            <figure>
+              <figcaption id="original-caption"><span lang="en">Original</span><span lang="zh-CN">原图</span></figcaption>
+              <canvas id="dct-original" width="8" height="8" role="img" aria-labelledby="original-caption"></canvas>
+            </figure>
+            <figure>
+              <figcaption id="rebuilt-caption"><span lang="en">Rebuilt</span><span lang="zh-CN">重建图</span></figcaption>
+              <canvas id="dct-rebuilt" width="8" height="8" role="img" aria-labelledby="rebuilt-caption"></canvas>
+            </figure>
           </div>
-
-          <div class="canvas-stage-wrap">
-            <canvas id="lab-canvas" width="1920" height="1080" aria-label="Interactive physics and algorithm visualization canvas"></canvas>
+          <div class="primary-control">
+            <div class="slider-head">
+              <label for="ctrl-k-waves">Retained DCT Waves K</label>
+              <output id="ctrl-k-waves-val" for="ctrl-k-waves" aria-live="off"></output>
+            </div>
+            <input id="ctrl-k-waves" type="range" min="1" max="64" step="1" value="6" aria-describedby="dct-instruction" />
+            <div class="scale" aria-hidden="true"><span>1</span><span>16</span><span>32</span><span>48</span><span>64</span></div>
           </div>
-
-          <div id="primary-control-slot" class="primary-control-slot"></div>
-
-          <section class="reading-notes" aria-label="What you are looking at">
-            <h2>What you're looking at</h2>
-            <ul id="lab-reading-notes">
-              <li>Left grid: the 64 cosine-wave patterns JPEG combines. Smooth waves sit top-left; fine checkerboard details sit bottom-right.</li>
-              <li>Top right: the reference block next to a reconstruction built from only the first K waves.</li>
-              <li>Bottom right: how much signal energy each wave adds. Most of the visible shape appears in the first 10 to 15 waves.</li>
-            </ul>
-          </section>
-        </section>
-
-        <div class="notebook-sections">
-          <details id="lab-more-controls" class="lab-section">
-            <summary>More parameters &amp; live readouts</summary>
-            <div class="section-body">
-              <div class="model-meta-head">
-                <h2 id="model-title">8×8 2D Cosine Basis</h2>
-                <div class="action-row">
-                  <button id="btn-sim-action" class="btn btn-primary" type="button">Replay</button>
-                  <button id="btn-sim-play" class="btn" type="button">Pause</button>
-                  <button id="btn-sim-reset" class="btn" type="button">Reset</button>
-                </div>
-              </div>
-              <p id="model-desc">
-                Explore how weighted sums of 64 2D cosine basis functions approximate an 8×8 image block.
-              </p>
-              <div id="controls-sliders" class="slider-grid"></div>
-              <div id="telemetry-list" class="telemetry-list"></div>
-              <div class="action-row">
-                <button id="btn-jump-linter" class="btn" type="button">Open LaTeX linter</button>
-              </div>
-            </div>
-          </details>
-
-          <details id="lab-share-export" class="lab-section">
-            <summary>Theme, export &amp; share</summary>
-            <div class="section-body">
-              <div class="action-row">
-                <button id="btn-theme-toggle" class="theme-toggle-btn" type="button" aria-pressed="false">Switch to Light Paper</button>
-                <button id="btn-download-png" class="btn" type="button">Download PNG</button>
-                <button id="btn-record-webm" class="btn" type="button">Record 5s WebM</button>
-                <button id="btn-share-model" class="btn" type="button">Copy Share Link</button>
-                <button id="btn-copy-model-link" class="btn" type="button">Copy Model Link</button>
-                <button id="btn-copy-latex-eq" class="btn" type="button">Copy Governing LaTeX Equation</button>
-              </div>
-            </div>
-          </details>
-
-          <details id="lab-all-models" class="lab-section">
-            <summary>All 24 simulations</summary>
-            <div class="section-body">
-              <div id="lab-featured-strip" role="group" aria-label="Featured Visual Demos">
-                <span class="featured-strip-label">Featured Visual Demos</span>
-                <div class="featured-chips">
-                  <button class="featured-chip" type="button" data-model="dct" aria-pressed="false">8×8 DCT Cosine Waves</button>
-                  <button class="featured-chip" type="button" data-model="fourier_epicycles" aria-pressed="false">Fourier Epicycles</button>
-                  <button class="featured-chip" type="button" data-model="navier_stokes_karman_vortex" aria-pressed="false">Kármán Vortex LBM</button>
-                  <button class="featured-chip" type="button" data-model="foucault_pendulum_coriolis" aria-pressed="false">Foucault Pendulum</button>
-                  <button class="featured-chip" type="button" data-model="schrodinger_tunneling" aria-pressed="false">Quantum Tunneling</button>
-                  <button class="featured-chip" type="button" data-model="kepler_three_body" aria-pressed="false">Three-Body Choreography</button>
-                </div>
-              </div>
-              <div class="studio-toolbar">
-                <div class="model-switcher" role="group" aria-label="Simulation models">
-                  <button class="model-pill active" type="button" data-model="photonic">1. Photonic Time-Reflection</button>
-                  <button class="model-pill" type="button" data-model="joukowsky">2. Joukowsky Airfoil Lift</button>
-                  <button class="model-pill" type="button" data-model="calculus">3. Shifted Extrema &amp; Conic</button>
-                  <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
-                  <button class="model-pill" type="button" data-model="bloch">5. Quantum Bloch Lindblad</button>
-                  <button class="model-pill" type="button" data-model="ssh">6. Topological SSH Winding</button>
-                  <button class="model-pill" type="button" data-model="hofstadter">07 · Hofstadter Butterfly</button>
-                  <button class="model-pill" type="button" data-model="ecc">08 · Elliptic Curve Crypto</button>
-                  <button class="model-pill" type="button" data-model="mohr">09 · Mohr's Circle &amp; Buckling</button>
-                  <button class="model-pill" type="button" data-model="saddle">10 · Saddle Point Escape</button>
-                  <button class="model-pill" type="button" data-model="double_pendulum">11 · Double Pendulum Chaos</button>
-                  <button class="model-pill" type="button" data-model="fourier_epicycles">12 · Fourier Epicycles</button>
-                  <button class="model-pill" type="button" data-model="lorenz_attractor">13 · Lorenz Attractor Chaos</button>
-                  <button class="model-pill" type="button" data-model="wave_interference">14 · Double-Slit Interference</button>
-                  <button class="model-pill" type="button" data-model="black_hole_lensing">15 · Black Hole Lensing</button>
-                  <button class="model-pill" type="button" data-model="coupled_oscillators">16 · Coupled Oscillators</button>
-                  <button class="model-pill" type="button" data-model="maxwell_em_wave">17 · Maxwell EM Wave (FDTD)</button>
-                  <button class="model-pill" type="button" data-model="quantum_harmonic_oscillator">18 · Quantum Harmonic Osc.</button>
-                  <button class="model-pill" type="button" data-model="navier_stokes_vortex">19 · Lamb-Oseen Vortex Pair</button>
-                  <button class="model-pill" type="button" data-model="schrodinger_tunneling">20 · Quantum Tunneling (SSF)</button>
-                  <button class="model-pill" type="button" data-model="kepler_three_body">21 · Three-Body Choreography</button>
-                  <button class="model-pill" type="button" data-model="ising_2d_phase_transition">22 · 2D Ising Phase Transition</button>
-                  <button class="model-pill" type="button" data-model="foucault_pendulum_coriolis">23 · Foucault Pendulum</button>
-                  <button class="model-pill" type="button" data-model="navier_stokes_karman_vortex">24 · Kármán Vortex Street</button>
-                </div>
-              </div>
-            </div>
-          </details>
-
-          <details id="lab-linter-section" class="lab-section">
-            <summary>Optional: Physics LaTeX drift linter</summary>
-            <div class="section-body">
-              <div class="lab-tabs hidden" role="tablist" aria-label="Lab views">
-                <button id="tab-btn-sandbox" class="lab-tab active" type="button" role="tab" aria-selected="true" data-tab="sandbox">Simulation</button>
-                <button id="tab-btn-linter" class="lab-tab" type="button" role="tab" aria-selected="false" data-tab="linter">LaTeX Linter</button>
-              </div>
-
-              <section id="panel-linter" role="tabpanel" aria-labelledby="tab-btn-linter">
-                <div id="linter-alert" class="alert hidden" role="alert"></div>
-                <div class="workbench">
-                  <div class="linter-panel">
-                    <h3>1. Paste LaTeX source</h3>
-                    <div class="action-row">
-                      <button id="btn-load-sample" class="btn" type="button">Load sample draft</button>
-                      <button id="btn-load-clean-sample" class="btn" type="button">Load clean sample</button>
-                    </div>
-                    <div class="field">
-                      <label for="latex-title">Title</label>
-                      <input id="latex-title" type="text" maxlength="120" value="SSH & Haldane Topological Hamiltonian Draft" />
-                    </div>
-                    <div class="field">
-                      <label for="latex-input">LaTeX source</label>
-                      <textarea id="latex-input" class="mono" rows="12" placeholder="Paste LaTeX equations or load a sample draft..."></textarea>
-                    </div>
-                    <div class="action-row">
-                      <button id="btn-run-latex-audit" class="btn btn-primary" type="button">Run 8-check audit</button>
-                      <button id="btn-autofix-latex" class="btn" type="button">Auto-fix LaTeX issues</button>
-                      <button id="btn-copy-latex" class="btn" type="button">Copy .tex</button>
-                      <button id="btn-download-latex" class="btn" type="button">Download .tex</button>
-                      <button id="btn-clear-latex" class="btn" type="button">Clear</button>
-                    </div>
-                  </div>
-
-                  <div class="linter-panel">
-                    <div class="model-meta-head">
-                      <h3>2. Audit report</h3>
-                      <span id="audit-engine-badge" class="badge badge-info">Ready</span>
-                    </div>
-                    <div id="latex-empty">
-                      <p class="check-detail">Checks delimiter balance, drifting symbols, vector notation consistency, differential formatting, unclosed \left/\right pairs, missing \label tags, long two-column lines, and dropped physical constants.</p>
-                    </div>
-                    <div id="latex-results" class="hidden">
-                      <div id="autofix-summary" class="hidden"></div>
-                      <div class="score-banner">
-                        <div>
-                          <div class="telemetry-lbl">Notation readiness</div>
-                          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px;">
-                            <span id="latex-score" class="score-num">-- / 100</span>
-                            <span id="latex-verdict-badge" class="badge badge-info">UNDECIDED</span>
-                          </div>
-                        </div>
-                        <div id="latex-summary-meta" class="score-meta">0 equations · 0 symbols</div>
-                      </div>
-                      <div id="latex-symbols-strip" class="tools-strip"></div>
-                      <div id="latex-checks-list" class="check-list"></div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            </div>
-          </details>
         </div>
+      </article>
+
+      <article id="other-view" aria-labelledby="model-title" hidden>
+        <header>
+          <h1 id="model-title" tabindex="-1"></h1>
+          <p id="model-desc"></p>
+        </header>
+        <canvas id="lab-canvas" width="1920" height="1080" aria-label="Experiment output"></canvas>
+      </article>
+
+      <details id="wave-notes" hidden>
+        <summary><span lang="en">What does each wave add?</span><span lang="zh-CN">每个波给画面加了什么？</span></summary>
+        <div class="notes">
+          <canvas id="dct-basis" width="568" height="568" role="img" aria-label="64 cosine patterns"></canvas>
+          <div>
+            <p lang="en">The first term sets the average brightness. The next few recover broad shapes. Finer patterns add texture and sharper edges.</p>
+            <p lang="zh-CN">第一项决定整块的平均亮度。接下来的几项让轮廓出现，更细的波逐渐补回纹理和边缘。</p>
+            <p lang="en">K counts the patterns kept in zigzag order. The outline marks the last one added. A pattern with little weight may barely change the picture.</p>
+            <p lang="zh-CN">K 是按之字形顺序保留的项数。描边标出刚加上的一项。权重很小的项几乎不改变图像。</p>
+            <p class="caveat" lang="en">This shows the discrete cosine transform (DCT) step of JPEG. Real JPEG also rounds coefficients to save space. K alone cannot tell you the file size.</p>
+            <p class="caveat" lang="zh-CN">这里只演示 JPEG 的离散余弦变换（DCT）环节。实际编码还会量化系数，不能用 K 直接推算文件大小。</p>
+          </div>
+        </div>
+      </details>
+      <details id="lab-settings">
+        <summary><span lang="en">Settings, measurements and export</span><span lang="zh-CN">参数、测量与导出</span></summary>
+        <div id="controls-sliders" class="slider-grid"></div>
+        <div class="action-row">
+          <button id="btn-sim-action" type="button"></button>
+          <button id="btn-sim-play" type="button">Play</button>
+          <button id="btn-sim-reset" type="button">Reset</button>
+          <button id="btn-theme-toggle" type="button" aria-pressed="false">Paper theme</button>
+        </div>
+        <div id="telemetry-list"></div>
+        <div class="action-row">
+          <button id="btn-download-png" type="button">Save PNG</button>
+          <button id="btn-record-webm" type="button">Record 5s WebM</button>
+          <button id="btn-copy-model-link" type="button">Copy Model Link</button>
+          <button id="btn-copy-latex-eq" type="button">Copy Governing LaTeX Equation</button>
+        </div>
+      </details>
+      <details id="lab-explore">
+        <summary><span lang="en">Other experiments and LaTeX</span><span lang="zh-CN">其他实验与 LaTeX 检查</span></summary>
+        <div id="lab-featured-strip" role="group" aria-label="Featured Visual Demos">
+          <button class="featured-chip" type="button" data-model="dct" aria-pressed="false">8×8 DCT Cosine Waves</button>
+          <button class="featured-chip" type="button" data-model="fourier_epicycles" aria-pressed="false">Fourier Epicycles</button>
+          <button class="featured-chip" type="button" data-model="navier_stokes_karman_vortex" aria-pressed="false">Kármán Vortex LBM</button>
+          <button class="featured-chip" type="button" data-model="foucault_pendulum_coriolis" aria-pressed="false">Foucault Pendulum</button>
+          <button class="featured-chip" type="button" data-model="schrodinger_tunneling" aria-pressed="false">Quantum Tunneling</button>
+          <button class="featured-chip" type="button" data-model="kepler_three_body" aria-pressed="false">Three-Body Choreography</button>
+        </div>
+        <div class="studio-toolbar">
+          <div class="model-switcher" role="group" aria-label="Simulation models">
+            <button class="model-pill active" type="button" data-model="photonic">1. Photonic Time-Reflection</button>
+            <button class="model-pill" type="button" data-model="joukowsky">2. Joukowsky Airfoil Lift</button>
+            <button class="model-pill" type="button" data-model="calculus">3. Shifted Extrema &amp; Conic</button>
+            <button class="model-pill" type="button" data-model="dct">4. 8×8 2D Cosine Basis</button>
+            <button class="model-pill" type="button" data-model="bloch">5. Quantum Bloch Lindblad</button>
+            <button class="model-pill" type="button" data-model="ssh">6. Topological SSH Winding</button>
+            <button class="model-pill" type="button" data-model="hofstadter">07 · Hofstadter Butterfly</button>
+            <button class="model-pill" type="button" data-model="ecc">08 · Elliptic Curve Crypto</button>
+            <button class="model-pill" type="button" data-model="mohr">09 · Mohr's Circle &amp; Buckling</button>
+            <button class="model-pill" type="button" data-model="saddle">10 · Saddle Point Escape</button>
+            <button class="model-pill" type="button" data-model="double_pendulum">11 · Double Pendulum Chaos</button>
+            <button class="model-pill" type="button" data-model="fourier_epicycles">12 · Fourier Epicycles</button>
+            <button class="model-pill" type="button" data-model="lorenz_attractor">13 · Lorenz Attractor Chaos</button>
+            <button class="model-pill" type="button" data-model="wave_interference">14 · Double-Slit Interference</button>
+            <button class="model-pill" type="button" data-model="black_hole_lensing">15 · Black Hole Lensing</button>
+            <button class="model-pill" type="button" data-model="coupled_oscillators">16 · Coupled Oscillators</button>
+            <button class="model-pill" type="button" data-model="maxwell_em_wave">17 · Maxwell EM Wave (FDTD)</button>
+            <button class="model-pill" type="button" data-model="quantum_harmonic_oscillator">18 · Quantum Harmonic Osc.</button>
+            <button class="model-pill" type="button" data-model="navier_stokes_vortex">19 · Lamb-Oseen Vortex Pair</button>
+            <button class="model-pill" type="button" data-model="schrodinger_tunneling">20 · Quantum Tunneling (SSF)</button>
+            <button class="model-pill" type="button" data-model="kepler_three_body">21 · Three-Body Choreography</button>
+            <button class="model-pill" type="button" data-model="ising_2d_phase_transition">22 · 2D Ising Phase Transition</button>
+            <button class="model-pill" type="button" data-model="foucault_pendulum_coriolis">23 · Foucault Pendulum</button>
+            <button class="model-pill" type="button" data-model="navier_stokes_karman_vortex">24 · Kármán Vortex Street</button>
+          </div>
+          <button id="tab-btn-linter" class="lab-tab" type="button" data-tab="linter">Check LaTeX equations</button>
+        </div>
+      </details>
+    </section>
+
+    <section id="panel-linter" class="hidden" aria-labelledby="latex-heading">
+      <button class="lab-tab" type="button" id="tab-btn-sandbox" data-tab="sandbox">← Back to the experiment</button>
+      <h1 id="latex-heading">Check LaTeX equations</h1>
+      <p>Load an example or paste your equations. Running a check sends the text to this server.</p>
+      <div id="linter-alert" class="alert hidden" role="alert"></div>
+      <div class="action-row">
+        <button id="btn-load-sample" type="button">Example with errors</button>
+        <button id="btn-load-clean-sample" type="button">Clean example</button>
       </div>
-    </div>
+      <label for="latex-title">Title</label>
+      <input id="latex-title" type="text" maxlength="120" />
+      <label for="latex-input">LaTeX source</label>
+      <textarea id="latex-input" rows="12" spellcheck="false"></textarea>
+      <div class="action-row">
+        <button id="btn-run-latex-audit" type="button">Run checks</button>
+        <button id="btn-autofix-latex" type="button">Fix errors</button>
+        <button id="btn-copy-latex" type="button">Copy .tex</button>
+        <button id="btn-download-latex" type="button">Download .tex</button>
+        <button id="btn-clear-latex" type="button">Clear</button>
+      </div>
+      <div id="audit-engine-badge" role="status">Ready</div>
+      <div id="latex-empty"><p>Checks include delimiters, notation, equation labels and units.</p></div>
+      <div id="latex-results" class="hidden">
+        <div id="autofix-summary" class="hidden"></div>
+        <h2><span id="latex-score"></span> <span id="latex-verdict-badge"></span></h2>
+        <p id="latex-summary-meta"></p>
+        <div id="latex-symbols-strip"></div>
+        <div id="latex-checks-list"></div>
+      </div>
+    </section>
+    <footer><a href="/playground">API playground</a></footer>
   </main>
-
-  <footer>
-    <div class="container footer-inner">
-      <span>Yibai Studio Interactive Lab — client-side canvas simulations.</span>
-      <nav class="footer-links" aria-label="Footer links">
-        <a href="/">Workbench</a>
-        <a href="/playground">Playground</a>
-        <a href="/showcase">Other projects &amp; kits</a>
-        <a href="mailto:yibai2175@gmail.com">yibai2175@gmail.com</a>
-      </nav>
-    </div>
-  </footer>
-
-  <script src="/lab.js?v=6.6"></script>
+  <script type="module" src="/lab.js"></script>
 </body>
 </html>
