@@ -4,6 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
 [![RFC 9728 Probe](https://img.shields.io/badge/RFC%209728%20Probe-7%2F7%20PASS-0b6343.svg)](https://github.com/yibai2175-ai/mcp-rfc9728-probe)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-yibai2175-ai-actionbridge-mcp-7c28866c/badge.svg)](https://www.tensorblock.co/mcp/servers/github-yibai2175-ai-actionbridge-mcp-7c28866c)
+
 Migrate retired **Custom GPT Actions** and personal **Gemini Gems** into 2026-compliant **OAuth 2.1 Remote MCP Servers**, portable **`SKILL.md`** bundles, and standalone **BYOK Client Portals** — paired with **Yibai Studio's 24-Model 60fps Interactive STEM Lab v6.5**, **9-Check 3-State Physics LaTeX Linter**, and **1080p Video Showcase**.
 
 - **Live Web Workbench (Cloud Run):** https://actionbridge-mcp-hf3mflzhvq-de.a.run.app
